@@ -1,17 +1,20 @@
 # RANCANGAN — Opt Mobileku (settingan optimasi Android via Shizuku)
 
-Tanggal: 2026-11-13. Status: **v1.1.0 RILIS 2026-12-22** (code 19) —
+Tanggal: 2026-11-13. Status: **v1.1.1 RILIS 2026-12-22** (code 20) —
+https://github.com/qioceky/optmobileku/releases/tag/v1.1.1
+CI `50994342593` success, APK 7.981.938 byte SHA-256
+`70dd31f7…99bf`, signer pin sama, tanpa INTERNET. Perbaikan bug
+lapangan v1.1.0: navbar mengembang setinggi layar karena Row
+fillMaxSize di dalam kontainer heightIn(min); kini tinggi tetap
+68dp/84dp font besar. Sapuan pola sama: daftar/detail Aplikasi
+weight(1f), tombol dialog bertumpuk tanpa fillMaxHeight, gradasi
+baris chip dibatasi intrinsik. Logika Shizuku tidak diubah; R8
+tetap mati. Menunggu uji lapangan Infinix HOT 60 Pro.
+Sebelumnya **v1.1.0 RILIS 2026-12-22** (code 19) —
 https://github.com/qioceky/optmobileku/releases/tag/v1.1.0
 CI `50981958327` success, APK 7.982.306 byte SHA-256
 `01fb64a8…13db`, signer pin sama, tanpa INTERNET. Upgrade
-tampilan dari audit 15 jalur: token tipografi/spacing/radius
-dipakai nyata, komponen disabled/focus/press/switch, dialog dan
-sheet bisa digulir, urutan log eksekusi per entri, vonis APK dan
-peringatan impor menonjol, busy Optimasi tunggal, chrome
-Aplikasi/Rahasia/Terminal ringkas, teks ID/EN dirapikan. Logika
-Shizuku dan fallback proses langsung tidak diubah; R8 tetap mati.
-Menunggu uji lapangan Infinix HOT 60 Pro termasuk font besar,
-landscape, mode English, dialog, sheet bahasa, Log, dan batch.
+tampilan dari audit 15 jalur.
 Sebelumnya **v1.0.4 RILIS 2026-12-22** (code 18) —
 https://github.com/qioceky/optmobileku/releases/tag/v1.0.4
 CI `50978550985` success, APK 7.951.390 byte SHA-256
