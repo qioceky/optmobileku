@@ -1818,10 +1818,10 @@ private fun BerandaTab(
             NeoButton(
                 text = when {
                     diagBusy -> L10n.s(R.string.app_memuat_diagnosis_6a8a59)
-                    diag == null -> L10n.s(R.string.app_muat_diagnosis_83fc33),
-                icon = OptIcons.Activity,
+                    diag == null -> L10n.s(R.string.app_muat_diagnosis_83fc33)
                     else -> L10n.s(R.string.app_muat_ulang_diagnosis_2cfbbb)
                 },
+                icon = OptIcons.Activity,
                 fill = CardSurface,
                 enabled = !diagBusy && busy == null,
             ) {
@@ -1906,10 +1906,10 @@ private fun BerandaTab(
             NeoButton(
                 text = when {
                     healthBusy -> L10n.s(R.string.app_memuat_laporan_a3c7e0)
-                    health == null -> L10n.s(R.string.app_muat_laporan_kesehatan_dc7745),
-                icon = OptIcons.Shield,
+                    health == null -> L10n.s(R.string.app_muat_laporan_kesehatan_dc7745)
                     else -> L10n.s(R.string.app_muat_ulang_laporan_c1911e)
                 },
+                icon = OptIcons.Shield,
                 fill = CardSurface,
                 enabled = !healthBusy && busy == null,
             ) {
@@ -2853,7 +2853,7 @@ private fun InfoTab(
     Spacer(Modifier.height(OptSpace.md))
 
     // Sisanya terlipat: satu lipatan terbuka sekali waktu.
-    NeoAccordion(title = L10n.s(R.string.app_catatan_per_merek_9a42d2), icon = OptIcons.Info, expanded = openSection == "merek", { toggle("merek") }) {
+    NeoAccordion(title = L10n.s(R.string.app_catatan_per_merek_9a42d2), icon = OptIcons.Info, expanded = openSection == "merek", onToggle = { toggle("merek") }) {
         NeoCard {
             val brands = listOf(
                 Triple("transsion", L10n.s(R.string.app_infinix_tecno_itel_xos_0929f5),
@@ -2901,7 +2901,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(title = L10n.s(R.string.app_cakupan_prasyarat_07cd2a), icon = OptIcons.Shield, expanded = openSection == "cakupan", { toggle("cakupan") }) {
+    NeoAccordion(title = L10n.s(R.string.app_cakupan_prasyarat_07cd2a), icon = OptIcons.Shield, expanded = openSection == "cakupan", onToggle = { toggle("cakupan") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_hanya_profil_utama_daftar_975141),
@@ -2910,7 +2910,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(title = L10n.s(R.string.app_tab_rahasia_88e881), icon = OptIcons.EyeOff, expanded = openSection == "rahasia", { toggle("rahasia") }) {
+    NeoAccordion(title = L10n.s(R.string.app_tab_rahasia_88e881), icon = OptIcons.EyeOff, expanded = openSection == "rahasia", onToggle = { toggle("rahasia") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_tab_rahasia_di_menu_cfe1ad),
@@ -2919,7 +2919,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(title = L10n.s(R.string.app_tile_quick_settings_f761b6), icon = OptIcons.Grid, expanded = openSection == "tile", { toggle("tile") }) {
+    NeoAccordion(title = L10n.s(R.string.app_tile_quick_settings_f761b6), icon = OptIcons.Grid, expanded = openSection == "tile", onToggle = { toggle("tile") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_ganti_preset_tanpa_membuka_6a810b),
@@ -2928,7 +2928,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(title = L10n.s(R.string.app_pengingat_sesudah_restart_ca72a1), icon = OptIcons.Bell, expanded = openSection == "restart", { toggle("restart") }) {
+    NeoAccordion(title = L10n.s(R.string.app_pengingat_sesudah_restart_ca72a1), icon = OptIcons.Bell, expanded = openSection == "restart", onToggle = { toggle("restart") }) {
         NeoCard {
             var reminderOn by remember {
                 mutableStateOf(OptStore.isBootReminderEnabled(context))
@@ -2993,7 +2993,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(title = L10n.s(R.string.app_snapshot_cadangan_8922bf), icon = OptIcons.Save, expanded = openSection == "cadangan", { toggle("cadangan") }) {
+    NeoAccordion(title = L10n.s(R.string.app_snapshot_cadangan_8922bf), icon = OptIcons.Save, expanded = openSection == "cadangan", onToggle = { toggle("cadangan") }) {
         BackupCard(onAfterImport = onAfterImport)
         Spacer(Modifier.height(OptSpace.md))
         NeoCard {
@@ -3008,7 +3008,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(title = L10n.s(R.string.app_batas_jujur_934d0f), icon = OptIcons.Warning, expanded = openSection == "batas", { toggle("batas") }) {
+    NeoAccordion(title = L10n.s(R.string.app_batas_jujur_934d0f), icon = OptIcons.Warning, expanded = openSection == "batas", onToggle = { toggle("batas") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_shizuku_hak_shell_adb_608ac4),
@@ -3017,7 +3017,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(title = L10n.s(R.string.app_riwayat_versi_8bd526), icon = OptIcons.History, expanded = openSection == "riwayat", { toggle("riwayat") }) {
+    NeoAccordion(title = L10n.s(R.string.app_riwayat_versi_8bd526), icon = OptIcons.History, expanded = openSection == "riwayat", onToggle = { toggle("riwayat") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_v0_1_fondasi_shizuku_22402d)

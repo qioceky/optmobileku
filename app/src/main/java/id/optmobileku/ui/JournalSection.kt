@@ -131,9 +131,9 @@ fun JournalSection(
             NeoButton(
                 text = when {
                     last == null -> L10n.s(R.string.journal_belum_ada_aksi_untuk_a64e34)
-                    else -> L10n.s(R.string.journal_urungkan_aksi_terakhir_a92ff8, last.label),
-                icon = OptIcons.Undo,
+                    else -> L10n.s(R.string.journal_urungkan_aksi_terakhir_a92ff8, last.label)
                 },
+                icon = OptIcons.Undo,
                 fill = OptYellow,
                 enabled = ready && busy == null && last != null,
             ) { last?.let { startUndo(it) } }
