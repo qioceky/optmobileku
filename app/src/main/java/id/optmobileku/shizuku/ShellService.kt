@@ -1,6 +1,8 @@
 package id.optmobileku.shizuku
 
+import android.content.Context
 import android.system.Os
+import androidx.annotation.Keep
 import android.system.OsConstants
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -14,7 +16,10 @@ import java.util.concurrent.atomic.AtomicReference
  * proses terpisah dengan UID shell (2000), sehingga perintahnya punya
  * hak level ADB: `settings put`, `cmd package`, `pm`, `dumpsys`, dll.
  *
- * Wajib punya konstruktor tanpa argumen (dibuat Shizuku lewat refleksi).
+ * Dibuat Shizuku lewat refleksi: server mencoba konstruktor
+ * (Context) dulu, lalu tanpa argumen — keduanya disediakan dan
+ * ditandai Keep agar R8 tidak menghapus/mengganti namanya
+ * (bug v1.0.0: bind tidak pernah READY di APK R8 pertama).
  *
  * Pengaman eksekusi:
  * - stdin dari /dev/null: perintah yang membaca stdin langsung EOF,
@@ -26,7 +31,15 @@ import java.util.concurrent.atomic.AtomicReference
  *   saat timeout pohon proses anak dimatikan (SIGTERM lalu SIGKILL),
  *   bukan hanya induk `sh`-nya.
  */
-class ShellService : IShellService.Stub() {
+@Keep
+class ShellService : IShellService.Stub {
+
+    @Keep
+    constructor() : super()
+
+    @Keep
+    @Suppress("UNUSED_PARAMETER")
+    constructor(context: Context) : super()
 
     /**
      * Proses shell bebas (Terminal) yang sedang jalan, untuk Berhenti.

@@ -203,20 +203,63 @@ object ShizukuCtl {
      * sekali. Panggilan bersamaan mengantre pada bind yang sama —
      * tidak ada bind ganda UI vs tile.
      */
-    fun ensureBound(context: Context, cb: (ok: Boolean, err: String?) -> Unit) {
+    fun ensureBound(context: Context, cb: (ok: Boolean, err: String?) -> Unit) =
+        ensureBoundInternal(context, listOf(cb))
+
+    /**
+     * Bind ulang BERSIH atas permintaan eksplisit user (tombol
+     * Segarkan saat NOT_BOUND): bind yang sedang macet dibatalkan
+     * generasinya, koneksi lama di-unbind dengan remove=true agar
+     * catatan user-service di server Shizuku dibuang dan proses
+     * shell dibuat segar, lalu bind baru dimulai — tidak antre di
+     * belakang binding yang menggantung (bug v1.0.0). Callback yang
+     * sedang antre dipindah ke bind baru, tidak hilang.
+     */
+    fun rebind(context: Context, cb: (ok: Boolean, err: String?) -> Unit) {
         appContext = context.applicationContext
         if (isReady()) {
             cb(true, null)
             return
         }
+        var oldArgs: UserServiceArgs? = null
+        var oldConn: ServiceConnection? = null
+        val carried: List<(Boolean, String?) -> Unit>
+        bindLock.withReentrantLock {
+            oldArgs = activeArgs
+            oldConn = activeConnection
+            activeArgs = null
+            activeConnection = null
+            carried = pendingCallbacks
+            pendingCallbacks = mutableListOf()
+            bindingInFlight = false
+            bindGeneration++ // generasi lama basi: callback-nya diabaikan
+        }
+        clearService(null, unbindOld = false)
+        val a = oldArgs
+        val c = oldConn
+        if (a != null && c != null) {
+            runCatching { Shizuku.unbindUserService(a, c, true) }
+        }
+        ensureBoundInternal(context, carried + cb)
+    }
+
+    private fun ensureBoundInternal(
+        context: Context,
+        callbacks: List<(Boolean, String?) -> Unit>,
+    ) {
+        appContext = context.applicationContext
+        if (isReady()) {
+            callbacks.forEach { runCatching { it(true, null) } }
+            return
+        }
         val generation: Int
         bindLock.withReentrantLock {
             if (bindingInFlight) {
-                pendingCallbacks += cb
+                pendingCallbacks += callbacks
                 return
             }
             bindingInFlight = true
-            pendingCallbacks = mutableListOf(cb)
+            pendingCallbacks = callbacks.toMutableList()
             generation = ++bindGeneration
         }
         binderThreads.execute {
@@ -294,17 +337,24 @@ object ShizukuCtl {
             activeArgs = args
         }
         Shizuku.bindUserService(args, conn)
-        if (!latch.await(20, TimeUnit.SECONDS)) {
+        // Server Shizuku membuang catatan user-service yang gagal
+        // start sesudah ±30 dtk dan tidak pernah memanggil
+        // ServiceConnection (kegagalan senyap): timeout kita harus
+        // DI ATAS itu (35 dtk), bukan 20 dtk seperti v1.0.0 yang
+        // menyerah sebelum server selesai mencoba.
+        if (!latch.await(35, TimeUnit.SECONDS)) {
             // Lepas penanda koneksi aktif: onServiceConnected yang
             // terlambat akan melihat dirinya bukan koneksi aktif lalu
             // meng-unbind dirinya; koneksi pending tidak bocor.
+            // remove=true membuang catatan macet di server agar
+            // percobaan berikutnya benar-benar segar.
             bindLock.withReentrantLock {
                 if (activeConnection === conn) {
                     activeConnection = null
                     activeArgs = null
                 }
             }
-            runCatching { Shizuku.unbindUserService(args, conn, false) }
+            runCatching { Shizuku.unbindUserService(args, conn, true) }
             return L10n.s(R.string.shizuku_timeout_menghubungkan_service_shizuku_30fb88)
         }
         val binder = ref.get() ?: return L10n.s(R.string.shizuku_binder_shizuku_null_b55969)
@@ -338,6 +388,12 @@ object ShizukuCtl {
             callbacks = pendingCallbacks
             pendingCallbacks = mutableListOf()
             bindingInFlight = false
+        }
+        if (!ok) {
+            // Kegagalan bind tidak boleh senyap (v1.0.0: hero
+            // "Connecting…" selamanya tanpa sebab). UI menampilkan
+            // err ini dan mencatatnya ke Log; logcat untuk diagnosa.
+            android.util.Log.w("OptMobilekuShizuku", "Bind user-service gagal: $err")
         }
         callbacks.forEach { runCatching { it(ok, err) } }
     }

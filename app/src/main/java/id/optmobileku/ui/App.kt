@@ -187,6 +187,9 @@ fun OptMobilekuApp() {
         }
         val sheetState = rememberModalBottomSheetState()
         var shizukuState by remember { mutableStateOf(ShizukuCtl.state(context)) }
+        // Sebab kegagalan bind terakhir, ditampilkan di hero — bukan
+        // ditelan seperti v1.0.0 ("Connecting…" selamanya).
+        var bindError by remember { mutableStateOf<String?>(null) }
         var current by remember { mutableStateOf<Optimizer.CurrentState?>(null) }
         // Keadaan lokal mulai kosong dan dimuat async di IO (reloadLocal):
         // frame pertama tidak menunggu baca berkas + parse snapshot/log.
@@ -270,18 +273,37 @@ fun OptMobilekuApp() {
             }
         }
 
-        fun refreshShizuku() {
+        fun refreshShizuku(forceRebind: Boolean = false) {
             shizukuState = ShizukuCtl.state(context)
             when (shizukuState) {
                 ShizukuCtl.State.NOT_BOUND -> {
-                    ShizukuCtl.ensureBound(context) { ok, _ ->
+                    // Tombol Segarkan = bind ulang bersih (buang
+                    // catatan macet di server), bukan antre di
+                    // binding yang menggantung.
+                    val bind: ((Boolean, String?) -> Unit) -> Unit = { cb ->
+                        if (forceRebind) ShizukuCtl.rebind(context, cb)
+                        else ShizukuCtl.ensureBound(context, cb)
+                    }
+                    bind { ok, err ->
                         scope.launch {
                             shizukuState = ShizukuCtl.state(context)
+                            bindError = if (ok) null else err
+                            if (!ok && err != null) {
+                                withContext(Dispatchers.IO) {
+                                    OptStore.addLog(
+                                        context,
+                                        L10n.s(R.string.app_gagal_menghubungkan_service_shell_1f3a9c, err),
+                                    )
+                                }
+                            }
                             if (ok) loadCurrent()
                         }
                     }
                 }
-                ShizukuCtl.State.READY -> loadCurrent()
+                ShizukuCtl.State.READY -> {
+                    bindError = null
+                    loadCurrent()
+                }
                 else -> Unit
             }
         }
@@ -530,7 +552,8 @@ fun OptMobilekuApp() {
                             onStartNewSnapshot = { showNewSnapshotConfirm = true },
                             busy = busy,
                             results = results,
-                            onRefreshShizuku = { refreshShizuku() },
+                            bindError = bindError,
+                            onRefreshShizuku = { refreshShizuku(forceRebind = true) },
                             onRequestPermission = { ShizukuCtl.requestPermission() },
                             onInstallShizuku = { ShizukuCtl.openInStore(context) },
                             onOpenShizuku = { ShizukuCtl.openShizukuApp(context) },
@@ -1270,6 +1293,7 @@ private fun BerandaTab(
     onReapplyBoot: () -> Unit = {},
     onDismissBoot: () -> Unit = {},
     onGoApps: () -> Unit = {},
+    bindError: String? = null,
 ) {
     // Hero satu-satunya di Beranda: status Shizuku (gerbang segalanya).
     val (dotOn, title, desc) = when (shizukuState) {
@@ -1284,7 +1308,17 @@ private fun BerandaTab(
             },
         )
         ShizukuCtl.State.DENIED -> Triple(null, L10n.s(R.string.app_izin_shizuku_belum_diberikan_d70a81), L10n.s(R.string.app_ketuk_tombol_di_bawah_68bc11))
-        ShizukuCtl.State.NOT_BOUND -> Triple(null, L10n.s(R.string.app_menghubungkan_ke_shizuku_043d59), L10n.s(R.string.app_sedang_menyambungkan_service_shell_185a7c))
+        ShizukuCtl.State.NOT_BOUND -> if (bindError != null) {
+            // Izin sudah diberikan, yang gagal menghubungkan service:
+            // katakan apa adanya + sebabnya, jangan "Connecting…"
+            // selamanya seperti v1.0.0.
+            Triple(
+                false, L10n.s(R.string.app_gagal_menghubungkan_ke_shizuku_8b2d41),
+                L10n.s(R.string.app_izin_sudah_diberikan_tapi_5c7e02, bindError),
+            )
+        } else {
+            Triple(null, L10n.s(R.string.app_menghubungkan_ke_shizuku_043d59), L10n.s(R.string.app_sedang_menyambungkan_service_shell_185a7c))
+        }
     }
     val ready = shizukuState == ShizukuCtl.State.READY
     var openShizukuFailed by remember { mutableStateOf(false) }
@@ -1311,18 +1345,23 @@ private fun BerandaTab(
             modifier = Modifier.padding(top = 8.dp),
         )
         if (!ready) {
-            // Ceklis onboarding 3 langkah: kemajuan terbaca dari status
+            // Ceklis onboarding 4 langkah: kemajuan terbaca dari status
             // Shizuku sendiri, berubah sendiri lewat listener binder.
+            // NOT_BOUND berarti izin SUDAH diberikan (langkah 3
+            // selesai); yang berjalan langkah 4 menghubungkan service
+            // — v1.0.0 salah menandai langkah 3 sebagai langkah ini.
             val stepDone = when (shizukuState) {
                 ShizukuCtl.State.NOT_INSTALLED -> 0
                 ShizukuCtl.State.NOT_RUNNING -> 1
-                else -> 2
+                ShizukuCtl.State.DENIED -> 2
+                else -> 3
             }
             Spacer(Modifier.height(12.dp))
             listOf(
                 L10n.s(R.string.app_pasang_aplikasi_shizuku_662454),
                 L10n.s(R.string.app_jalankan_shizuku_debugging_nirkabel_091c1b),
                 L10n.s(R.string.app_beri_izin_ke_opt_551499),
+                L10n.s(R.string.app_hubungkan_service_shell_9d4b17),
             ).forEachIndexed { i, step ->
                 Row(
                     Modifier.padding(vertical = 4.dp),

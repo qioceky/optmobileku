@@ -1476,6 +1476,10 @@
     <string name="update_apk_not_apk">Berkas ini bukan APK Android yang terbaca.</string>
     <string name="update_apk_too_big">Berkas ini terlalu besar untuk APK Opt Mobileku, jadi tidak diperiksa.</string>
     <string name="whats_new_title">Baru di v%1$s</string>
-    <string name="whats_new_body">• Bahasa Indonesia dan English, mengikuti bahasa sistem dengan pemilih di aplikasi.\n• Fondasi lebih aman: pemeriksaan impor lebih ketat, perintah shell terserialisasi, daftar lindung aplikasi diperkuat.\n• Aksi aplikasi massal, jurnal urungkan, pembatasan per aplikasi, dan pengingat sesudah restart.\n• Dialog bertema, pratinjau preset, dan ceklis onboarding.\n• Cek update manual dari tab Info plus pemeriksa APK unduhan — tetap tanpa izin internet.</string>
+    <string name="whats_new_body">• Memperbaiki Shizuku yang berhenti di “Menghubungkan…” padahal izin sudah diberikan: service shell kini tersambung andal, sebab kegagalan ditampilkan bukan disembunyikan, dan Segarkan Status menyambung ulang dengan bersih.\n• Ceklis onboarding kini menampilkan langkah service shell, jadi izin yang sudah diberikan tertandai selesai.</string>
     <string name="whats_new_got_it">Mengerti</string>
+    <string name="app_hubungkan_service_shell_9d4b17">Hubungkan service shell</string>
+    <string name="app_gagal_menghubungkan_ke_shizuku_8b2d41">Gagal menghubungkan ke Shizuku</string>
+    <string name="app_izin_sudah_diberikan_tapi_5c7e02">Izin sudah diberikan, tapi service shell gagal dihubungkan: %1$s. Ketuk Segarkan Status untuk mencoba lagi dengan sambungan bersih.</string>
+    <string name="app_gagal_menghubungkan_service_shell_1f3a9c">Gagal menghubungkan service shell Shizuku: %1$s</string>
 </resources>
