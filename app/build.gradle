@@ -73,4 +73,5 @@ dependencies {
     // (Pelajaran RuangApung v0.2.0/v0.2.1: hanya api = crash / tak terdeteksi.)
     implementation libs.shizuku.api
     implementation libs.shizuku.provider
+    testImplementation libs.junit
 }

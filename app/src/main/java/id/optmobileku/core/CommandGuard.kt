@@ -47,7 +47,12 @@ object CommandGuard {
             raise(1, "Mengandung substitusi perintah \$()/backtick yang tidak bisa dinilai pasti")
         }
 
-        val segments = splitSegments(cmd)
+        // Normalisasi akalan pemisah: rm${IFS}-rf / rm$IFS-rf harus
+        // terbaca sebagai dua token, bukan kata kerja tak dikenal.
+        val normalizedCmd = cmd
+            .replace("\${IFS}", " ")
+            .replace(Regex("\\\$IFS(?![A-Za-z0-9_])"), " ")
+        val segments = splitSegments(normalizedCmd)
         var previousVerb: String? = null
         for (segment in segments) {
             val tokens = segment.tokens
@@ -68,12 +73,37 @@ object CommandGuard {
             }
 
             var idx = 0
-            // Lewati penugasan env dan pembungkus umum.
-            while (idx < tokens.size &&
-                (Regex("""^[A-Za-z_][A-Za-z0-9_]*=""").containsMatchIn(tokens[idx]) ||
-                    tokens[idx] in setOf("command", "exec", "nohup", "time", "busybox", "toybox"))
-            ) {
-                idx++
+            // Lewati penugasan env dan pembungkus umum. `env` hanya
+            // pembungkus bila diikuti perintah lain (env rm ...);
+            // `env` sendirian / env -i tetap baca-saja di bawah.
+            // Opsi env yang membawa nilai (-u NAMA, -C DIR) dilewati
+            // beserta nilainya agar kata kerja aslinya yang dinilai.
+            while (idx < tokens.size) {
+                val tok = tokens[idx]
+                when {
+                    Regex("""^[A-Za-z_][A-Za-z0-9_]*=""").containsMatchIn(tok) -> idx++
+                    tok in setOf("command", "exec", "nohup", "time", "busybox", "toybox") -> idx++
+                    tok.substringAfterLast('/').lowercase() == "env" -> {
+                        var j = idx + 1
+                        while (j < tokens.size) {
+                            val o = tokens[j]
+                            when {
+                                o == "--" -> { j++; break }
+                                o in setOf("-u", "--unset", "-C", "--chdir", "-S", "--split-string") -> j += 2
+                                o.startsWith("-") && o.length > 1 -> j++
+                                Regex("""^[A-Za-z_][A-Za-z0-9_]*=""").containsMatchIn(o) -> j++
+                                else -> break
+                            }
+                        }
+                        if (j < tokens.size) {
+                            raise(1, "Menjalankan perintah lewat pembungkus env")
+                            idx = j
+                        } else {
+                            break // env tanpa perintah: baca-saja
+                        }
+                    }
+                    else -> break
+                }
             }
             if (idx >= tokens.size) continue
             val rawVerb = tokens[idx]
@@ -95,7 +125,7 @@ object CommandGuard {
             }
             previousVerb = verb
 
-            if (rawVerb.startsWith("$")) {
+            if (rawVerb.startsWith("$") || '$' in rawVerb || '{' in rawVerb) {
                 val recursiveForce = ('r' in flagLetters && 'f' in flagLetters)
                 raise(
                     if (recursiveForce) 2 else 1,
@@ -201,21 +231,39 @@ object CommandGuard {
                     }
                 }
                 "mv" -> raise(1, "Memindah/menimpa: ${targets.joinToString(" → ")}")
+                "tee" -> {
+                    val files = targets.filter { it != "/dev/null" }
+                    if (files.isNotEmpty()) {
+                        raise(1, "Menulis/menimpa berkas lewat tee: ${files.joinToString(" ")}")
+                    }
+                }
                 "cp", "install", "ln" -> {
-                    if (targets.any { it.startsWith("/system") || it.startsWith("/data/") }) {
+                    if (targets.firstOrNull() == "/dev/null" && targets.size > 1) {
+                        raise(1, "Menimpa berkas dengan isi kosong (cp /dev/null): ${targets.drop(1).joinToString(" ")}")
+                    } else if (targets.any { it.startsWith("/system") || it.startsWith("/data/") }) {
                         raise(1, "Menyalin ke lokasi sistem/data: ${targets.joinToString(" ")}")
                     }
                 }
                 "find" -> {
                     when {
                         "-delete" in args -> raise(2, "Menghapus semua hasil find: ${targets.firstOrNull() ?: ""}")
-                        "-exec" in args || "-execdir" in args -> {
-                            val execVerb = args.getOrNull(args.indexOf("-exec") + 1)
+                        args.any { it in setOf("-exec", "-execdir", "-ok", "-okdir") } -> {
+                            val at = args.indexOfFirst {
+                                it in setOf("-exec", "-execdir", "-ok", "-okdir")
+                            }
+                            val execVerb = args.getOrNull(at + 1)
                                 ?.substringAfterLast('/')?.lowercase()
+                            val execArgs = args.drop(at + 2)
+                            val recursiveForce = execArgs.any {
+                                it.startsWith("-") && 'r' in it.lowercase() && 'f' in it.lowercase()
+                            }
                             if (execVerb == "rm") {
-                                raise(2, "Menghapus lewat find -exec rm")
+                                raise(
+                                    if (recursiveForce) 2 else 2,
+                                    "Menghapus lewat find ${args[at]} rm",
+                                )
                             } else {
-                                raise(1, "Menjalankan perintah per hasil find (-exec)")
+                                raise(1, "Menjalankan perintah per hasil find (${args[at]})")
                             }
                         }
                         else -> Unit
@@ -249,7 +297,22 @@ object CommandGuard {
                         raise(1, "awk menjalankan perintah lewat system()")
                     }
                 }
-                "xargs" -> raise(1, "xargs menjalankan perintah dari input — periksa perintah tujuannya")
+                "xargs" -> {
+                    // Lewati opsi xargs (yang membawa nilai dilewati
+                    // berpasangan) lalu nilai perintah tujuannya.
+                    var j = 0
+                    while (j < args.size && args[j].startsWith("-") && args[j].length > 1) {
+                        j += if (args[j] in setOf("-I", "-n", "-P", "-L", "-s", "-E", "-a", "-d")) 2 else 1
+                    }
+                    val inner = args.drop(j)
+                    if (inner.isEmpty()) {
+                        raise(1, "xargs menjalankan perintah dari input — periksa perintah tujuannya")
+                    } else {
+                        val innerVerdict = classify(inner.joinToString(" "))
+                        innerVerdict.reasons.forEach { raise(innerVerdict.level, it) }
+                        raise(1, "xargs menjalankan perintah dari input: ${inner.joinToString(" ")}")
+                    }
+                }
                 "kill", "killall", "pkill" ->
                     raise(1, "Membunuh proses: ${targets.joinToString(" ")}")
                 "stop", "start", "restart" ->

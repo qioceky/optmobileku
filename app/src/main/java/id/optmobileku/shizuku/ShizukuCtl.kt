@@ -291,6 +291,9 @@ object ShizukuCtl {
         }
         val binder = ref.get() ?: return "Binder Shizuku null"
         val svc = IShellService.Stub.asInterface(binder) ?: return "Binder Shizuku null"
+        // Patok UID aplikasi ini sebagai pemilik binder ShellService
+        // sebelum service dinyatakan siap (lihat IShellService.Stub).
+        runCatching { svc.execArgv(arrayOf("true"), 5_000) }
         val recipient = IBinder.DeathRecipient {
             clearService(binder, unbindOld = false)
         }
@@ -406,29 +409,56 @@ object ShizukuCtl {
      * background thread. Null bila service belum siap.
      * Jalur ini untuk Terminal + perintah konstan internal TANPA nilai
      * interpolasi; fitur internal wajib [execArgvBlocking].
+     *
+     * Ikut [execLock] yang sama dengan argv internal: shell bebas
+     * tidak menyela perintah internal yang sedang jalan, dan slot
+     * proses aktif di service hanya diisi satu run dalam satu waktu
+     * sehingga tombol Berhenti membunuh proses yang benar.
      */
     fun execBlocking(cmd: String, timeoutMs: Int = TIMEOUT_TERMINAL_MS): ShellResult? {
         val startedAt = System.currentTimeMillis()
-        val s = service
-        if (s == null || !bound) {
-            logExec(cmd, null, "", startedAt)
-            return null
+        return execLock.withReentrantLock {
+            val s = service
+            if (s == null || !bound) {
+                logExec(cmd, null, "", startedAt)
+                null
+            } else {
+                var failure: ShellResult? = null
+                val raw: String? = try {
+                    s.execTimed(cmd, timeoutMs)
+                } catch (e: DeadObjectException) {
+                    failure = binderDeadResult(cmd, s, e, startedAt)
+                    null
+                } catch (e: RemoteException) {
+                    failure = binderDeadResult(cmd, s, e, startedAt)
+                    null
+                } catch (e: Exception) {
+                    val res = ShellResult("ERROR: ${e.message}", -1)
+                    logExec(cmd, res.exitCode, res.output, startedAt)
+                    failure = res
+                    null
+                }
+                if (raw != null) {
+                    val res = parseResult(raw)
+                    logExec(cmd, res.exitCode, res.output, startedAt)
+                    res
+                } else {
+                    failure
+                }
+            }
         }
-        val raw = try {
-            s.execTimed(cmd, timeoutMs)
-        } catch (e: DeadObjectException) {
-            return binderDeadResult(cmd, s, e, startedAt)
-        } catch (e: RemoteException) {
-            return binderDeadResult(cmd, s, e, startedAt)
-        } catch (e: Exception) {
-            val res = ShellResult("ERROR: ${e.message}", -1)
-            logExec(cmd, res.exitCode, res.output, startedAt)
-            return res
-        }
-        val res = parseResult(raw)
-        logExec(cmd, res.exitCode, res.output, startedAt)
-        return res
     }
+
+    /**
+     * Jalankan perintah Terminal di bawah serialisasi AKSI yang sama
+     * dengan preset/Pulihkan/profil: perintah Terminal tidak menyela
+     * mutasi internal di tengah jalan, dan mutasi internal menunggu
+     * perintah Terminal selesai (atau dihentikan tombol Berhenti).
+     */
+    suspend fun execTerminalSerialized(cmd: String): ShellResult? =
+        serialized {
+            withContext(kotlinx.coroutines.Dispatchers.IO) { execBlocking(cmd) }
+        }
 
     /**
      * Jalankan perintah internal sebagai argv (tanpa shell): setiap

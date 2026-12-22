@@ -16,7 +16,6 @@ import id.optmobileku.shizuku.ShizukuCtl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -39,8 +38,6 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class PresetTileService : TileService() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val inFlight = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onStartListening() {
@@ -49,12 +46,28 @@ class PresetTileService : TileService() {
     }
 
     override fun onDestroy() {
-        scope.cancel()
+        // Scope preset adalah scope PROSES (companion), sengaja TIDAK
+        // dibatalkan di sini: sistem menghancurkan service di tengah
+        // preset tidak boleh meninggalkan sebagian setting berubah
+        // dengan label preset tidak konsisten. Preset diselesaikan
+        // sampai tuntas; refreshTile sesudahnya aman (qsTile bisa null).
         super.onDestroy()
     }
 
     override fun onClick() {
         super.onClick()
+        // Layar terkunci: preset tidak diputar dari tile. Ketukan
+        // membuka aplikasi (sistem meminta buka kunci dulu), jadi
+        // orang lain yang memegang HP terkunci tidak bisa mengubah
+        // preset berulang-ulang.
+        if (isLocked) {
+            OptStore.addLog(
+                applicationContext,
+                "Tile: ketukan saat layar terkunci — preset tidak diputar, aplikasi dibuka",
+            )
+            openApp()
+            return
+        }
         if (!inFlight.compareAndSet(false, true)) return // ketukan ganda: abaikan
         val ctx = applicationContext
         when (ShizukuCtl.state(ctx)) {
@@ -115,7 +128,7 @@ class PresetTileService : TileService() {
             mainHandler.post { refreshTile() }
             return
         }
-        val tile = qsTile ?: return
+        val tile = runCatching { qsTile }.getOrNull() ?: return
         val ctx = applicationContext
         val ready = ShizukuCtl.state(ctx) == ShizukuCtl.State.READY
         tile.label = "Preset"
@@ -146,6 +159,10 @@ class PresetTileService : TileService() {
     }
 
     companion object {
+        // Scope + flag proses: hidup melewati siklus service tile.
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val inFlight = AtomicBoolean(false)
+
         /** Minta sistem menyegarkan tile (dipanggil UI sesudah preset berubah). */
         fun requestRefresh(context: Context) {
             runCatching {

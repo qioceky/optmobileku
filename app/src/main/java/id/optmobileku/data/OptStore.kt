@@ -435,13 +435,34 @@ object OptStore {
     // Authorization, kredensial di URL, dan token panjang mirip kunci.
     // Ini pagar, bukan jaminan — pratinjau sebelum bagikan tetap wajib.
 
+    // Blok kunci privat PEM multi-baris: samarkan seluruh isinya,
+    // bukan hanya baris pertamanya.
+    private val PEM_BLOCK = Regex(
+        "(?is)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+    )
+    private val PEM_UNTERMINATED = Regex(
+        "(?is)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*",
+    )
+    // Header Cookie/Set-Cookie: seluruh sisa baris adalah rahasia
+    // majemuk (a=b; c=d), bukan satu token pertama saja.
+    private val COOKIE_HEADER = Regex(
+        "(?im)^(\\s*(?:set-)?cookie\\s*[:=]).*$",
+    )
+    // Nilai berkuotasi sesudah kata kunci rahasia: frasa ber-spasi di
+    // dalam kutip harus tersamar utuh.
+    private val SECRET_QUOTED = Regex(
+        "(?i)\\b(password|passwd|pwd|passphrase|token|secret|api[_-]?key|apikey|" +
+            "access[_-]?key|private[_-]?key|authorization|cookie|session[_-]?id)" +
+            "(\\s*[:=]\\s*|\\s+)(\"[\\s\\S]*?\"|\'[\\s\\S]*?\')",
+    )
     private val SECRET_KEY_VALUE = Regex(
         "(?i)\\b(password|passwd|pwd|passphrase|token|secret|api[_-]?key|apikey|" +
             "access[_-]?key|private[_-]?key|authorization|cookie|session[_-]?id|" +
             "android_id|serialno|serial|imei|imsi)(\\s*[:=]\\s*|\\s+)(\\S+)",
     )
     private val SECRET_FLAG = Regex(
-        "(?i)(--?(?:password|passwd|token|secret|api[_-]?key|cookie|authorization)\\s+)(\\S+)",
+        "(?i)(--?(?:password|passwd|token|secret|api[_-]?key|cookie|authorization)\\s+)" +
+            "(\"[\\s\\S]*?\"|\'[\\s\\S]*?\'|\\S+)",
     )
     private val AUTH_HEADER = Regex("(?i)\\b(Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]{8,}")
     private val URL_CREDENTIALS = Regex("(?i)([a-z][a-z0-9+.-]*://)[^/@\\s:]+:[^/@\\s]+@")
@@ -451,6 +472,12 @@ object OptStore {
     /** Ganti pola rahasia umum dengan [tersamar]. Aman dipanggil berulang. */
     fun redactSecrets(text: String): String {
         var out = text
+        out = PEM_BLOCK.replace(out, "[tersamar: blok kunci privat]")
+        out = PEM_UNTERMINATED.replace(out, "[tersamar: blok kunci privat]")
+        out = COOKIE_HEADER.replace(out) { it.groupValues[1] + " [tersamar]" }
+        out = SECRET_QUOTED.replace(out) {
+            it.groupValues[1] + it.groupValues[2] + "[tersamar]"
+        }
         out = URL_CREDENTIALS.replace(out) { it.groupValues[1] + "[tersamar]@" }
         out = AUTH_HEADER.replace(out) { it.groupValues[1] + " [tersamar]" }
         out = SECRET_FLAG.replace(out) { it.groupValues[1] + "[tersamar]" }
@@ -472,23 +499,56 @@ object OptStore {
     private fun nowStamp(): String =
         SimpleDateFormat("dd-MM HH:mm", Locale.US).format(Date())
 
+    /**
+     * Tambah teks ke berkas log lalu pangkas HANYA bila ukuran berkas
+     * melewati ambang (bukan baca-tulis ulang seluruh berkas tiap
+     * perintah). Pangkas ditulis atomik (tmp + rename) agar crash di
+     * tengah tidak mengosongkan log. Pemanggil memegang sinkronisasi
+     * OptStore.
+     */
+    private fun appendLogTrimmed(
+        context: Context,
+        fileName: String,
+        text: String,
+        maxBytes: Long,
+        keepLines: Int,
+    ) {
+        val f = File(context.filesDir, fileName)
+        f.appendText(text)
+        if (f.length() <= maxBytes) return
+        val lines = f.readLines()
+        if (lines.size <= keepLines) return
+        val tmp = File(context.filesDir, "$fileName.tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(
+                (lines.takeLast(keepLines).joinToString("\n") + "\n")
+                    .toByteArray(Charsets.UTF_8),
+            )
+            out.flush()
+            out.fd.sync()
+        }
+        moveReplacing(tmp, f)
+    }
+
     @Synchronized
     fun addLog(context: Context, text: String) {
         runCatching {
-            val f = File(context.filesDir, LOG_FILE)
-            f.appendText("[${nowStamp()}] ${redactSecrets(text)}\n")
-            // Jaga ukuran: potong ke 1.000 baris terakhir.
-            val lines = f.readLines()
-            if (lines.size > 1000) f.writeText(lines.takeLast(1000).joinToString("\n") + "\n")
+            appendLogTrimmed(
+                context, LOG_FILE,
+                "[${nowStamp()}] ${redactSecrets(text)}\n",
+                maxBytes = 256 * 1024, keepLines = 1000,
+            )
         }
     }
 
+    @Synchronized
     fun readLog(context: Context): List<String> {
         val f = File(context.filesDir, LOG_FILE)
         if (!f.exists()) return emptyList()
         return runCatching { f.readLines().filter { it.isNotBlank() } }.getOrDefault(emptyList())
     }
 
+    @Synchronized
     fun clearLog(context: Context) {
         runCatching { File(context.filesDir, LOG_FILE).delete() }
         runCatching { File(context.filesDir, EXEC_LOG_FILE).delete() }
@@ -506,7 +566,6 @@ object OptStore {
     @Synchronized
     fun addExecLog(context: Context, cmd: String, exitCode: Int?, output: String, durationMs: Long) {
         runCatching {
-            val f = File(context.filesDir, EXEC_LOG_FILE)
             val sb = StringBuilder()
             sb.append("[${nowStamp()}] \$ ").append(redactSecrets(cmd)).append('\n')
             sb.append("  exit=").append(exitCode?.toString() ?: "TIDAK-JALAN (Shizuku belum siap)")
@@ -522,13 +581,14 @@ object OptStore {
                 }
                 shown.lines().forEach { sb.append("  out> ").append(it).append('\n') }
             }
-            f.appendText(sb.toString())
-            // Jaga ukuran: potong ke 1.500 baris terakhir.
-            val lines = f.readLines()
-            if (lines.size > 1500) f.writeText(lines.takeLast(1500).joinToString("\n") + "\n")
+            appendLogTrimmed(
+                context, EXEC_LOG_FILE, sb.toString(),
+                maxBytes = 512 * 1024, keepLines = 1500,
+            )
         }
     }
 
+    @Synchronized
     fun readExecLog(context: Context): List<String> {
         val f = File(context.filesDir, EXEC_LOG_FILE)
         if (!f.exists()) return emptyList()
@@ -852,21 +912,23 @@ object OptStore {
         if (parseSnapshot(snapshot.toString()) == null) {
             return "Isi snapshot impor tidak sah — tidak ada data yang diubah."
         }
+        // Berkas .bak ikut transaksi: sesudah impor sukses, .bak harus
+        // berisi generasi IMPOR (bukan generasi pra-impor yang bisa
+        // bangkit lagi diam-diam saat korupsi berikutnya).
         val files = listOf(
             snapshotFile(context),
             File(context.filesDir, PROFILES_FILE),
             File(context.filesDir, PROFILE_SNAP_FILE),
             snapshotBlockedFile(context),
             snapshotNoticeFile(context),
+            snapshotBakFile(context),
+            File(context.filesDir, "$PROFILES_FILE.bak"),
+            File(context.filesDir, "$PROFILE_SNAP_FILE.bak"),
         )
         val before = files.map { readRawOrNull(it) }
         fun rollback(): Boolean =
             files.indices.all { writeRawAtomic(context, files[it], before[it]) }
-
-        val ok = writeJsonAtomic(context, PROFILES_FILE, profiles) &&
-            writeJsonAtomic(context, PROFILE_SNAP_FILE, profileSnapshots) &&
-            writeSnapshotAtomic(context, snapshot)
-        if (!ok) {
+        fun failImport(): String {
             val restored = rollback()
             return if (restored) {
                 "Impor gagal saat menulis data — data lama dikembalikan utuh, tidak ada yang berubah."
@@ -875,9 +937,29 @@ object OptStore {
                     "terverifikasi penuh — periksa pemberitahuan snapshot di Beranda."
             }
         }
-        // Snapshot hasil impor sah: blokir korup lama tidak berlaku lagi.
-        runCatching { snapshotBlockedFile(context).delete() }
-        runCatching { snapshotNoticeFile(context).delete() }
+
+        val ok = writeJsonAtomic(context, PROFILES_FILE, profiles) &&
+            writeJsonAtomic(context, PROFILE_SNAP_FILE, profileSnapshots) &&
+            writeSnapshotAtomic(context, snapshot)
+        if (!ok) return failImport()
+        // Snapshot hasil impor sah: blokir korup lama tidak berlaku
+        // lagi. Penghapusan blokir/pemberitahuan DIVERIFIKASI sebagai
+        // bagian sukses — impor tidak mengaku sukses bila snapshot
+        // ternyata masih terblokir.
+        val unblocked = writeRawAtomic(context, snapshotBlockedFile(context), null) &&
+            writeRawAtomic(context, snapshotNoticeFile(context), null) &&
+            !snapshotBlockedFile(context).exists()
+        if (!unblocked) return failImport()
+        // Samakan .bak dengan generasi impor yang baru terverifikasi.
+        val bakOk = writeRawAtomic(
+            context, snapshotBakFile(context), snapshot.toString(),
+        ) && writeRawAtomic(
+            context, File(context.filesDir, "$PROFILES_FILE.bak"), profiles.toString(),
+        ) && writeRawAtomic(
+            context, File(context.filesDir, "$PROFILE_SNAP_FILE.bak"),
+            profileSnapshots.toString(),
+        )
+        if (!bakOk) return failImport()
         addLog(
             context,
             "Impor cadangan berkas: ${snapshot.length()} entri snapshot, " +

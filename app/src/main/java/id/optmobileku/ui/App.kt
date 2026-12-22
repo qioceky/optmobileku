@@ -92,6 +92,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -106,11 +107,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.optmobileku.BuildConfig
 import id.optmobileku.core.BatteryDiag
+import id.optmobileku.core.HiddenScanner
 import id.optmobileku.core.Optimizer
 import id.optmobileku.data.BackupEnvelope
 import id.optmobileku.data.CrashLogger
 import id.optmobileku.data.OptStore
 import id.optmobileku.shizuku.ShizukuCtl
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -221,8 +224,13 @@ fun OptMobilekuApp() {
             if (busy != null) return
             busy = name
             scope.launch {
-                results = runCatching { block() }.getOrElse {
-                    listOf(Optimizer.TweakResult(name, false, "Error: ${it.message}"))
+                results = try {
+                    block()
+                } catch (e: CancellationException) {
+                    busy = null
+                    throw e
+                } catch (e: Exception) {
+                    listOf(Optimizer.TweakResult(name, false, "Error: ${e.message}"))
                 }
                 busy = null
                 if (ShizukuCtl.isReady()) current = Optimizer.readCurrentState()
@@ -237,6 +245,17 @@ fun OptMobilekuApp() {
         BackHandler(enabled = tab != Tab.Beranda && !showMore) { tab = Tab.Beranda }
 
         val hasCrash = remember(tab, logLines) { CrashLogger.read(context) != null }
+
+        // Breakpoint layar besar/lipat: konten melebar bertahap,
+        // bukan kolom 640dp di tengah ruang kosong tablet.
+        val configuration = LocalConfiguration.current
+        val contentMaxWidth = when {
+            configuration.screenWidthDp >= 840 -> 960.dp
+            configuration.screenWidthDp >= 600 -> 760.dp
+            else -> 640.dp
+        }
+        // Landscape HP pendek: header menyusut agar konten dapat ruang.
+        val compactHeader = configuration.screenHeightDp < 480
 
         // Pemilik inset tunggal: header mengambil status bar, tab bar
         // mengambil navigation/gesture bar, area konten mengambil IME.
@@ -254,15 +273,18 @@ fun OptMobilekuApp() {
             // kotak logo aksen + judul + chip status Shizuku.
             Row(
                 Modifier
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = contentMaxWidth)
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(
+                        horizontal = 20.dp,
+                        vertical = if (compactHeader) 4.dp else 10.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
-                        .size(40.dp)
+                        .size(if (compactHeader) 32.dp else 40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(OptYellow)
                         .clearAndSetSemantics { },
@@ -319,7 +341,7 @@ fun OptMobilekuApp() {
             }
             Box(
                 Modifier
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = contentMaxWidth)
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
                     .height(1.dp)
@@ -332,7 +354,7 @@ fun OptMobilekuApp() {
             Box(
                 Modifier
                     .weight(1f)
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = contentMaxWidth)
                     .fillMaxWidth()
                     .imePadding()
             ) {
@@ -472,7 +494,7 @@ fun OptMobilekuApp() {
                 val failCount = counted.size - okCount
                 Row(
                     Modifier
-                        .widthIn(max = 640.dp)
+                        .widthIn(max = contentMaxWidth)
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 6.dp)
                         .clip(RoundedCornerShape(14.dp))
@@ -946,7 +968,16 @@ private fun BerandaTab(
     val (dotOn, title, desc) = when (shizukuState) {
         ShizukuCtl.State.READY -> Triple(true, "Shizuku Siap", "Optimasi bisa dijalankan. Semua penulisan diverifikasi baca-balik.")
         ShizukuCtl.State.NOT_INSTALLED -> Triple(false, "Shizuku Belum Terpasang", "Opt Mobileku butuh aplikasi Shizuku untuk optimasi tanpa root.")
-        ShizukuCtl.State.NOT_RUNNING -> Triple(false, "Shizuku Belum Jalan", "Aktifkan Shizuku dulu lewat Wireless Debugging (lihat tab Info), lalu kembali ke sini.")
+        ShizukuCtl.State.NOT_RUNNING -> Triple(
+            false, "Shizuku Belum Jalan",
+            if (Build.VERSION.SDK_INT < 30) {
+                "HP ini Android ${Build.VERSION.RELEASE}: Wireless Debugging " +
+                    "belum ada (butuh Android 11+), jadi Shizuku hanya bisa " +
+                    "distart lewat PC (ADB) atau root. Lihat tab Info."
+            } else {
+                "Aktifkan Shizuku dulu lewat Wireless Debugging (lihat tab Info), lalu kembali ke sini."
+            },
+        )
         ShizukuCtl.State.DENIED -> Triple(null, "Izin Shizuku Belum Diberikan", "Ketuk tombol di bawah dan setujui dialog izin Shizuku.")
         ShizukuCtl.State.NOT_BOUND -> Triple(null, "Menghubungkan ke Shizuku…", "Sedang menyambungkan service shell. Bila lama, ketuk Segarkan.")
     }
@@ -1034,19 +1065,38 @@ private fun BerandaTab(
         "Preset aktif: $presetLabel",
         color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PresetButton(
-            "Hemat", OptIcons.Battery, Modifier.weight(1f), ready && busy == null,
-            active = presetLabel.startsWith(Optimizer.Preset.HEMAT.label),
-        ) { onPreset(Optimizer.Preset.HEMAT) }
-        PresetButton(
-            "Seimbang", OptIcons.Sliders, Modifier.weight(1f), ready && busy == null,
-            active = presetLabel.startsWith(Optimizer.Preset.SEIMBANG.label),
-        ) { onPreset(Optimizer.Preset.SEIMBANG) }
-        PresetButton(
-            "Performa", OptIcons.BoltFilled, Modifier.weight(1f), ready && busy == null,
-            active = presetLabel.startsWith(Optimizer.Preset.PERFORMA.label),
-        ) { onPreset(Optimizer.Preset.PERFORMA) }
+    // Font-scale ekstrem: 3 kolom preset rawan label terpotong,
+    // jadi bertumpuk satu kolom penuh.
+    if (LocalDensity.current.fontScale >= 1.5f) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PresetButton(
+                "Hemat", OptIcons.Battery, Modifier.fillMaxWidth(), ready && busy == null,
+                active = presetLabel.startsWith(Optimizer.Preset.HEMAT.label),
+            ) { onPreset(Optimizer.Preset.HEMAT) }
+            PresetButton(
+                "Seimbang", OptIcons.Sliders, Modifier.fillMaxWidth(), ready && busy == null,
+                active = presetLabel.startsWith(Optimizer.Preset.SEIMBANG.label),
+            ) { onPreset(Optimizer.Preset.SEIMBANG) }
+            PresetButton(
+                "Performa", OptIcons.BoltFilled, Modifier.fillMaxWidth(), ready && busy == null,
+                active = presetLabel.startsWith(Optimizer.Preset.PERFORMA.label),
+            ) { onPreset(Optimizer.Preset.PERFORMA) }
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PresetButton(
+                "Hemat", OptIcons.Battery, Modifier.weight(1f), ready && busy == null,
+                active = presetLabel.startsWith(Optimizer.Preset.HEMAT.label),
+            ) { onPreset(Optimizer.Preset.HEMAT) }
+            PresetButton(
+                "Seimbang", OptIcons.Sliders, Modifier.weight(1f), ready && busy == null,
+                active = presetLabel.startsWith(Optimizer.Preset.SEIMBANG.label),
+            ) { onPreset(Optimizer.Preset.SEIMBANG) }
+            PresetButton(
+                "Performa", OptIcons.BoltFilled, Modifier.weight(1f), ready && busy == null,
+                active = presetLabel.startsWith(Optimizer.Preset.PERFORMA.label),
+            ) { onPreset(Optimizer.Preset.PERFORMA) }
+        }
     }
     if (!ready) {
         Text(
@@ -1433,6 +1483,11 @@ private fun LogTab(
 
     // ---- Ekspor log ke file (v0.5) ----
     var pendingExport by remember { mutableStateOf<String?>(null) }
+    // Cadangan pending ekspor di cache: bila proses dibuat ulang saat
+    // pemilih berkas terbuka, teks ekspor tidak hilang. Dihapus
+    // sesudah tertulis/gagal, dan dibersihkan berkala saat aplikasi
+    // dibuka (OptApplication).
+    fun pendingLogFile() = File(context.cacheDir, "log-pending.txt")
     // Aksi log yang menunggu pratinjau+peringatan: simpan/bagikan/salin.
     var pendingLogAction by remember { mutableStateOf<String?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -1440,11 +1495,17 @@ private fun LogTab(
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
         val text = pendingExport
+            ?: runCatching { pendingLogFile().readText() }.getOrNull()
         pendingExport = null
-        if (uri != null && text != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+        try {
+            if (uri != null && text != null) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)
+                        ?.use { it.write(text.toByteArray()) }
+                }
             }
+        } finally {
+            runCatching { pendingLogFile().delete() }
         }
     }
     fun exportFileName(): String =
@@ -1656,6 +1717,7 @@ private fun LogTab(
 
     // Pratinjau + peringatan sebelum log keluar dari aplikasi.
     val logAction = pendingLogAction
+    var showAllPreview by remember(logAction) { mutableStateOf(false) }
     if (logAction != null) {
         val preview = remember(logAction, logLines, execLines) {
             OptStore.buildExportText(context)
@@ -1690,12 +1752,15 @@ private fun LogTab(
                     ) {
                         SelectionContainer {
                             Text(
-                                preview.take(3000) +
-                                    if (preview.length > 3000) {
-                                        "\n…(pratinjau dipotong; total ${preview.length} karakter)"
-                                    } else {
-                                        ""
-                                    },
+                                if (showAllPreview || preview.length <= 3000) {
+                                    preview
+                                } else {
+                                    preview.take(3000) +
+                                        "\n…(pratinjau dipotong; total " +
+                                        "${preview.length} karakter — ketuk " +
+                                        "Lihat Semua untuk memeriksa sisanya " +
+                                        "sebelum log keluar)"
+                                },
                                 color = ConsoleFg,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
@@ -1705,11 +1770,18 @@ private fun LogTab(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                Row {
+                    if (preview.length > 3000 && !showAllPreview) {
+                        TextButton(onClick = { showAllPreview = true }) {
+                            Text("Lihat Semua (${preview.length} karakter)")
+                        }
+                    }
+                    TextButton(onClick = {
                     pendingLogAction = null
                     when (logAction) {
                         "simpan" -> {
                             pendingExport = preview
+                            runCatching { pendingLogFile().writeText(preview) }
                             saveLauncher.launch(exportFileName())
                         }
                         "bagikan" -> shareLogFile()
@@ -1724,6 +1796,7 @@ private fun LogTab(
                         },
                         fontWeight = FontWeight.Black,
                     )
+                    }
                 }
             },
             dismissButton = {
@@ -1810,37 +1883,55 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
     NeoAccordion("Catatan per Merek", openSection == "merek", { toggle("merek") }) {
         NeoCard {
             val brands = listOf(
-                "Infinix / Tecno / itel (XOS/HiOS) — teruji di Infinix HOT 60 Pro" to
+                Triple("transsion", "Infinix / Tecno / itel (XOS/HiOS) — teruji di Infinix HOT 60 Pro",
                     "Pengaturan > Sistem > Opsi pengembang > Debugging nirkabel. Di " +
                     "sebagian XOS menunya di Pengaturan tambahan. Kunci refresh vendor " +
-                    "tran_* hanya ditulis di merek ini (atau bila kuncinya sudah ada).",
-                "Xiaomi / Redmi / POCO (HyperOS/MIUI) — belum teruji di merek ini" to
+                    "tran_* hanya ditulis di merek ini (atau bila kuncinya sudah ada)."),
+                Triple("xiaomi", "Xiaomi / Redmi / POCO (HyperOS/MIUI) — belum teruji di merek ini",
                     "Selain Debugging nirkabel, sebagian HyperOS meminta \"USB " +
                     "debugging (Security settings)\" dinyalakan juga (kadang butuh " +
                     "masuk akun Mi). Setel baterai Shizuku \"Tanpa batasan\" agar " +
-                    "tidak dimatikan penghemat baterai HyperOS.",
-                "Samsung (One UI) — belum teruji di merek ini" to
+                    "tidak dimatikan penghemat baterai HyperOS."),
+                Triple("samsung", "Samsung (One UI) — belum teruji di merek ini",
                     "Opsi pengembang > Wireless debugging > Pair device with pairing " +
                     "code. Bila pairing selalu ditolak, periksa Auto Blocker di " +
-                    "Pengaturan > Keamanan dan privasi — matikan sementara saat pairing.",
-                "Oppo / Realme / OnePlus (ColorOS) — belum teruji di merek ini" to
+                    "Pengaturan > Keamanan dan privasi — matikan sementara saat pairing."),
+                Triple("oppo", "Oppo / Realme / OnePlus (ColorOS) — belum teruji di merek ini",
                     "Opsi pengembang > Wireless debugging. Bila ada opsi \"Disable " +
                     "permission monitoring\" / pemantauan izin, nyalakan opsi itu agar " +
-                    "izin Shizuku tidak dicabut sistem. Izinkan Shizuku berjalan di latar.",
-                "Vivo / iQOO (Funtouch/OriginOS) — belum teruji di merek ini" to
+                    "izin Shizuku tidak dicabut sistem. Izinkan Shizuku berjalan di latar."),
+                Triple("vivo", "Vivo / iQOO (Funtouch/OriginOS) — belum teruji di merek ini",
                     "Opsi pengembang > Wireless debugging. Izinkan autostart dan " +
                     "aktivitas latar untuk Shizuku (Pengaturan baterai / iManager), " +
-                    "kalau tidak Shizuku cepat dimatikan sistem.",
-                "Pixel / AOSP — belum teruji di merek ini" to
-                    "Jalur standar langkah umum di atas, tanpa langkah tambahan.",
+                    "kalau tidak Shizuku cepat dimatikan sistem."),
+                Triple("pixel", "Pixel / AOSP — belum teruji di merek ini",
+                    "Jalur standar langkah umum di atas, tanpa langkah tambahan."),
             )
-            brands.forEachIndexed { i, (name, body) ->
-                Text(name, fontWeight = FontWeight.Black, fontSize = 13.5.sp, lineHeight = 18.sp)
+            // Merek HP ini terdeteksi dari MANUFACTURER/BRAND dan
+            // catatannya ditaruh paling atas; merek lain tetap ada
+            // di bawahnya dengan label belum teruji.
+            val deviceGroup = HiddenScanner.deviceVendorGroup()
+            val orderedBrands = brands.sortedByDescending { it.first == deviceGroup }
+            if (deviceGroup != null) {
+                Text(
+                    "Merek HP ini terdeteksi: ${Build.MANUFACTURER} ${Build.MODEL} — " +
+                        "catatan merekmu di urutan pertama di bawah.",
+                    fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 18.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                NeoDivider()
+                Spacer(Modifier.height(12.dp))
+            }
+            orderedBrands.forEachIndexed { i, (group, name, body) ->
+                Text(
+                    if (group == deviceGroup) "HP ini: $name" else name,
+                    fontWeight = FontWeight.Black, fontSize = 13.5.sp, lineHeight = 18.sp,
+                )
                 Text(
                     body, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                if (i < brands.lastIndex) {
+                if (i < orderedBrands.lastIndex) {
                     Spacer(Modifier.height(12.dp))
                     NeoDivider()
                     Spacer(Modifier.height(12.dp))
@@ -1897,7 +1988,11 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
                 "Ganti preset tanpa membuka aplikasi: tarik panel notifikasi dua kali → " +
                     "ikon pensil (edit) → cari tile \"Preset Opt Mobileku\" → tambahkan. " +
                     "Ketuk tile untuk memutar Hemat → Seimbang → Performa. " +
-                    "Tile hanya bekerja bila Shizuku sedang jalan; bila belum, ketukan membuka aplikasi ini.",
+                    "Tile hanya bekerja bila Shizuku sedang jalan; bila belum, ketukan membuka aplikasi ini. " +
+                    "Dari layar terkunci tile tidak memutar preset — ketukan membuka " +
+                    "aplikasi sesudah kunci dibuka. Bila tile tidak muncul di editor " +
+                    "panel, itu batas OEM HP ini (sebagian HyperOS/ColorOS membatasi " +
+                    "tile pihak ketiga), bukan kerusakan aplikasi.",
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
@@ -2004,13 +2099,18 @@ private fun BackupCard(onAfterImport: () -> Unit) {
         }
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val text = pendingFile().readText()
-                    context.contentResolver.openOutputStream(uri)?.use {
-                        it.write(text.toByteArray(Charsets.UTF_8))
-                    } ?: error("stream kosong")
-                    pendingFile().delete()
-                }.isSuccess
+                try {
+                    runCatching {
+                        val text = pendingFile().readText()
+                        context.contentResolver.openOutputStream(uri)?.use {
+                            it.write(text.toByteArray(Charsets.UTF_8))
+                        } ?: error("stream kosong")
+                    }.isSuccess
+                } finally {
+                    // Teks polos cadangan tidak tertinggal di cache,
+                    // sukses maupun gagal tulis.
+                    runCatching { pendingFile().delete() }
+                }
             }
             message = if (ok) {
                 "Cadangan tersimpan ke berkas pilihanmu. Simpan di tempat aman: " +
@@ -2172,6 +2272,25 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                             }) +
                             "Setting HP tidak langsung berubah; " +
                             "penerapan tetap aksi terpisah sesudah impor." +
+                            "\n\nEntri snapshot yang akan diimpor " +
+                            "(kunci = nilai asal; inilah yang kelak ditulis " +
+                            "Pulihkan Semua):\n" +
+                            parsed.snapshot.keys().asSequence().sorted()
+                                .joinToString("\n") { id ->
+                                    "• $id = " + if (parsed.snapshot.isNull(id)) {
+                                        "(tidak ada — Pulihkan menghapus kunci ini)"
+                                    } else {
+                                        parsed.snapshot.optString(id)
+                                    }
+                                } +
+                            if (parsed.risky.isNotEmpty()) {
+                                "\n\nPerhatian — ${parsed.risky.size} entri berisiko " +
+                                    "butuh persetujuan eksplisitmu (kunci tak dikenal/" +
+                                    "vendor atau penghapusan kunci):\n" +
+                                    parsed.risky.joinToString("\n") { "• $it" }
+                            } else {
+                                ""
+                            } +
                             if (parsed.rejected.isNotEmpty()) {
                                 "\n\nPerhatian: ${parsed.rejected.size} entri dilewati pagar " +
                                     "validasi dan tidak akan diimpor:\n" +
@@ -2216,7 +2335,16 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                             if (error == null) onAfterImport()
                         }
                     },
-                ) { Text("Ya, Impor Data Ini", fontWeight = FontWeight.Black) }
+                ) {
+                    Text(
+                        if (parsed.risky.isNotEmpty()) {
+                            "Ya, Impor Termasuk ${parsed.risky.size} Entri Berisiko"
+                        } else {
+                            "Ya, Impor Data Ini"
+                        },
+                        fontWeight = FontWeight.Black,
+                    )
+                }
             },
             dismissButton = {
                 TextButton(onClick = { preview = null }) { Text("Batal") }

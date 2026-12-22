@@ -98,7 +98,64 @@ object HiddenScanner {
         "perf", "boost", "cpu", "hbm", "bright", "resolution", "density", "font",
         "vibrat", "haptic", "night", "dark", "doze",
     )
-    private val KEY_PREFIX_PATTERNS = listOf("tran_", "xos_", "infinix", "transsion")
+    private val KEY_PREFIX_PATTERNS = listOf(
+        "tran_", "xos_", "infinix", "transsion",
+        "miui_", "xiaomi_", "hyperos_",
+        "samsung_", "sem_", "oneui_",
+        "oplus_", "coloros_", "oppo_", "realme_",
+        "vivo_", "iqoo_", "funtouch_",
+    )
+
+    /**
+     * Kelompok vendor kunci setting: awalan kunci -> (id kelompok,
+     * label). Kunci vendor hanya boleh diciptakan di merek kelompoknya
+     * sendiri (atau bila kuncinya memang sudah ada di HP ini) — pola
+     * yang sama dengan gerbang tran_* yang sudah terbukti, kini untuk
+     * Samsung/Xiaomi/Oppo/Vivo juga.
+     */
+    private val VENDOR_KEY_PREFIXES: List<Pair<String, Pair<String, String>>> = listOf(
+        "tran_" to ("transsion" to "Transsion (Infinix/Tecno/itel)"),
+        "xos_" to ("transsion" to "Transsion (Infinix/Tecno/itel)"),
+        "infinix" to ("transsion" to "Transsion (Infinix/Tecno/itel)"),
+        "transsion" to ("transsion" to "Transsion (Infinix/Tecno/itel)"),
+        "miui_" to ("xiaomi" to "Xiaomi (HyperOS/MIUI)"),
+        "xiaomi_" to ("xiaomi" to "Xiaomi (HyperOS/MIUI)"),
+        "hyperos_" to ("xiaomi" to "Xiaomi (HyperOS/MIUI)"),
+        "samsung_" to ("samsung" to "Samsung (One UI)"),
+        "sem_" to ("samsung" to "Samsung (One UI)"),
+        "oneui_" to ("samsung" to "Samsung (One UI)"),
+        "oplus_" to ("oppo" to "Oppo/Realme/OnePlus (ColorOS)"),
+        "coloros_" to ("oppo" to "Oppo/Realme/OnePlus (ColorOS)"),
+        "oppo_" to ("oppo" to "Oppo/Realme/OnePlus (ColorOS)"),
+        "realme_" to ("oppo" to "Oppo/Realme/OnePlus (ColorOS)"),
+        "vivo_" to ("vivo" to "Vivo/iQOO (Funtouch/OriginOS)"),
+        "iqoo_" to ("vivo" to "Vivo/iQOO (Funtouch/OriginOS)"),
+        "funtouch_" to ("vivo" to "Vivo/iQOO (Funtouch/OriginOS)"),
+    )
+
+    /** (id kelompok, label) vendor pemilik kunci ini, atau null. */
+    fun vendorGroupOfKey(key: String): Pair<String, String>? {
+        val k = key.lowercase()
+        return VENDOR_KEY_PREFIXES.firstOrNull { (prefix, _) ->
+            k.startsWith(prefix) || "_$prefix" in k
+        }?.second
+    }
+
+    /** Id kelompok vendor HP ini dari MANUFACTURER/BRAND, atau null. */
+    fun deviceVendorGroup(): String? {
+        val names = listOf(Build.MANUFACTURER, Build.BRAND)
+            .map { it.lowercase() }
+        fun anyOf(vararg brands: String) = names.any { it in brands }
+        return when {
+            anyOf("infinix", "tecno", "itel", "transsion") -> "transsion"
+            anyOf("xiaomi", "redmi", "poco") -> "xiaomi"
+            anyOf("samsung") -> "samsung"
+            anyOf("oppo", "realme", "oneplus") -> "oppo"
+            anyOf("vivo", "iqoo") -> "vivo"
+            anyOf("google") -> "pixel"
+            else -> null
+        }
+    }
     private val KEY_NOISE_SUFFIXES = listOf("_time", "_timestamp", "_count", "_date")
 
     private val ACT_PATTERNS = listOf(
@@ -211,8 +268,10 @@ object HiddenScanner {
             }
             return ValueVerdict(true, false, null)
         }
-        // Kunci vendor tran_*: mode/enum kecil vs rate besar dibedakan.
-        if (k.startsWith("tran_") || k.contains("_tran_")) {
+        // Kunci vendor (tran_*/miui_*/samsung_*/oplus_*/vivo_* dst):
+        // mode/enum kecil vs rate besar dibedakan; selalu konfirmasi
+        // ekstra karena arti nilainya tidak terdokumentasi.
+        vendorGroupOfKey(k)?.let { (_, label) ->
             val rateLike = listOf("rate", "hz", "fps").any { k.contains(it) }
             val modeLike = listOf("mode", "level", "type", "state", "enable").any { k.contains(it) }
             return when {
@@ -220,7 +279,10 @@ object HiddenScanner {
                     ValueVerdict(false, false, "Nilai rate vendor di luar 1–360 — ditolak.")
                 modeLike && (num < 0.0 || num > 10.0 || num % 1.0 != 0.0) ->
                     ValueVerdict(false, false, "Mode vendor ini enum kecil (bilangan bulat 0–10) — nilai di luar itu ditolak.")
-                else -> ValueVerdict(true, true, "Kunci vendor tran_* tidak terdokumentasi — pastikan kamu tahu arti nilai ini.")
+                else -> ValueVerdict(
+                    true, true,
+                    "Kunci vendor $label tidak terdokumentasi — pastikan kamu tahu arti nilai ini.",
+                )
             }
         }
         val curNum = current?.toDoubleOrNull()
@@ -254,7 +316,7 @@ object HiddenScanner {
         val failed = mutableListOf<String>()
         var total = 0
         for (ns in listOf("system", "secure", "global")) {
-            val r = shellArgv("settings", "list", ns)
+            val r = shellArgv("settings", "--user", "0", "list", ns)
             if (r == null || !r.ok) {
                 failed += ns
                 continue
@@ -298,19 +360,21 @@ object HiddenScanner {
                     return@withContext result(context, name, false, "Nilai '$newValue' tidak diizinkan (hanya angka/true/false)")
                 }
                 val value = newValue.trim()
-                // Gerbang kunci vendor tran_*: hanya ditulis bila
-                // perangkat Transsion atau kunci itu memang sudah ada.
+                // Gerbang kunci vendor (tran_*/miui_*/samsung_*/
+                // oplus_*/vivo_* dst): hanya ditulis bila HP ini merek
+                // kelompok vendor itu atau kunci itu memang sudah ada.
                 // Kunci hasil pindaian selalu sudah ada; gerbang ini
                 // menutup jalur lain yang mungkin menciptakan kunci
                 // vendor asing di merek lain (sukses palsu).
-                if ((key.startsWith("tran_") || "_tran_" in key) &&
-                    !Optimizer.isTranssionDevice() &&
+                val vendor = vendorGroupOfKey(key)
+                if (vendor != null && vendor.first != deviceVendorGroup() &&
                     Optimizer.readSetting(ns, key) !is Optimizer.SettingRead.Present
                 ) {
                     return@withContext result(
                         context, name, false,
-                        "Dilewati: HP ini bukan Transsion (Infinix/Tecno/itel) dan kunci " +
-                            "$key tidak ada — kunci vendor tidak diciptakan di merek lain",
+                        "Dilewati: kunci $key adalah kunci vendor ${vendor.second}, " +
+                            "HP ini bukan merek itu dan kuncinya tidak ada — " +
+                            "kunci vendor tidak diciptakan di merek lain",
                     )
                 }
                 // Pagar rentang/tipe/denylist di lapisan inti, dinilai
@@ -365,7 +429,7 @@ object HiddenScanner {
                         }
                     }
                 }
-                val put = shellArgv("settings", "put", ns, key, value)
+                val put = shellArgv("settings", "--user", "0", "put", ns, key, value)
                     ?: return@withContext result(context, name, false, "Shizuku belum siap/terputus")
                 if (!put.ok) {
                     return@withContext result(
@@ -477,7 +541,7 @@ object HiddenScanner {
                     )
                 }
                 val r = shellArgv(
-                    "am", "broadcast",
+                    "am", "broadcast", "--user", "0",
                     "-a", "android.provider.Telephony.SECRET_CODE",
                     "-d", "android_secret_code://$code",
                 ) ?: return@withContext result(context, name, false, "Shizuku belum siap/terputus")

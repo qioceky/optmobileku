@@ -6,6 +6,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Implementasi IShellService. Dijalankan sebagai Shizuku user-service:
@@ -26,19 +28,31 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class ShellService : IShellService.Stub() {
 
-    /** Proses shell bebas (Terminal) yang sedang jalan, untuk Berhenti. */
-    private class ActiveRun(val proc: Process) {
+    /**
+     * Proses shell bebas (Terminal) yang sedang jalan, untuk Berhenti.
+     * Satu slot saja, diisi dengan CAS: run kedua yang datang saat
+     * slot terisi DITOLAK (bukan menimpa slot), jadi tombol Berhenti
+     * selalu membunuh run yang benar-benar sedang jalan. [id] membedakan
+     * run yang berurutan agar pembersihan slot run lama tidak menghapus
+     * slot run baru.
+     */
+    private class ActiveRun(val id: Long, val proc: Process) {
         val cancelled = AtomicBoolean(false)
+        val killStarted = AtomicBoolean(false)
     }
 
-    @Volatile
-    private var activeTerminalRun: ActiveRun? = null
+    private val runIdSeq = AtomicLong(0)
+    private val activeTerminalRun = AtomicReference<ActiveRun?>(null)
 
     override fun cancelCurrent(): Boolean {
-        val run = activeTerminalRun ?: return false
+        val run = activeTerminalRun.get() ?: return false
         if (!run.cancelled.compareAndSet(false, true)) return true
-        killTree(run.proc)
+        killTreeOnce(run)
         return true
+    }
+
+    private fun killTreeOnce(run: ActiveRun) {
+        if (run.killStarted.compareAndSet(false, true)) killTree(run.proc)
     }
 
     override fun exec(cmd: String): String = execTimed(cmd, DEFAULT_TIMEOUT_MS)
@@ -60,28 +74,38 @@ class ShellService : IShellService.Stub() {
     private fun run(builder: ProcessBuilder, timeoutMs: Int, cancellable: Boolean): String {
         val timeout = timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS).toLong()
         var activeRun: ActiveRun? = null
+        var reader: Thread? = null
+        var procRef: Process? = null
         return try {
             val proc = builder
                 .redirectErrorStream(true)
                 .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
                 .start()
+            procRef = proc
             if (cancellable) {
-                activeRun = ActiveRun(proc)
-                activeTerminalRun = activeRun
+                val run = ActiveRun(runIdSeq.incrementAndGet(), proc)
+                if (!activeTerminalRun.compareAndSet(null, run)) {
+                    // Slot terisi run lain: tolak, jangan timpa. Proses
+                    // yang baru terlanjur start ini dimatikan segera.
+                    killTree(proc)
+                    return "ERROR: perintah shell lain masih berjalan — " +
+                        "tunggu selesai atau tekan Berhenti dulu\n<<<EXIT:-995>>>"
+                }
+                activeRun = run
             }
             // Baca output byte-wise di thread lain: simpan sampai cap,
             // kuras sisanya agar pipe tidak penuh. forEachLine tidak
             // dipakai — satu baris raksasa tidak boleh masuk memori utuh.
             val stored = ByteArrayOutputStream()
-            var totalBytes = 0L
-            val reader = Thread {
+            val totalBytes = AtomicLong(0)
+            val readerThread = Thread {
                 try {
                     val buf = ByteArray(8192)
                     while (true) {
                         val n = proc.inputStream.read(buf)
                         if (n < 0) break
                         synchronized(stored) {
-                            totalBytes += n
+                            totalBytes.addAndGet(n.toLong())
                             val room = OUTPUT_CAP_BYTES - stored.size()
                             if (room > 0) stored.write(buf, 0, minOf(n, room))
                         }
@@ -90,37 +114,81 @@ class ShellService : IShellService.Stub() {
                     // Pipe ditutup paksa saat proses dimatikan — wajar.
                 }
             }
-            reader.isDaemon = true
-            reader.start()
+            reader = readerThread
+            readerThread.isDaemon = true
+            readerThread.start()
 
-            val finished = proc.waitFor(timeout, TimeUnit.MILLISECONDS)
-            if (activeRun?.cancelled?.get() == true) {
-                reader.join(1000)
-                return resultText(stored, totalBytes, readerAlive = reader.isAlive) +
-                    "\n<<<EXIT:-996>>>"
+            // Tunggu berpotong: flag cancel diperiksa berkala, bukan
+            // hanya sesudah waitFor(timeout) penuh kembali. Proses
+            // bandel (state D/driver macet) dilaporkan jujur.
+            val deadline = System.currentTimeMillis() + timeout
+            var finished = false
+            while (true) {
+                if (proc.waitFor(100, TimeUnit.MILLISECONDS)) {
+                    finished = true
+                    break
+                }
+                if (activeRun?.cancelled?.get() == true) break
+                if (System.currentTimeMillis() >= deadline) break
             }
-            if (!finished) {
-                killTree(proc)
-                reader.join(1000)
-                return resultText(stored, totalBytes, readerAlive = reader.isAlive) +
-                    "\n<<<EXIT:-998>>>"
+            when {
+                activeRun?.cancelled?.get() == true -> {
+                    killTreeOnce(activeRun)
+                    val dead = proc.waitFor(2_000, TimeUnit.MILLISECONDS)
+                    closeReader(proc, readerThread)
+                    val note = if (dead) {
+                        ""
+                    } else {
+                        "\n[proses tidak bisa dimatikan service — mungkin masih " +
+                            "berjalan di latar sampai selesai sendiri]"
+                    }
+                    resultText(stored, totalBytes.get(), readerThread.isAlive) +
+                        note + "\n<<<EXIT:-996>>>"
+                }
+                !finished -> {
+                    if (activeRun != null) killTreeOnce(activeRun) else killTree(proc)
+                    val dead = proc.waitFor(2_000, TimeUnit.MILLISECONDS)
+                    closeReader(proc, readerThread)
+                    val note = if (dead) {
+                        ""
+                    } else {
+                        "\n[proses tidak bisa dimatikan service sesudah timeout — " +
+                            "mungkin masih berjalan di latar]"
+                    }
+                    resultText(stored, totalBytes.get(), readerThread.isAlive) +
+                        note + "\n<<<EXIT:-998>>>"
+                }
+                else -> {
+                    // Proses selesai tapi cucu proses bisa masih memegang
+                    // stdout (proses latar yang disengaja user): jangan
+                    // tunggu EOF tanpa batas dan jangan bunuh proses
+                    // latar itu — tutup sisi baca pipe agar thread reader
+                    // tidak bocor menumpuk, kembalikan yang terbaca.
+                    readerThread.join(700)
+                    if (readerThread.isAlive) closeReader(proc, readerThread)
+                    val code = runCatching { proc.exitValue() }.getOrDefault(-999)
+                    resultText(stored, totalBytes.get(), readerThread.isAlive) +
+                        "\n<<<EXIT:$code>>>"
+                }
             }
-            // Proses selesai tapi cucu proses bisa masih memegang stdout
-            // (mis. `sleep 100 & echo halo` di Terminal): jangan tunggu
-            // EOF tanpa batas dan jangan bunuh proses latar yang memang
-            // disengaja user — kembalikan yang sudah terbaca, tandai
-            // terpotong bila reader belum selesai.
-            reader.join(700)
-            val code = runCatching { proc.exitValue() }.getOrDefault(-999)
-            resultText(stored, totalBytes, readerAlive = reader.isAlive) +
-                "\n<<<EXIT:$code>>>"
         } catch (e: Exception) {
             "ERROR: ${e.message}\n<<<EXIT:-999>>>"
         } finally {
-            if (activeRun != null && activeTerminalRun === activeRun) {
-                activeTerminalRun = null
+            // Reader tidak boleh hidup lebih lama dari run ini.
+            val r = reader
+            val pr = procRef
+            if (r != null && r.isAlive && pr != null) closeReader(pr, r)
+            if (activeRun != null) {
+                activeTerminalRun.compareAndSet(activeRun, null)
             }
         }
+    }
+
+    /** Tutup pipe baca + tunggu reader sebentar agar thread tidak bocor. */
+    private fun closeReader(proc: Process, reader: Thread) {
+        runCatching { proc.inputStream.close() }
+        runCatching { reader.join(500) }
+        if (reader.isAlive) runCatching { reader.interrupt() }
     }
 
     private fun resultText(stored: ByteArrayOutputStream, totalBytes: Long, readerAlive: Boolean): String {

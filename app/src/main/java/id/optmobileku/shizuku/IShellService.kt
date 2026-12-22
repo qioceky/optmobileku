@@ -4,6 +4,7 @@ import android.os.Binder
 import android.os.IBinder
 import android.os.IInterface
 import android.os.Parcel
+import android.util.Log
 
 /**
  * Binder manual (tanpa AIDL) untuk ShellService yang berjalan sebagai
@@ -65,6 +66,34 @@ interface IShellService : IInterface {
             attachInterface(this, DESCRIPTOR)
         }
 
+        /**
+         * UID aplikasi pemilik binder ini, dipatok dari pemanggil
+         * pertama yang sah (Shizuku menyerahkan binder hanya ke
+         * aplikasi ini, dan ShizukuCtl langsung memanggil sekali
+         * sesudah bind untuk mematoknya). Transaksi dari UID lain
+         * ditolak: binder yang bocor ke proses lain tidak menjadi
+         * shell uid 2000 untuk pemanggil itu. UID 0/2000 (root/shell,
+         * jalur Shizuku sendiri) selalu boleh.
+         */
+        @Volatile
+        private var pinnedCallerUid: Int = -1
+
+        private fun callerAllowed(): Boolean {
+            val uid = Binder.getCallingUid()
+            if (uid == 0 || uid == 2000) return true
+            val pinned = pinnedCallerUid
+            if (pinned == -1) {
+                pinnedCallerUid = uid
+                return true
+            }
+            if (uid == pinned) return true
+            Log.w(
+                "OptMobilekuShell",
+                "Transaksi ShellService ditolak: UID pemanggil $uid bukan pemilik binder",
+            )
+            return false
+        }
+
         override fun asBinder(): IBinder = this
 
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -72,6 +101,18 @@ interface IShellService : IInterface {
             // proses lama diminta mati sendiri (tidak otomatis dibunuh).
             if (code == 16777114 || code == 16777115) {
                 System.exit(0)
+                return true
+            }
+            if (code in TRANSACTION_exec..TRANSACTION_cancel && !callerAllowed()) {
+                reply?.writeNoException()
+                if (code == TRANSACTION_cancel) {
+                    reply?.writeInt(0)
+                } else {
+                    reply?.writeString(
+                        "ERROR: pemanggil bukan pemilik binder ShellService — ditolak" +
+                            "\n<<<EXIT:-997>>>",
+                    )
+                }
                 return true
             }
             when (code) {

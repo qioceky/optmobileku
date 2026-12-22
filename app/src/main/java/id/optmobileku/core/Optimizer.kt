@@ -75,6 +75,35 @@ object Optimizer {
         Build.MANUFACTURER.lowercase() in TRANSSION_BRANDS ||
             Build.BRAND.lowercase() in TRANSSION_BRANDS
 
+    // ---------- Gerbang kemampuan versi Android ----------
+    // minSdk 26 (Android 8), tetapi sebagian fitur baru ada di versi
+    // lebih baru. Menulis kuncinya di Android lama terbaca-balik
+    // (Settings provider menerima kunci apa pun) padahal fiturnya
+    // tidak bekerja = sukses palsu. Di bawah versi minimumnya fitur
+    // DILEWATI berstatus info, bukan sukses/gagal.
+    const val MIN_API_PRIVATE_DNS = 28 // Android 9
+    const val MIN_API_ADAPTIVE_BATTERY = 28 // Android 9
+
+    /** Hasil "tidak didukung versi Android ini — dilewati" (info). */
+    fun unsupportedResult(name: String, feature: String, minApi: Int): TweakResult =
+        TweakResult(
+            name, true,
+            "Dilewati: $feature butuh Android ${minApi - 19} (API $minApi) ke atas; " +
+                "HP ini Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), " +
+                "jadi kuncinya tidak ditulis agar tidak mengaku berhasil padahal " +
+                "fiturnya belum ada.",
+            info = true,
+        )
+
+    /** Petunjuk versi untuk kegagalan perintah yang mungkin belum ada. */
+    private fun versionHint(): String =
+        if (Build.VERSION.SDK_INT < 29) {
+            " (HP ini Android ${Build.VERSION.RELEASE}: sebagian perintah sistem " +
+                "belum tersedia di versi ini — itu bisa jadi sebab penolakannya)"
+        } else {
+            ""
+        }
+
     /**
      * Gerbang kunci vendor tran_*: hanya boleh ditulis/dihapus bila
      * perangkat Transsion ATAU kunci tran_refresh_mode memang sudah
@@ -117,6 +146,9 @@ object Optimizer {
     const val SNAP_WM_SIZE = "special/wm_size"
 
     private val SPECIAL_IDS = setOf(SNAP_NETPOLICY, SNAP_WM_DENSITY, SNAP_WM_SIZE)
+
+    /** Id snapshot kunci terlacak aplikasi (untuk pratinjau impor). */
+    val trackedSnapshotIds: Set<String> get() = ALL_TRACKED.map { it.id }.toSet()
 
     // ---------- Validasi ----------
 
@@ -173,7 +205,7 @@ object Optimizer {
         if (!isValidSettingKey(namespace, key)) {
             return SettingRead.Failed("namespace/kunci tidak sah: $namespace/$key")
         }
-        val r = shellArgv("settings", "get", namespace, key)
+        val r = shellArgv("settings", "--user", "0", "get", namespace, key)
             ?: return SettingRead.Failed("Shizuku belum siap/terputus")
         if (!r.ok) return SettingRead.Failed("settings get gagal (exit ${r.exitCode})")
         if (r.truncated) return SettingRead.Failed("output settings get terpotong")
@@ -264,7 +296,7 @@ object Optimizer {
             return TweakResult(displayName, false, "Mode DNS tidak dikenal: '$value' — ditolak")
         }
         if (!snapshotKey(context, tracked)) return snapshotFailedResult(displayName)
-        val put = shellArgv("settings", "put", tracked.namespace, tracked.key, value)
+        val put = shellArgv("settings", "--user", "0", "put", tracked.namespace, tracked.key, value)
             ?: return TweakResult(displayName, false, "Shizuku belum siap/terputus — tidak terverifikasi")
         if (!put.ok) {
             OptStore.addLog(context, "$displayName GAGAL ditulis (exit ${put.exitCode})")
@@ -296,7 +328,7 @@ object Optimizer {
         displayName: String,
     ): TweakResult {
         if (!snapshotKey(context, tracked)) return snapshotFailedResult(displayName)
-        val del = shellArgv("settings", "delete", tracked.namespace, tracked.key)
+        val del = shellArgv("settings", "--user", "0", "delete", tracked.namespace, tracked.key)
             ?: return TweakResult(displayName, false, "Shizuku belum siap/terputus — tidak terverifikasi")
         if (!del.ok) {
             return TweakResult(displayName, false, "Perintah hapus ditolak HP (exit ${del.exitCode})")
@@ -338,6 +370,11 @@ object Optimizer {
     suspend fun setAdaptiveBattery(context: Context, on: Boolean): TweakResult =
         ShizukuCtl.serialized {
             withContext(Dispatchers.IO) {
+                if (Build.VERSION.SDK_INT < MIN_API_ADAPTIVE_BATTERY) {
+                    return@withContext unsupportedResult(
+                        "Baterai adaptif", "Baterai adaptif", MIN_API_ADAPTIVE_BATTERY,
+                    )
+                }
                 val result = writeSettingVerified(
                     context, ADAPTIVE_KEY, if (on) "1" else "0",
                     "Baterai adaptif ${if (on) "ON" else "OFF"}",
@@ -372,7 +409,10 @@ object Optimizer {
             ?: return TweakResult("Penghemat baterai", false, "Shizuku belum siap/terputus")
         if (!r.ok) {
             OptStore.addLog(context, "Penghemat baterai GAGAL (exit ${r.exitCode})")
-            return TweakResult("Penghemat baterai", false, "Perintah ditolak HP (exit ${r.exitCode})")
+            return TweakResult(
+                "Penghemat baterai", false,
+                "Perintah ditolak HP (exit ${r.exitCode})" + versionHint(),
+            )
         }
         val expected = if (on) "1" else "0"
         return when (val back = readSetting("global", "low_power")) {
@@ -422,22 +462,41 @@ object Optimizer {
      * Sukses di sini = job berhasil DIPICU, bukan selesai; di luar
      * cakupan Pulihkan Semua. Perintah konstan tanpa interpolasi nilai.
      */
+    private val dexoptTriggering = java.util.concurrent.atomic.AtomicBoolean(false)
+
     suspend fun runBgDexopt(context: Context): TweakResult = ShizukuCtl.serialized {
         withContext(Dispatchers.IO) {
-            val cmd = "nohup cmd package bg-dexopt-job >/data/local/tmp/optmobileku-dexopt.log 2>&1 & echo dipicu"
-            val r = ShizukuCtl.execBlocking(cmd, ShizukuCtl.TIMEOUT_INTERNAL_MS)
-                ?: return@withContext TweakResult("Optimasi aplikasi (ART)", false, "Shizuku belum siap/terputus")
-            if (r.ok && r.output.contains("dipicu")) {
-                OptStore.addLog(context, "Optimasi ART (bg-dexopt) dipicu di latar (selesainya tidak terverifikasi)")
-                TweakResult(
-                    "Optimasi aplikasi (ART)", true,
-                    "Dipicu di latar ✓ — selesai/gagalnya job tidak terverifikasi dari sini; " +
-                        "HP mungkin sibuk beberapa menit",
+            if (!dexoptTriggering.compareAndSet(false, true)) {
+                return@withContext TweakResult(
+                    "Optimasi aplikasi (ART)", false,
+                    "Pemicu optimasi ART sebelumnya masih berjalan — tunggu selesai, " +
+                        "job tidak ditumpuk.",
                 )
-            } else {
-                OptStore.addLog(context, "Optimasi ART GAGAL dipicu (exit ${r.exitCode})")
-                TweakResult("Optimasi aplikasi (ART)", false, "Gagal dipicu (exit ${r.exitCode})")
             }
+            try {
+                runBgDexoptLocked(context)
+            } finally {
+                dexoptTriggering.set(false)
+            }
+        }
+    }
+
+    private fun runBgDexoptLocked(context: Context): TweakResult {
+        val stamp = System.currentTimeMillis()
+        val cmd = "nohup cmd package bg-dexopt-job " +
+            ">/data/local/tmp/optmobileku-dexopt-$stamp.log 2>&1 & echo dipicu"
+        val r = ShizukuCtl.execBlocking(cmd, ShizukuCtl.TIMEOUT_INTERNAL_MS)
+            ?: return TweakResult("Optimasi aplikasi (ART)", false, "Shizuku belum siap/terputus")
+        return if (r.ok && r.output.contains("dipicu")) {
+            OptStore.addLog(context, "Optimasi ART (bg-dexopt) dipicu di latar (selesainya tidak terverifikasi)")
+            TweakResult(
+                "Optimasi aplikasi (ART)", true,
+                "Dipicu di latar ✓ — selesai/gagalnya job tidak terverifikasi dari sini; " +
+                    "HP mungkin sibuk beberapa menit",
+            )
+        } else {
+            OptStore.addLog(context, "Optimasi ART GAGAL dipicu (exit ${r.exitCode})")
+            TweakResult("Optimasi aplikasi (ART)", false, "Gagal dipicu (exit ${r.exitCode})")
         }
     }
 
@@ -454,8 +513,14 @@ object Optimizer {
             // Preflight snapshot SEMUA kunci preset sebelum menulis apa
             // pun: satu asal tak terbaca = preset batal utuh, bukan
             // setengah jalan dengan snapshot teracuni.
+            val presetKeys = ANIM_KEYS + LOW_POWER_KEY + LOW_POWER_STICKY_KEY +
+                if (Build.VERSION.SDK_INT >= MIN_API_ADAPTIVE_BATTERY) {
+                    listOf(ADAPTIVE_KEY)
+                } else {
+                    emptyList()
+                }
             val preflightFailed = withContext(Dispatchers.IO) {
-                snapshotKeys(context, ANIM_KEYS + ADAPTIVE_KEY + LOW_POWER_KEY + LOW_POWER_STICKY_KEY)
+                snapshotKeys(context, presetKeys)
             }
             if (preflightFailed != null) {
                 val result = listOf(snapshotFailedResult("Preset ${preset.label} (${preflightFailed.key})"))
@@ -480,7 +545,9 @@ object Optimizer {
                     results += setAdaptiveBattery(context, false)
                 }
             }
-            if (results.all { it.success }) {
+            // Butir info (dilewati karena versi Android) berarti preset
+            // tidak utuh diterapkan — labelnya jujur "(sebagian)".
+            if (results.all { it.success && !it.info }) {
                 OptStore.setPreset(context, preset.label)
             } else {
                 OptStore.setPreset(context, preset.label + " (sebagian)")
@@ -548,6 +615,17 @@ object Optimizer {
             val original = entries[tracked.id]
             actions += RestoreAction("Pulihkan ${tracked.key}") {
                 when {
+                    (tracked == DNS_MODE_KEY || tracked == DNS_HOST_KEY) &&
+                        Build.VERSION.SDK_INT < MIN_API_PRIVATE_DNS ->
+                        unsupportedResult(
+                            "Pulihkan ${tracked.key}", "DNS Pribadi", MIN_API_PRIVATE_DNS,
+                        )
+                    tracked == ADAPTIVE_KEY &&
+                        Build.VERSION.SDK_INT < MIN_API_ADAPTIVE_BATTERY ->
+                        unsupportedResult(
+                            "Pulihkan ${tracked.key}", "Baterai adaptif",
+                            MIN_API_ADAPTIVE_BATTERY,
+                        )
                     // Gerbang tran_* saat pulihkan: nilai asal non-null
                     // berarti kunci memang ada sejak awal, jadi menulis
                     // balik sah. Asal null + kunci kini tidak ada =
@@ -719,7 +797,16 @@ object Optimizer {
         ),
     )
 
-    /** Pulihkan satu kunci setting ke [original] (null = hapus), terverifikasi. */
+    /**
+     * Pulihkan satu kunci setting ke [original] (null = hapus),
+     * terverifikasi. Nilai snapshot divalidasi ULANG dengan pagar yang
+     * sama seperti jalur tulis biasa, apa pun sumber snapshotnya
+     * (lokal, impor berkas, atau suntingan manual): kunci terlindungi
+     * tidak pernah disentuh, kunci dikenal wajib dalam rentang wajar,
+     * saklar 0/1 tetap 0/1, hostname/mode DNS sah, kunci vendor merek
+     * lain tidak diciptakan, dan nilai generik hanya angka/boolean
+     * dalam batas ekstrem yang sama dengan tab Rahasia.
+     */
     private fun restoreSetting(
         context: Context,
         namespace: String,
@@ -730,6 +817,20 @@ object Optimizer {
         if (!isValidSettingKey(namespace, key)) {
             return TweakResult(displayName, false, "Namespace/kunci tidak sah — tidak dieksekusi")
         }
+        if (HiddenScanner.isProtectedKey(key)) {
+            return TweakResult(
+                displayName, false,
+                "Kunci terlindungi pagar Rahasia — dilewati, tidak dieksekusi",
+            )
+        }
+        if (original != null && (original.length > 512 ||
+                original.any { it.isISOControl() })
+        ) {
+            return TweakResult(
+                displayName, false,
+                "Nilai asal terlalu panjang/mengandung karakter kontrol — tidak dieksekusi",
+            )
+        }
         if (namespace == "global" && key == "private_dns_specifier" &&
             original != null && !isValidDnsHostname(original)
         ) {
@@ -738,13 +839,55 @@ object Optimizer {
                 "Hostname asal di snapshot tidak sah ('$original') — tidak diterapkan agar internet tidak putus",
             )
         }
-        if (original != null && original.any { it.isISOControl() }) {
-            return TweakResult(displayName, false, "Nilai asal mengandung karakter kontrol — tidak dieksekusi")
+        if (namespace == "global" && key == "private_dns_mode" &&
+            original != null && original !in DNS_MODES
+        ) {
+            return TweakResult(
+                displayName, false,
+                "Mode DNS asal di snapshot tidak dikenal ('$original') — tidak diterapkan",
+            )
+        }
+        val isDnsKey = namespace == "global" &&
+            key in setOf("private_dns_specifier", "private_dns_mode")
+        if (original != null && !isDnsKey) {
+            // Pagar rentang/tipe tab Rahasia, dinilai terhadap nilai
+            // yang terbaca sekarang (tipe/saklar tidak boleh berubah
+            // diam-diam lewat snapshot). needsExtraConfirm di sini
+            // bukan penolakan: kunci tak dikenal memang hanya masuk
+            // snapshot lewat konfirmasi ekstra tab Rahasia atau
+            // pratinjau impor yang menyebut kunci+nilai ini; yang
+            // ditolak keras adalah nilai di luar pagar (allowed=false).
+            val current = when (val read = readSetting(namespace, key)) {
+                is SettingRead.Present -> read.value
+                else -> null
+            }
+            val verdict = HiddenScanner.validateValue(key, current, original)
+            if (!verdict.allowed) {
+                return TweakResult(
+                    displayName, false,
+                    "Nilai asal di snapshot ditolak pagar nilai: ${verdict.reason} " +
+                        "Tidak ada yang ditulis untuk kunci ini.",
+                )
+            }
+            // Kunci vendor merek lain yang kini tidak ada tidak
+            // diciptakan kembali dari snapshot (mis. hasil impor dari
+            // HP merek lain).
+            val vendor = HiddenScanner.vendorGroupOfKey(key)
+            if (vendor != null && vendor.first != HiddenScanner.deviceVendorGroup() &&
+                readSetting(namespace, key) is SettingRead.Absent
+            ) {
+                return TweakResult(
+                    displayName, true,
+                    "Dilewati: kunci vendor ${vendor.second} tidak ada di HP ini " +
+                        "dan tidak diciptakan dari snapshot.",
+                    info = true,
+                )
+            }
         }
         val cmd = if (original == null) {
-            shellArgv("settings", "delete", namespace, key)
+            shellArgv("settings", "--user", "0", "delete", namespace, key)
         } else {
-            shellArgv("settings", "put", namespace, key, original)
+            shellArgv("settings", "--user", "0", "put", namespace, key, original)
         } ?: return TweakResult(displayName, false, "Shizuku terputus — tidak terverifikasi")
         if (!cmd.ok) {
             return TweakResult(displayName, false, "Perintah ditolak HP (exit ${cmd.exitCode})")
@@ -777,7 +920,7 @@ object Optimizer {
         if (original == null) {
             // Asal memang tidak ada kunci: sesudah set-mode 0, hapus
             // kuncinya agar keadaan persis seperti semula.
-            val del = shellArgv("settings", "delete", "global", "low_power")
+            val del = shellArgv("settings", "--user", "0", "delete", "global", "low_power")
                 ?: return TweakResult(name, false, "Shizuku terputus saat menghapus low_power")
             if (!del.ok) return TweakResult(name, false, "Hapus low_power ditolak (exit ${del.exitCode})")
             return when (val back = readSetting("global", "low_power")) {
@@ -856,6 +999,23 @@ object Optimizer {
         if (original != null && !Regex("^\\d{2,4}$").matches(original)) {
             return TweakResult(name, false, "Snapshot density tidak sah ('$original') — tidak dieksekusi")
         }
+        // Nilai asal ekstrem (mis. dari berkas impor HP lain) tidak
+        // diterapkan buta: di luar 75–125% fisik bisa membuat UI
+        // tidak terbaca termasuk tombol pulihnya sendiri.
+        if (original != null) {
+            val physical = readWmDensityState().physical?.toIntOrNull()
+            val target = original.toIntOrNull()
+            if (physical != null && target != null &&
+                (target < physical * 75 / 100 || target > physical * 125 / 100)
+            ) {
+                return TweakResult(
+                    name, false,
+                    "Snapshot density $original dpi di luar jepitan aman 75–125% " +
+                        "dari fisik $physical dpi — tidak diterapkan. " +
+                        "Atur manual di seksi wm bila memang mau.",
+                )
+            }
+        }
         val r = if (original == null) {
             shellArgv("wm", "density", "reset")
         } else {
@@ -878,6 +1038,27 @@ object Optimizer {
         val name = "Pulihkan ukuran layar"
         if (original != null && !Regex("^\\d{3,5}x\\d{3,5}$").matches(original)) {
             return TweakResult(name, false, "Snapshot size tidak sah ('$original') — tidak dieksekusi")
+        }
+        if (original != null) {
+            val phys = readWmSizeState().physical?.split("x")
+                ?.map { it.trim().toIntOrNull() }
+            val tgt = original.split("x").map { it.trim().toIntOrNull() }
+            if (phys != null && phys.size == 2 && tgt.size == 2 &&
+                phys.all { it != null } && tgt.all { it != null }
+            ) {
+                val tooSmall = tgt[0]!! < phys[0]!! * 70 / 100 ||
+                    tgt[1]!! < phys[1]!! * 70 / 100
+                val tooBig = tgt[0]!! > phys[0]!! * 110 / 100 ||
+                    tgt[1]!! > phys[1]!! * 110 / 100
+                if (tooSmall || tooBig) {
+                    return TweakResult(
+                        name, false,
+                        "Snapshot ukuran $original di luar jepitan aman 70–110% " +
+                            "dari fisik ${phys[0]}x${phys[1]} — tidak diterapkan. " +
+                            "Atur manual di seksi wm bila memang mau.",
+                    )
+                }
+            }
         }
         val r = if (original == null) {
             shellArgv("wm", "size", "reset")
@@ -971,6 +1152,11 @@ object Optimizer {
     suspend fun setPrivateDnsMode(context: Context, mode: String, label: String): TweakResult =
         ShizukuCtl.serialized {
             withContext(Dispatchers.IO) {
+                if (Build.VERSION.SDK_INT < MIN_API_PRIVATE_DNS) {
+                    return@withContext unsupportedResult(
+                        "DNS Pribadi mode $label", "DNS Pribadi", MIN_API_PRIVATE_DNS,
+                    )
+                }
                 if (mode !in DNS_MODES) {
                     return@withContext TweakResult(
                         "DNS Pribadi mode $label", false, "Mode DNS tidak dikenal: '$mode'",
@@ -997,6 +1183,13 @@ object Optimizer {
     suspend fun setPrivateDnsHost(context: Context, host: String): List<TweakResult> =
         ShizukuCtl.serialized {
             withContext(Dispatchers.IO) {
+                if (Build.VERSION.SDK_INT < MIN_API_PRIVATE_DNS) {
+                    return@withContext listOf(
+                        unsupportedResult(
+                            "DNS Pribadi host", "DNS Pribadi", MIN_API_PRIVATE_DNS,
+                        ),
+                    )
+                }
                 val clean = normalizeDnsHostname(host)
                     ?: return@withContext listOf(
                         TweakResult(
@@ -1190,10 +1383,11 @@ object Optimizer {
      * dumpsys display soal refresh/preferred/mode aktif ke Log aplikasi.
      * Pipeline dumpsys adalah perintah konstan tanpa interpolasi nilai.
      */
-    suspend fun diagnoseRefreshRate(context: Context): TweakResult = withContext(Dispatchers.IO) {
+    suspend fun diagnoseRefreshRate(context: Context): TweakResult =
+        ShizukuCtl.serialized { withContext(Dispatchers.IO) {
         val sb = StringBuilder("=== Diagnosis refresh rate ===")
         for (ns in listOf("system", "secure", "global")) {
-            val r = shellArgv("settings", "list", ns, timeoutMs = ShizukuCtl.TIMEOUT_LONG_MS)
+            val r = shellArgv("settings", "--user", "0", "list", ns, timeoutMs = ShizukuCtl.TIMEOUT_LONG_MS)
             val out = r?.takeIf { it.ok }?.output.orEmpty()
             val hits = out.lines().filter { line ->
                 val low = line.lowercase()
@@ -1210,13 +1404,23 @@ object Optimizer {
             ShizukuCtl.TIMEOUT_LONG_MS,
         )?.takeIf { it.ok }?.output.orEmpty()
         sb.append("\n-- dumpsys display (refresh/preferred/mode) --")
-        if (disp.isBlank()) sb.append("\n(tidak terbaca)") else sb.append("\n").append(disp.trim())
+        if (disp.isBlank()) {
+            // Format dumpsys beda antar OEM: kosong di sini berarti
+            // pola tidak dikenali, BUKAN refresh tidak ada.
+            sb.append(
+                "\n(format dumpsys display di HP ini tidak dikenali pola diagnosis — " +
+                    "bukan bukti refresh tidak ada; sumber: dumpsys display, " +
+                    "kepercayaan: rendah untuk merek ini)",
+            )
+        } else {
+            sb.append("\n").append(disp.trim())
+        }
         OptStore.addLog(context, sb.toString())
         TweakResult(
             "Diagnosis refresh rate", true,
             "Ditulis ke tab Log ✓ — buka tab Log, Salin Log, kirim ke Qandy bila refresh masih ditolak",
         )
-    }
+    } }
 
     /** Paksa refresh tetap: min = peak. Matikan = hapus kunci min. */
     suspend fun setForceConstantRefresh(context: Context, on: Boolean): TweakResult =
@@ -1292,6 +1496,24 @@ object Optimizer {
                 )
             }
             val before = readWmDensityState()
+            // Jepitan relatif ke fisik perangkat ini: 75–125%. Di luar
+            // itu UI bisa tidak terbaca/terketuk, termasuk tombol
+            // Reset/Pulihkan itu sendiri.
+            val physical = before.physical?.toIntOrNull()
+            if (physical == null) {
+                return@withContext TweakResult(
+                    "Kepadatan layar", false,
+                    "Dibatalkan: kepadatan fisik tidak terbaca, jadi jepitan aman " +
+                        "tidak bisa dihitung — tidak ada yang diubah (fail-closed)",
+                )
+            }
+            if (dpi < physical * 75 / 100 || dpi > physical * 125 / 100) {
+                return@withContext TweakResult(
+                    "Kepadatan layar", false,
+                    "Nilai $dpi dpi di luar jepitan aman 75–125% dari fisik " +
+                        "$physical dpi (${physical * 75 / 100}–${physical * 125 / 100}) — ditolak",
+                )
+            }
             if (!snapshotWm(context, SNAP_WM_DENSITY, before)) {
                 return@withContext snapshotFailedResult("Kepadatan layar")
             }
@@ -1330,9 +1552,11 @@ object Optimizer {
 
     suspend fun setWmSizePercent(context: Context, percent: Int): TweakResult = ShizukuCtl.serialized {
         withContext(Dispatchers.IO) {
-            if (percent !in 50..100) {
+            if (percent !in 70..100) {
                 return@withContext TweakResult(
-                    "Ukuran layar", false, "Persen ukuran di luar rentang aman 50–100: $percent",
+                    "Ukuran layar", false,
+                    "Persen ukuran di luar rentang aman 70–100: $percent " +
+                        "(di bawah 70% UI bisa tidak terketuk)",
                 )
             }
             val before = readWmSizeState()
@@ -1359,6 +1583,25 @@ object Optimizer {
             )
         }
     }
+
+    /**
+     * Kembalikan wm density ke override sebelum aksi (null = bawaan).
+     * Dipakai revert otomatis UI bila user tidak mengonfirmasi
+     * tampilan baru dalam batas waktu. Jepitan aman yang sama dengan
+     * Pulihkan berlaku; pemanggil boleh jatuh ke reset bila ditolak.
+     */
+    suspend fun revertWmDensity(context: Context, override: Int?): TweakResult =
+        ShizukuCtl.serialized {
+            withContext(Dispatchers.IO) {
+                restoreWmDensity(context, override?.toString())
+            }
+        }
+
+    /** Kembalikan wm size ke override sebelum aksi (null = bawaan). */
+    suspend fun revertWmSize(context: Context, override: String?): TweakResult =
+        ShizukuCtl.serialized {
+            withContext(Dispatchers.IO) { restoreWmSize(context, override) }
+        }
 
     suspend fun resetWmSize(context: Context): TweakResult = ShizukuCtl.serialized {
         withContext(Dispatchers.IO) {

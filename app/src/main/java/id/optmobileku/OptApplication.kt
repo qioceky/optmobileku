@@ -16,6 +16,21 @@ class OptApplication : Application() {
             getSharedPreferences("optmobileku_theme", MODE_PRIVATE)
                 .edit().clear().apply()
         }
+        // Berkas cache sensitif (pending cadangan/log, ekspor log
+        // bagikan) tidak boleh tertinggal tanpa batas: yang lebih tua
+        // dari satu jam dihapus saat aplikasi dibuka. Ambang umur
+        // menjaga berkas yang masih dipakai pemilih berkas/chooser
+        // yang sedang berjalan saat proses dibuat ulang.
+        runCatching {
+            val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
+            listOf("backup-pending.json", "log-pending.txt").forEach { name ->
+                val f = java.io.File(cacheDir, name)
+                if (f.exists() && f.lastModified() < cutoff) f.delete()
+            }
+            java.io.File(cacheDir, "exports").listFiles()?.forEach { f ->
+                if (f.lastModified() < cutoff) f.delete()
+            }
+        }
         CrashLogger.install(this)
         // Listener binder Shizuku: kematian service terdeteksi dan
         // bind ulang proaktif saat Shizuku hidup lagi (tanpa restart app).

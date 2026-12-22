@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -44,6 +47,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -55,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import id.optmobileku.core.AppManager
 import id.optmobileku.core.Optimizer
 import id.optmobileku.data.OptStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -85,6 +90,14 @@ fun AppsTab(
     var sortMode by remember { mutableStateOf(0) } // 0 nama, 1 ukuran APK terbesar
     var appSize by remember { mutableStateOf<AppManager.AppSize?>(null) }
     var profiles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var failedRoles by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Konfirmasi kuat tier Risiko tinggi: judul + aksi yang menerima
+    // flag confirmedHighRisk untuk core.
+    var pendingHighRisk by remember {
+        mutableStateOf<Pair<String, (Boolean) -> Unit>?>(null)
+    }
+    var typedRisk by remember { mutableStateOf("") }
 
     fun refreshProfiles() {
         profiles = OptStore.getAllAppProfiles(context)
@@ -92,7 +105,18 @@ fun AppsTab(
 
     fun loadApps() {
         scope.launch {
-            apps = AppManager.loadApps(context)
+            when (val r = AppManager.loadAppsResult(context)) {
+                is AppManager.LoadAppsResult.Ok -> {
+                    apps = r.apps
+                    failedRoles = r.failedCriticalRoles
+                    loadError = null
+                }
+                is AppManager.LoadAppsResult.Failed -> {
+                    // Gagal muat dibedakan dari daftar kosong.
+                    apps = emptyList()
+                    loadError = r.reason
+                }
+            }
             refreshProfiles()
         }
     }
@@ -125,18 +149,37 @@ fun AppsTab(
         if (busy != null) return
         busy = name
         scope.launch {
-            results = runCatching { block() }.getOrElse {
-                listOf(Optimizer.TweakResult(name, false, "Error: ${it.message}"))
+            results = try {
+                block()
+            } catch (e: CancellationException) {
+                // Dibatalkan bukan "Error": keadaan mungkin sebagian,
+                // nyatakan apa adanya lalu teruskan pembatalan.
+                results = listOf(
+                    Optimizer.TweakResult(
+                        name, false,
+                        "Aksi dibatalkan di tengah — sebagian perubahan mungkin " +
+                            "sudah terjadi; periksa status aplikasi di bawah.",
+                    ),
+                )
+                busy = null
+                throw e
+            } catch (e: Exception) {
+                listOf(Optimizer.TweakResult(name, false, "Error: ${e.message}"))
             }
             // Satu kali muat ulang daftar; busy dipertahankan sampai
             // refresh selesai agar aksi tidak tumpang tindih dengan
             // entri terpilih yang basi.
-            val fresh = runCatching { AppManager.loadApps(context) }.getOrNull()
-            if (fresh != null) {
+            val freshResult = runCatching { AppManager.loadAppsResult(context) }.getOrNull()
+            if (freshResult is AppManager.LoadAppsResult.Ok) {
+                val fresh = freshResult.apps
                 apps = fresh
+                failedRoles = freshResult.failedCriticalRoles
+                loadError = null
                 selected?.let { sel ->
                     selected = fresh.firstOrNull { it.pkg == sel.pkg } ?: sel
                 }
+            } else if (freshResult is AppManager.LoadAppsResult.Failed) {
+                loadError = freshResult.reason
             }
             refreshProfiles()
             busy = null
@@ -147,6 +190,24 @@ fun AppsTab(
 
     fun doAction(name: String, block: suspend () -> Optimizer.TweakResult) {
         doActionList(name) { listOf(block()) }
+    }
+
+    /**
+     * Aksi membatasi pada aplikasi tier Risiko tinggi wajib konfirmasi
+     * kuat (ketik RISIKO) sebelum flag confirmedHighRisk diteruskan ke
+     * core; tier lain langsung jalan dengan flag false.
+     */
+    fun confirmHighRisk(
+        entry: AppManager.AppEntry,
+        title: String,
+        action: (Boolean) -> Unit,
+    ) {
+        if (entry.riskTier == AppManager.RiskTier.TINGGI) {
+            typedRisk = ""
+            pendingHighRisk = title to action
+        } else {
+            action(false)
+        }
     }
 
     BackHandler(enabled = selected != null) { selected = null }
@@ -165,6 +226,28 @@ fun AppsTab(
                     "Mode lihat saja — aktifkan Shizuku untuk mengubah aplikasi. " +
                         "Daftar tetap bisa ditelusuri.",
                 )
+                Spacer(Modifier.height(12.dp))
+            }
+            if (failedRoles.isNotEmpty()) {
+                NeoBanner(
+                    "Deteksi peran kritis gagal (${failedRoles.joinToString(", ")}) — " +
+                        "daftar lindung mungkin tidak lengkap, jadi aksi membatasi " +
+                        "ditolak fail-closed di lapisan inti sampai deteksi pulih.",
+                    fill = WarnFill, dot = null,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            val loadErr = loadError
+            if (loadErr != null) {
+                NeoCard(fill = ErrorFill) {
+                    Text("Daftar Aplikasi Gagal Dimuat", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                    Text(
+                        loadErr, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    NeoButton("Muat Ulang Daftar", fill = OptYellow) { loadApps() }
+                }
                 Spacer(Modifier.height(12.dp))
             }
             if (profiles.isNotEmpty()) {
@@ -331,62 +414,79 @@ fun AppsTab(
                         filter = 0
                     }
                 }
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(filtered, key = { it.pkg }) { e ->
-                        NeoCard(
-                            onClick = { selected = e },
-                            contentDescription = "${e.label}, ${e.pkg}" +
-                                (if (!e.installedForUser0) ", tercopot untuk user ini" else "") +
-                                (e.protectedReason?.let { ", dilindungi: $it" } ?: ""),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                AppIcon(e.pkg, e.label)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        e.label, fontWeight = FontWeight.Black, fontSize = 14.5.sp,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        e.pkg, color = Muted, fontSize = 11.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        "APK: " + (e.apkSizeBytes?.let { formatBytes(it) }
-                                            ?: "tidak diketahui"),
-                                        color = Muted, fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier
-                                            .padding(top = 8.dp)
-                                            .horizontalScroll(rememberScrollState()),
-                                    ) {
-                                        Chip(if (e.isSystem) "Sistem" else "Pengguna", OptBlue)
-                                        if (!e.installedForUser0) Chip("Tercopot — bisa dipulihkan", ErrorFillStrong)
-                                        else if (!e.enabled) Chip("Nonaktif", ErrorFillStrong)
-                                        if (e.bloatwareReason != null) Chip("Umum dicopot", WarnFill)
-                                        Chip(tierChipText(e.riskTier), tierChipColor(e.riskTier))
-                                        if (e.protectedReason != null) Chip("Dilindungi", NeutralFill)
-                                        when (profiles[e.pkg]) {
-                                            AppManager.PROFILE_GAME -> Chip("Game", SuccessFill)
-                                            AppManager.PROFILE_TIDUR -> Chip("Tidur", SleepFill)
-                                        }
+                // Layar lebar (tablet/lipat terbuka): grid dua kolom;
+                // layar sempit: satu kolom seperti sebelumnya.
+                @Composable
+                fun AppCard(e: AppManager.AppEntry) {
+                    NeoCard(
+                        onClick = { selected = e },
+                        contentDescription = "${e.label}, ${e.pkg}" +
+                            (if (!e.installedForUser0) ", tercopot untuk user ini" else "") +
+                            (e.protectedReason?.let { ", dilindungi: $it" } ?: ""),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AppIcon(e.pkg, e.label)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    e.label, fontWeight = FontWeight.Black, fontSize = 14.5.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    e.pkg, color = Muted, fontSize = 11.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "APK: " + (e.apkSizeBytes?.let { formatBytes(it) }
+                                        ?: "tidak diketahui"),
+                                    color = Muted, fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .padding(top = 8.dp)
+                                        .horizontalScroll(rememberScrollState()),
+                                ) {
+                                    Chip(if (e.isSystem) "Sistem" else "Pengguna", OptBlue)
+                                    if (!e.installedForUser0) Chip("Tercopot — bisa dipulihkan", ErrorFillStrong)
+                                    else if (!e.enabled) Chip("Nonaktif", ErrorFillStrong)
+                                    if (e.bloatwareReason != null) Chip("Umum dicopot", WarnFill)
+                                    Chip(tierChipText(e.riskTier), tierChipColor(e.riskTier))
+                                    if (e.protectedReason != null) Chip("Dilindungi", NeutralFill)
+                                    when (profiles[e.pkg]) {
+                                        AppManager.PROFILE_GAME -> Chip("Game", SuccessFill)
+                                        AppManager.PROFILE_TIDUR -> Chip("Tidur", SleepFill)
                                     }
                                 }
-                                Spacer(Modifier.width(8.dp))
-                                Icon(
-                                    OptIcons.ChevronRight,
-                                    contentDescription = null,
-                                    tint = Muted,
-                                    modifier = Modifier.size(20.dp).clearAndSetSemantics { },
-                                )
                             }
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                OptIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = Muted,
+                                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                            )
+                        }
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    if (maxWidth >= 600.dp) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 320.dp),
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            gridItems(filtered, key = { it.pkg }) { e -> AppCard(e) }
+                        }
+                    } else {
+                        LazyColumn(
+                            Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(filtered, key = { it.pkg }) { e -> AppCard(e) }
                         }
                     }
                 }
@@ -632,7 +732,14 @@ fun AppsTab(
                             "Mode Tidur", Modifier.weight(1f), ready && busy == null,
                             selected = profiles[sel.pkg] == AppManager.PROFILE_TIDUR,
                         ) {
-                            doActionList("Profil Tidur") { AppManager.applyProfile(context, sel.pkg, AppManager.PROFILE_TIDUR) }
+                            confirmHighRisk(sel, "Mode Tidur untuk ${sel.label}") { confirmed ->
+                                doActionList("Profil Tidur") {
+                                    AppManager.applyProfile(
+                                        context, sel.pkg,
+                                        AppManager.PROFILE_TIDUR, confirmed,
+                                    )
+                                }
+                            }
                         }
                         // Snapshot trio ada = jalan pulang tersedia, walau
                         // penanda profil tidak tersimpan karena penerapan
@@ -669,7 +776,19 @@ fun AppsTab(
                                         label, Modifier.weight(1f), ready && busy == null,
                                         selected = detail?.bucketLabel?.startsWith(label) == true,
                                     ) {
-                                        doAction("Bucket $label") { AppManager.setStandbyBucket(context, sel.pkg, value, label) }
+                                        if (value in setOf("rare", "restricted")) {
+                                            confirmHighRisk(sel, "Bucket $label untuk ${sel.label}") { confirmed ->
+                                                doAction("Bucket $label") {
+                                                    AppManager.setStandbyBucket(
+                                                        context, sel.pkg, value, label, confirmed,
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            doAction("Bucket $label") {
+                                                AppManager.setStandbyBucket(context, sel.pkg, value, label)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -679,7 +798,19 @@ fun AppsTab(
                                         label, Modifier.weight(1f), ready && busy == null,
                                         selected = detail?.bucketLabel?.startsWith(label) == true,
                                     ) {
-                                        doAction("Bucket $label") { AppManager.setStandbyBucket(context, sel.pkg, value, label) }
+                                        if (value in setOf("rare", "restricted")) {
+                                            confirmHighRisk(sel, "Bucket $label untuk ${sel.label}") { confirmed ->
+                                                doAction("Bucket $label") {
+                                                    AppManager.setStandbyBucket(
+                                                        context, sel.pkg, value, label, confirmed,
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            doAction("Bucket $label") {
+                                                AppManager.setStandbyBucket(context, sel.pkg, value, label)
+                                            }
+                                        }
                                     }
                                 }
                                 Spacer(Modifier.weight(1f))
@@ -702,8 +833,17 @@ fun AppsTab(
                         },
                         enabled = ready && busy == null && detail?.dozeWhitelisted != null,
                     ) {
-                        doAction("Whitelist Doze") {
-                            AppManager.setDozeWhitelist(context, sel.pkg, detail?.dozeWhitelisted == false)
+                        val add = detail?.dozeWhitelisted == false
+                        if (add) {
+                            doAction("Whitelist Doze") {
+                                AppManager.setDozeWhitelist(context, sel.pkg, true)
+                            }
+                        } else {
+                            confirmHighRisk(sel, "Cabut Whitelist Doze ${sel.label}") { confirmed ->
+                                doAction("Whitelist Doze") {
+                                    AppManager.setDozeWhitelist(context, sel.pkg, false, confirmed)
+                                }
+                            }
                         }
                     }
                 }
@@ -722,8 +862,17 @@ fun AppsTab(
                         },
                         enabled = ready && busy == null && detail?.backgroundIgnored != null,
                     ) {
-                        doAction("Background") {
-                            AppManager.setBackgroundIgnored(context, sel.pkg, detail?.backgroundIgnored == false)
+                        val ignore = detail?.backgroundIgnored == false
+                        if (!ignore) {
+                            doAction("Background") {
+                                AppManager.setBackgroundIgnored(context, sel.pkg, false)
+                            }
+                        } else {
+                            confirmHighRisk(sel, "Batasi Background ${sel.label}") { confirmed ->
+                                doAction("Background") {
+                                    AppManager.setBackgroundIgnored(context, sel.pkg, true, confirmed)
+                                }
+                            }
                         }
                     }
                 }
@@ -742,7 +891,13 @@ fun AppsTab(
                         desc = "Hentikan aplikasi sekarang (bisa dibuka lagi seperti biasa).",
                         buttonText = "Paksa Berhenti",
                         enabled = ready && busy == null,
-                    ) { doAction("Paksa berhenti") { AppManager.forceStop(context, sel.pkg) } }
+                    ) {
+                        confirmHighRisk(sel, "Paksa Berhenti ${sel.label}") { confirmed ->
+                            doAction("Paksa berhenti") {
+                                AppManager.forceStop(context, sel.pkg, confirmed)
+                            }
+                        }
+                    }
                 }
                 item {
                     ActionCard(
@@ -766,7 +921,7 @@ fun AppsTab(
                         if (detail?.suspended == true) {
                             doAction("Cairkan") { AppManager.setSuspended(context, sel.pkg, false) }
                         } else {
-                            confirmSuspend = true
+                            typedRisk = ""; confirmSuspend = true
                         }
                     }
                 }
@@ -779,8 +934,11 @@ fun AppsTab(
                         enabled = ready && busy == null,
                         danger = sel.enabled,
                     ) {
-                        if (sel.enabled) confirmDisable = true
-                        else doAction("Aktifkan") { AppManager.setEnabled(context, sel.pkg, true) }
+                        if (sel.enabled) {
+                            typedRisk = ""; confirmDisable = true
+                        } else {
+                            doAction("Aktifkan") { AppManager.setEnabled(context, sel.pkg, true) }
+                        }
                     }
                 }
                 item {
@@ -804,7 +962,7 @@ fun AppsTab(
                                 buttonText = "Copot (User Ini Saja)",
                                 enabled = ready && busy == null,
                                 danger = true,
-                            ) { confirmUninstall = true }
+                            ) { typedRisk = ""; confirmUninstall = true }
                         }
                         else -> {
                             NeoCard(fill = WarnFill) {
@@ -879,6 +1037,48 @@ fun AppsTab(
         }
     }
 
+    val highRisk = pendingHighRisk
+    if (highRisk != null) {
+        AlertDialog(
+            shape = RoundedCornerShape(20.dp),
+            onDismissRequest = { pendingHighRisk = null },
+            title = { Text("Risiko Tinggi — ${highRisk.first}", fontWeight = FontWeight.Black) },
+            text = {
+                Column {
+                    Text(
+                        "${sel.label} (${sel.pkg}) adalah komponen risiko tinggi" +
+                            (sel.riskReason?.let { ": $it" } ?: "") +
+                            ". Membatasinya bisa membuat fitur HP lain " +
+                            "berhenti bekerja. Lapisan inti menolak aksi ini " +
+                            "tanpa konfirmasi kuat.\n\nKetik RISIKO untuk melanjutkan.",
+                        fontSize = 13.sp, lineHeight = 18.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = typedRisk,
+                        onValueChange = { typedRisk = it },
+                        label = { Text("Ketik RISIKO") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = typedRisk.trim() == "RISIKO",
+                    onClick = {
+                        pendingHighRisk = null
+                        typedRisk = ""
+                        highRisk.second(true)
+                    },
+                ) { Text("Ya, Saya Paham Risikonya", fontWeight = FontWeight.Black) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingHighRisk = null }) { Text("Batal") }
+            },
+        )
+    }
+
     if (confirmCompile) {
         AlertDialog(
             shape = RoundedCornerShape(20.dp),
@@ -912,17 +1112,44 @@ fun AppsTab(
             onDismissRequest = { confirmDisable = false },
             title = { Text("Nonaktifkan ${sel.label}?", fontWeight = FontWeight.Black) },
             text = {
-                Text(
+                Column {
+                    Text(
                     "Aplikasi akan hilang dari launcher dan berhenti total sampai kamu " +
                         "mengaktifkannya lagi dari sini." +
                         (sel.riskReason?.let { "\n\n$it" } ?: "") +
-                        "\n\nLanjutkan?"
-                )
+                        "\n\nLanjutkan?" +
+                            if (sel.riskTier == AppManager.RiskTier.TINGGI) {
+                                "\n\nAplikasi risiko tinggi: ketik RISIKO di bawah " +
+                                    "untuk mengaktifkan tombol konfirmasi."
+                            } else {
+                                ""
+                            },
+                    )
+                    if (sel.riskTier == AppManager.RiskTier.TINGGI) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = typedRisk,
+                            onValueChange = { typedRisk = it },
+                            label = { Text("Ketik RISIKO") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(
+                    enabled = sel.riskTier != AppManager.RiskTier.TINGGI ||
+                        typedRisk.trim() == "RISIKO",
+                    onClick = {
                     confirmDisable = false
-                    doAction("Nonaktifkan") { AppManager.setEnabled(context, sel.pkg, false) }
+                    typedRisk = ""
+                    doAction("Nonaktifkan") {
+                            AppManager.setEnabled(
+                                context, sel.pkg, false,
+                                confirmedHighRisk = sel.riskTier == AppManager.RiskTier.TINGGI,
+                            )
+                        }
                 }) { Text("Ya, Nonaktifkan", fontWeight = FontWeight.Black) }
             },
             dismissButton = { TextButton(onClick = { confirmDisable = false }) { Text("Batal") } }
@@ -935,17 +1162,44 @@ fun AppsTab(
             onDismissRequest = { confirmSuspend = false },
             title = { Text("Bekukan ${sel.label}?", fontWeight = FontWeight.Black) },
             text = {
-                Text(
+                Column {
+                    Text(
                     "Aplikasi tidak bisa dibuka dan notifikasinya berhenti sampai kamu " +
                         "mencairkannya lagi dari layar ini." +
                         (sel.riskReason?.let { "\n\n$it" } ?: "") +
-                        "\n\nLanjutkan?"
-                )
+                        "\n\nLanjutkan?" +
+                            if (sel.riskTier == AppManager.RiskTier.TINGGI) {
+                                "\n\nAplikasi risiko tinggi: ketik RISIKO di bawah " +
+                                    "untuk mengaktifkan tombol konfirmasi."
+                            } else {
+                                ""
+                            },
+                    )
+                    if (sel.riskTier == AppManager.RiskTier.TINGGI) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = typedRisk,
+                            onValueChange = { typedRisk = it },
+                            label = { Text("Ketik RISIKO") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(
+                    enabled = sel.riskTier != AppManager.RiskTier.TINGGI ||
+                        typedRisk.trim() == "RISIKO",
+                    onClick = {
                     confirmSuspend = false
-                    doAction("Bekukan") { AppManager.setSuspended(context, sel.pkg, true) }
+                    typedRisk = ""
+                    doAction("Bekukan") {
+                            AppManager.setSuspended(
+                                context, sel.pkg, true,
+                                confirmedHighRisk = sel.riskTier == AppManager.RiskTier.TINGGI,
+                            )
+                        }
                 }) { Text("Ya, Bekukan", fontWeight = FontWeight.Black) }
             },
             dismissButton = { TextButton(onClick = { confirmSuspend = false }) { Text("Batal") } }
@@ -958,19 +1212,46 @@ fun AppsTab(
             onDismissRequest = { confirmUninstall = false },
             title = { Text("Copot ${sel.label} untuk user ini?", fontWeight = FontWeight.Black) },
             text = {
-                Text(
+                Column {
+                    Text(
                     "Ini pm uninstall -k --user 0 untuk APLIKASI SISTEM: aplikasi hilang untuk " +
                         "user ini, APK sistem tetap ada, dan data DIPERTAHANKAN karena flag -k. " +
                         "Kamu bisa memulihkannya kapan pun dari filter Tercopot di daftar " +
                         "(tombol Pulihkan)." +
                         (sel.riskReason?.let { "\n\n$it" } ?: "") +
-                        "\n\nLanjutkan?"
-                )
+                        "\n\nLanjutkan?" +
+                            if (sel.riskTier == AppManager.RiskTier.TINGGI) {
+                                "\n\nAplikasi risiko tinggi: ketik RISIKO di bawah " +
+                                    "untuk mengaktifkan tombol konfirmasi."
+                            } else {
+                                ""
+                            },
+                    )
+                    if (sel.riskTier == AppManager.RiskTier.TINGGI) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = typedRisk,
+                            onValueChange = { typedRisk = it },
+                            label = { Text("Ketik RISIKO") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(
+                    enabled = sel.riskTier != AppManager.RiskTier.TINGGI ||
+                        typedRisk.trim() == "RISIKO",
+                    onClick = {
                     confirmUninstall = false
-                    doAction("Copot user-0") { AppManager.uninstallUser0(context, sel.pkg) }
+                    typedRisk = ""
+                    doAction("Copot user-0") {
+                            AppManager.uninstallUser0(
+                                context, sel.pkg,
+                                confirmedHighRisk = sel.riskTier == AppManager.RiskTier.TINGGI,
+                            )
+                        }
                 }) { Text("Ya, Copot", fontWeight = FontWeight.Black) }
             },
             dismissButton = { TextButton(onClick = { confirmUninstall = false }) { Text("Batal") } }

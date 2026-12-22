@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import id.optmobileku.core.HiddenScanner
 import id.optmobileku.core.Optimizer
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 /**
  * Tab Tersembunyi (v0.6): pemindai fitur tersembunyi.
@@ -107,8 +108,13 @@ fun HiddenTab(
         if (busy != null) return
         busy = name
         scope.launch {
-            results = runCatching { block() }.getOrElse {
-                listOf(Optimizer.TweakResult(name, false, "Error: ${it.message}"))
+            results = try {
+                block()
+            } catch (e: CancellationException) {
+                busy = null
+                throw e
+            } catch (e: Exception) {
+                listOf(Optimizer.TweakResult(name, false, "Error: ${e.message}"))
             }
             busy = null
             after?.invoke()
@@ -148,7 +154,7 @@ fun HiddenTab(
                     NeoSectionTitle("KUNCI SETTING TERSEMBYI")
                     Text(
                         "Dari system/secure/global, disaring pola menarik " +
-                            "(refresh, GPU, game, vendor tran_*…).",
+                            "(refresh, GPU, game, vendor tran_*/miui_*/samsung_*/oplus_*/vivo_*…).",
                         color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
                     )
                 }

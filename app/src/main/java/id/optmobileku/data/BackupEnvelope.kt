@@ -68,6 +68,14 @@ object BackupEnvelope {
         val profileSnapshots: JSONObject,
         /** Entri yang dilewati pagar validasi, dengan alasannya. */
         val rejected: List<String>,
+        /**
+         * Entri yang lolos pagar tetapi berisiko (kunci tak dikenal/
+         * vendor yang butuh konfirmasi ekstra, atau nilai null yang
+         * saat Pulihkan akan menghapus kunci yang kini ada). Wajib
+         * ditampilkan per entri di pratinjau impor — flag konfirmasi
+         * ekstra tidak boleh dibuang jalur impor.
+         */
+        val risky: List<String>,
     )
 
     sealed class ParseResult {
@@ -87,7 +95,8 @@ object BackupEnvelope {
         val (data, error) = OptStore.readLocalDataForExport(context)
         if (data == null) return null to (error ?: "Data lokal tidak terbaca.")
         val rejected = mutableListOf<String>()
-        val snapshot = cleanSnapshot(data.snapshot, rejected)
+        val risky = mutableListOf<String>()
+        val snapshot = cleanSnapshot(data.snapshot, rejected, risky)
         val profiles = cleanProfiles(data.profiles, rejected)
         val trio = cleanProfileSnapshots(data.profileSnapshots, rejected)
         val envelope = JSONObject()
@@ -108,10 +117,16 @@ object BackupEnvelope {
         envelope.put("checksum", checksumOf(envelope))
         val text = runCatching { envelope.toString(2) }.getOrNull()
             ?: return null to "Gagal menyusun berkas cadangan."
-        return text to rejected.takeIf { it.isNotEmpty() }?.let {
-            "${it.size} entri lokal dilewati pagar validasi dan tidak ikut cadangan: " +
-                it.take(5).joinToString("; ")
+        val notes = mutableListOf<String>()
+        if (rejected.isNotEmpty()) {
+            notes += "${rejected.size} entri lokal dilewati pagar validasi dan " +
+                "tidak ikut cadangan: " + rejected.take(5).joinToString("; ")
         }
+        if (risky.isNotEmpty()) {
+            notes += "${risky.size} entri kunci tak dikenal/vendor ikut cadangan " +
+                "dan akan disebut satu-satu di pratinjau saat impor."
+        }
+        return text to notes.takeIf { it.isNotEmpty() }?.joinToString("\n")
     }
 
     // ---------- Impor: parse + validasi ----------
@@ -220,27 +235,33 @@ object BackupEnvelope {
             )
         }
         val rejected = mutableListOf<String>()
+        val risky = mutableListOf<String>()
         return ParseResult.Ok(
             ParsedBackup(
                 appVersion = appVersion,
                 exportedAtMs = exportedAt,
                 deviceLabel = deviceLabel,
-                snapshot = cleanSnapshot(snapshotRaw, rejected),
+                snapshot = cleanSnapshot(snapshotRaw, rejected, risky),
                 profiles = cleanProfiles(profilesRaw, rejected),
                 profileSnapshots = cleanProfileSnapshots(trioRaw, rejected),
                 rejected = rejected,
+                risky = risky,
             ),
         )
     }
 
     // ---------- Pagar per entri (dipakai ekspor & impor) ----------
 
-    private fun cleanSnapshot(raw: JSONObject, rejected: MutableList<String>): JSONObject {
+    private fun cleanSnapshot(
+        raw: JSONObject,
+        rejected: MutableList<String>,
+        risky: MutableList<String>,
+    ): JSONObject {
         val out = JSONObject()
         for (id in raw.keys().asSequence().sorted()) {
             val value: String? = if (raw.isNull(id)) null else raw.optString(id)
             val canonical = OptStore.canonicalSnapshotId(id)
-            val problem = snapshotEntryProblem(canonical, value)
+            val (problem, risk) = snapshotEntryProblem(canonical, value)
             when {
                 problem != null -> rejected += "snapshot $id: $problem"
                 out.has(canonical) -> {
@@ -250,53 +271,106 @@ object BackupEnvelope {
                         rejected += "snapshot $id: duplikat kunci $canonical dengan nilai berbeda"
                     }
                 }
-                else -> out.put(canonical, value ?: JSONObject.NULL)
+                else -> {
+                    out.put(canonical, value ?: JSONObject.NULL)
+                    if (risk != null) risky += "$canonical = ${value ?: "(tidak ada)"} — $risk"
+                }
             }
         }
         return out
     }
 
-    /** Alasan entri snapshot ditolak, atau null bila lolos pagar. */
-    private fun snapshotEntryProblem(id: String, value: String?): String? {
-        if (id.length > MAX_KEY_CHARS) return "id terlalu panjang"
+    /**
+     * (alasan ditolak, catatan risiko) untuk satu entri snapshot.
+     * Ditolak = tidak diimpor. Risiko = lolos pagar tetapi wajib
+     * disebut per entri di pratinjau dan disetujui eksplisit user:
+     * kunci tak dikenal/vendor (needsExtraConfirm pagar Rahasia) dan
+     * nilai null generik (Pulihkan akan menghapus kunci itu bila di
+     * HP penerima kini ada).
+     */
+    private fun snapshotEntryProblem(id: String, value: String?): Pair<String?, String?> {
+        if (id.length > MAX_KEY_CHARS) return "id terlalu panjang" to null
         if (value != null && (value.length > MAX_VALUE_CHARS ||
                 value.any { it.isISOControl() })
         ) {
-            return "nilai terlalu panjang/mengandung karakter kontrol"
+            return "nilai terlalu panjang/mengandung karakter kontrol" to null
         }
         when (id) {
             Optimizer.SNAP_NETPOLICY ->
-                return if (value == "true" || value == "false") null
-                else "nilai penghemat data harus true/false"
+                return if (value == "true" || value == "false") null to null
+                else "nilai penghemat data harus true/false" to null
             Optimizer.SNAP_WM_DENSITY ->
-                return if (value == null || Regex("^\\d{2,4}$").matches(value)) null
-                else "nilai kepadatan layar tidak sah"
+                return if (value == null || Regex("^\\d{2,4}$").matches(value)) {
+                    null to value?.let {
+                        "kepadatan layar asal; Pulihkan menjepitnya ke 75–125% fisik HP ini"
+                    }
+                } else {
+                    "nilai kepadatan layar tidak sah" to null
+                }
             Optimizer.SNAP_WM_SIZE ->
-                return if (value == null || Regex("^\\d{3,5}x\\d{3,5}$").matches(value)) null
-                else "nilai ukuran layar tidak sah"
+                return if (value == null || Regex("^\\d{3,5}x\\d{3,5}$").matches(value)) {
+                    null to value?.let {
+                        "ukuran layar asal; Pulihkan menjepitnya ke 70–110% fisik HP ini"
+                    }
+                } else {
+                    "nilai ukuran layar tidak sah" to null
+                }
         }
-        if (id.startsWith("special/")) return "entri spesial tidak dikenal"
+        if (id.startsWith("special/")) return "entri spesial tidak dikenal" to null
         val slash = id.indexOf('/')
-        if (slash <= 0) return "id bukan format namespace/kunci"
+        if (slash <= 0) return "id bukan format namespace/kunci" to null
         val ns = id.substring(0, slash)
         val key = id.substring(slash + 1)
-        if (!Optimizer.isValidSettingKey(ns, key)) return "namespace/kunci tidak sah"
-        if (HiddenScanner.isProtectedKey(key)) return "kunci terlindungi pagar Rahasia"
-        if (value == null) return null
+        if (!Optimizer.isValidSettingKey(ns, key)) {
+            return "namespace/kunci tidak sah" to null
+        }
+        if (HiddenScanner.isProtectedKey(key)) {
+            return "kunci terlindungi pagar Rahasia" to null
+        }
+        // Kunci vendor merek lain dengan nilai: tidak diimpor, agar
+        // Pulihkan tidak menciptakan kunci asing di HP ini. Nilai
+        // null tetap boleh (hanya menghapus bila kini ada) dan
+        // disebut sebagai risiko di pratinjau.
+        val vendor = HiddenScanner.vendorGroupOfKey(key)
+        if (vendor != null && vendor.first != HiddenScanner.deviceVendorGroup() &&
+            value != null
+        ) {
+            return "kunci vendor ${vendor.second}, HP ini bukan merek itu" to null
+        }
+        if (value == null) {
+            // Kunci terlacak aplikasi: null adalah keadaan asal yang
+            // wajar dan sudah disebut di daftar entri pratinjau.
+            // Kunci generik/tak dikenal bernilai null adalah risiko
+            // tersendiri: Pulihkan menghapus kunci yang kini ada.
+            return if (id in Optimizer.trackedSnapshotIds) {
+                null to null
+            } else {
+                null to "nilai asal tidak ada — Pulihkan Semua akan " +
+                    "MENGHAPUS kunci ini bila di HP ini kini ada"
+            }
+        }
         if (ns == "global" && key == "private_dns_specifier") {
-            return if (Optimizer.isValidDnsHostname(value)) null
-            else "hostname DNS tidak sah"
+            return if (Optimizer.isValidDnsHostname(value)) null to null
+            else "hostname DNS tidak sah" to null
         }
         if (ns == "global" && key == "private_dns_mode") {
-            return if (value in DNS_MODES) null else "mode DNS tidak dikenal"
+            return if (value in DNS_MODES) null to null
+            else "mode DNS tidak dikenal" to null
         }
         if (key in BINARY_KEYS && value != "0" && value != "1") {
-            return "kunci saklar ini hanya boleh 0/1"
+            return "kunci saklar ini hanya boleh 0/1" to null
         }
-        // Pagar rentang/tipe yang sama dengan tab Rahasia: hanya
-        // angka/boolean dalam rentang wajar kunci yang dikenal.
+        // Pagar rentang/tipe yang sama dengan tab Rahasia. Flag
+        // needsExtraConfirm TIDAK dibuang: entri itu masuk daftar
+        // risiko pratinjau dengan kunci+nilai+alasannya.
         val verdict = HiddenScanner.validateValue(key, null, value)
-        return if (verdict.allowed) null else (verdict.reason ?: "nilai ditolak pagar kunci")
+        return when {
+            !verdict.allowed ->
+                (verdict.reason ?: "nilai ditolak pagar kunci") to null
+            verdict.needsExtraConfirm ->
+                null to (verdict.reason ?: "kunci tak dikenal butuh konfirmasi ekstra")
+            else -> null to null
+        }
     }
 
     private fun cleanProfiles(raw: JSONObject, rejected: MutableList<String>): JSONObject {

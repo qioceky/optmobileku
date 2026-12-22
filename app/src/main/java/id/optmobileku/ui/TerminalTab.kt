@@ -144,7 +144,9 @@ fun TerminalTab(ready: Boolean) {
         history = OptStore.readTermHistory(ctx)
         TermSession.job = TermSession.scope.launch {
             try {
-                val r = withContext(Dispatchers.IO) { ShizukuCtl.execBlocking(cmd) }
+                // Serialisasi aksi yang sama dengan preset/Pulihkan:
+                // Terminal tidak menyela mutasi internal di tengah.
+                val r = ShizukuCtl.execTerminalSerialized(cmd)
                 if (r == null) {
                     lines += "(Shizuku belum siap — perintah tidak jalan)"
                 } else {

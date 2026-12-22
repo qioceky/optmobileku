@@ -7,14 +7,23 @@ import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
-/** Penangkap crash lokal: menyimpan stack trace terakhir agar bisa disalin user. */
+/**
+ * Penangkap crash lokal: menyimpan stack trace terakhir agar bisa
+ * disalin user. Isi dibatasi ukurannya dan pola rahasia tersamar saat
+ * menulis (pesan exception bisa memuat nilai perintah); pemasangan
+ * idempoten agar handler tidak memanggil dirinya sendiri.
+ */
 object CrashLogger {
 
     private const val FILE_NAME = "last_crash.txt"
+    private const val MAX_CHARS = 64 * 1024
+    private val installed = AtomicBoolean(false)
     private var defaultHandler: Thread.UncaughtExceptionHandler? = null
 
     fun install(context: Context) {
+        if (!installed.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
@@ -22,8 +31,16 @@ object CrashLogger {
                 val sw = StringWriter()
                 throwable.printStackTrace(PrintWriter(sw))
                 val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-                File(appContext.filesDir, FILE_NAME)
-                    .writeText("Opt Mobileku crash $time (thread: ${thread.name})\n\n$sw")
+                val text = OptStore.redactSecrets(
+                    "Opt Mobileku crash $time (thread: ${thread.name})\n\n$sw",
+                )
+                File(appContext.filesDir, FILE_NAME).writeText(
+                    if (text.length > MAX_CHARS) {
+                        text.take(MAX_CHARS) + "\n…(log crash dipotong di batas 64 KB)"
+                    } else {
+                        text
+                    },
+                )
             } catch (_: Exception) {
             }
             defaultHandler?.uncaughtException(thread, throwable)
@@ -32,7 +49,14 @@ object CrashLogger {
 
     fun read(context: Context): String? {
         val f = File(context.filesDir, FILE_NAME)
-        return if (f.exists()) f.readText() else null
+        if (!f.exists()) return null
+        return runCatching {
+            f.inputStream().bufferedReader().use { reader ->
+                val buf = CharArray(MAX_CHARS)
+                val n = reader.read(buf)
+                if (n <= 0) "" else String(buf, 0, n)
+            }
+        }.getOrNull()
     }
 
     fun clear(context: Context) {

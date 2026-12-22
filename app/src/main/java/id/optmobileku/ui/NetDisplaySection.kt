@@ -27,10 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.optmobileku.core.Optimizer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -55,6 +58,13 @@ fun NetDisplaySection(
     var results by remember { mutableStateOf<List<Optimizer.TweakResult>>(emptyList()) }
     var dnsHost by remember { mutableStateOf("") }
     var wmConfirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    // Revert otomatis wm: sesudah density/size diterapkan, user punya
+    // 15 detik mengonfirmasi tampilan terbaca; tanpa konfirmasi,
+    // tampilan kembali sendiri ke sebelum aksi.
+    var wmRevert by remember {
+        mutableStateOf<Pair<String, suspend () -> List<Optimizer.TweakResult>>?>(null)
+    }
+    var wmSecondsLeft by remember { mutableStateOf(15) }
 
     fun reload() {
         if (!ready) return
@@ -69,16 +79,41 @@ fun NetDisplaySection(
     // balik terlihat dekat tab bar, bukan hanya di ujung seksi.
     LaunchedEffect(busy) { onBusyChange(busy) }
 
-    fun doAction(name: String, block: suspend () -> List<Optimizer.TweakResult>) {
+    fun doAction(
+        name: String,
+        onSuccess: ((List<Optimizer.TweakResult>) -> Unit)? = null,
+        block: suspend () -> List<Optimizer.TweakResult>,
+    ) {
         if (busy != null) return
         busy = name
         scope.launch {
-            results = runCatching { block() }.getOrElse {
-                listOf(Optimizer.TweakResult(name, false, "Error: ${it.message}"))
+            results = try {
+                block()
+            } catch (e: CancellationException) {
+                busy = null
+                throw e
+            } catch (e: Exception) {
+                listOf(Optimizer.TweakResult(name, false, "Error: ${e.message}"))
             }
             busy = null
             state = if (ready) Optimizer.readNetDisplayState() else null
+            if (results.any { it.success && !it.info }) onSuccess?.invoke(results)
             onAfterAction()
+        }
+    }
+
+    // Hitung mundur revert wm; habis waktu tanpa konfirmasi = kembali.
+    LaunchedEffect(wmRevert) {
+        val pending = wmRevert ?: return@LaunchedEffect
+        wmSecondsLeft = 15
+        while (wmSecondsLeft > 0) {
+            delay(1000)
+            if (wmRevert !== pending) return@LaunchedEffect
+            wmSecondsLeft--
+        }
+        if (wmRevert === pending) {
+            wmRevert = null
+            doAction("Kembalikan tampilan (revert otomatis)") { pending.second() }
         }
     }
 
@@ -239,10 +274,33 @@ fun NetDisplaySection(
             )
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("60", "90", "120", "144").forEach { hz ->
-                SegButton("${hz}Hz", s?.peakHz?.toFloatOrNull() == hz.toFloatOrNull(), enabled, Modifier.weight(1f)) {
-                    doAction("Refresh rate $hz") { Optimizer.setPeakRefreshRate(context, hz) }
+        // Font-scale ekstrem: 4 tombol sebaris rawan label terpotong,
+        // jadi dua baris 2+2.
+        val hzOptions = listOf("60", "90", "120", "144")
+        if (LocalDensity.current.fontScale >= 1.5f) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                hzOptions.chunked(2).forEach { rowHz ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowHz.forEach { hz ->
+                            SegButton(
+                                "${hz}Hz",
+                                s?.peakHz?.toFloatOrNull() == hz.toFloatOrNull(),
+                                enabled, Modifier.weight(1f),
+                            ) {
+                                doAction("Refresh rate $hz") {
+                                    Optimizer.setPeakRefreshRate(context, hz)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                hzOptions.forEach { hz ->
+                    SegButton("${hz}Hz", s?.peakHz?.toFloatOrNull() == hz.toFloatOrNull(), enabled, Modifier.weight(1f)) {
+                        doAction("Refresh rate $hz") { Optimizer.setPeakRefreshRate(context, hz) }
+                    }
                 }
             }
         }
@@ -285,16 +343,40 @@ fun NetDisplaySection(
             SegButton("−20 dpi", false, enabled, Modifier.weight(1f)) {
                 val cur = (s?.densityOverride ?: s?.densityPhysical)?.toIntOrNull()
                 if (cur != null) {
-                    wmConfirm = "Kepadatan jadi ${cur - 20} dpi? Tampilan akan berubah seketika." to {
-                        doAction("Kepadatan layar") { listOf(Optimizer.setWmDensity(context, cur - 20)) }
+                    val beforeOverride = s?.densityOverride?.toIntOrNull()
+                    wmConfirm = "Kepadatan jadi ${cur - 20} dpi? Tampilan akan berubah " +
+                        "seketika. Sesudahnya kamu punya 15 detik mengonfirmasi " +
+                        "tampilan terbaca; tanpa konfirmasi, tampilan kembali sendiri." to {
+                        doAction(
+                            "Kepadatan layar",
+                            onSuccess = {
+                                wmRevert = "Kepadatan layar ${cur - 20} dpi" to {
+                                    val r = Optimizer.revertWmDensity(context, beforeOverride)
+                                    if (r.success) listOf(r)
+                                    else listOf(r, Optimizer.resetWmDensity(context))
+                                }
+                            },
+                        ) { listOf(Optimizer.setWmDensity(context, cur - 20)) }
                     }
                 }
             }
             SegButton("+20 dpi", false, enabled, Modifier.weight(1f)) {
                 val cur = (s?.densityOverride ?: s?.densityPhysical)?.toIntOrNull()
                 if (cur != null) {
-                    wmConfirm = "Kepadatan jadi ${cur + 20} dpi? Tampilan akan berubah seketika." to {
-                        doAction("Kepadatan layar") { listOf(Optimizer.setWmDensity(context, cur + 20)) }
+                    val beforeOverride = s?.densityOverride?.toIntOrNull()
+                    wmConfirm = "Kepadatan jadi ${cur + 20} dpi? Tampilan akan berubah " +
+                        "seketika. Sesudahnya kamu punya 15 detik mengonfirmasi " +
+                        "tampilan terbaca; tanpa konfirmasi, tampilan kembali sendiri." to {
+                        doAction(
+                            "Kepadatan layar",
+                            onSuccess = {
+                                wmRevert = "Kepadatan layar ${cur + 20} dpi" to {
+                                    val r = Optimizer.revertWmDensity(context, beforeOverride)
+                                    if (r.success) listOf(r)
+                                    else listOf(r, Optimizer.resetWmDensity(context))
+                                }
+                            },
+                        ) { listOf(Optimizer.setWmDensity(context, cur + 20)) }
                     }
                 }
             }
@@ -315,8 +397,20 @@ fun NetDisplaySection(
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SegButton("90%", false, enabled, Modifier.weight(1f)) {
-                wmConfirm = "Ukuran layar jadi 90% dari fisik? Tampilan akan berubah seketika." to {
-                    doAction("Ukuran layar") { listOf(Optimizer.setWmSizePercent(context, 90)) }
+                val beforeOverride = s?.sizeOverride
+                wmConfirm = "Ukuran layar jadi 90% dari fisik? Tampilan akan berubah " +
+                    "seketika. Sesudahnya kamu punya 15 detik mengonfirmasi " +
+                    "tampilan terbaca; tanpa konfirmasi, tampilan kembali sendiri." to {
+                    doAction(
+                        "Ukuran layar",
+                        onSuccess = {
+                            wmRevert = "Ukuran layar 90%" to {
+                                val r = Optimizer.revertWmSize(context, beforeOverride)
+                                if (r.success) listOf(r)
+                                else listOf(r, Optimizer.resetWmSize(context))
+                            }
+                        },
+                    ) { listOf(Optimizer.setWmSizePercent(context, 90)) }
                 }
             }
             SegButton("Reset", false, enabled, Modifier.weight(1f)) {
@@ -339,6 +433,36 @@ fun NetDisplaySection(
                 }) { Text("Ya, Ubah", fontWeight = FontWeight.Black) }
             },
             dismissButton = { TextButton(onClick = { wmConfirm = null }) { Text("Batal") } }
+        )
+    }
+    val revert = wmRevert
+    if (revert != null) {
+        AlertDialog(
+            shape = RoundedCornerShape(20.dp),
+            onDismissRequest = {
+                // Menutup dialog tanpa konfirmasi = kembalikan sekarang.
+                wmRevert = null
+                doAction("Kembalikan tampilan") { revert.second() }
+            },
+            title = { Text("Tampilan Terbaca?", fontWeight = FontWeight.Black) },
+            text = {
+                Text(
+                    "${revert.first} diterapkan. Bila tampilan ini terbaca dan " +
+                        "terketuk, ketuk Tetap Pakai. Tanpa konfirmasi, tampilan " +
+                        "kembali sendiri dalam $wmSecondsLeft detik.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { wmRevert = null }) {
+                    Text("Tetap Pakai", fontWeight = FontWeight.Black)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    wmRevert = null
+                    doAction("Kembalikan tampilan") { revert.second() }
+                }) { Text("Kembalikan Sekarang") }
+            },
         )
     }
 }
