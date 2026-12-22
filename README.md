@@ -69,7 +69,8 @@ hanya menyasar profil utama. Rinciannya di [panduan](docs/panduan.md#pengaman-sn
 - [RANCANGAN.md](RANCANGAN.md): rancangan dan catatan keputusan.
 - [English](README.en.md)
 
-Status: v1.0.0 menambah bahasa Indonesia/English, aksi aplikasi massal,
+Status: v1.0.1 memperbaiki sambungan service shell Shizuku;
+v1.0.0 menambah bahasa Indonesia/English, aksi aplikasi massal,
 jurnal urungkan, pengingat restart, dan cek update manual; fondasi
 snapshot dan keamanan aksi sejak v0.8.0.
 

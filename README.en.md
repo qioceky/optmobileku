@@ -70,7 +70,8 @@ in the [FAQ](docs/faq.md) (both Indonesian).
 - [RANCANGAN.md](RANCANGAN.md): design notes and decisions.
 - [Bahasa Indonesia](README.md)
 
-Status: v1.0.0 adds the Bahasa Indonesia/English interface, batch app
+Status: v1.0.1 fixes the Shizuku shell-service connection;
+v1.0.0 adds the Bahasa Indonesia/English interface, batch app
 actions, an undo journal, a restart reminder, and a manual update
 check; the snapshot and action-safety foundation landed in v0.8.0.
 
