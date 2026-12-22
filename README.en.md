@@ -24,9 +24,9 @@ with no root and no ads. Every change records its original value first, so
 The app has no internet permission at all. The interface is in Indonesian.
 
 <div align="center">
-<img src="docs/assets/pratinjau-tema-mockup.png" alt="Theme preview (mockup): Terang Elegan, Gelap Premium, Kuning Dirapikan" width="760">
+<img src="docs/assets/pratinjau-kuning-mockup.png" alt="Kuning Dirapikan theme preview (mockup)" width="380">
 <br>
-<sub>Theme preview (mockup), not an app screenshot: Terang Elegan (light) · Gelap Premium (dark) · Kuning Dirapikan (yellow, default).</sub>
+<sub>Kuning Dirapikan theme preview (mockup), not an app screenshot.</sub>
 </div>
 
 ## Features
@@ -38,7 +38,7 @@ The app has no internet permission at all. The interface is in Indonesian.
 - Rahasia (Hidden) tab: scan hidden settings keys and menus, fenced and covered by snapshots.
 - Shizuku shell terminal with destructive-command confirmation, redacted exportable execution log.
 - File backup: export and import snapshots plus profiles, checksummed, with a preview before import.
-- Three themes, Terang Elegan, Gelap Premium, Kuning Dirapikan, switched instantly in Settings. No ads, no account, no internet permission.
+- Premium single-theme Kuning Dirapikan look with a floating pill navbar. No ads, no account, no internet permission.
 
 ## Getting started
 
@@ -67,7 +67,7 @@ in the [FAQ](docs/faq.md) (both Indonesian).
 - [RANCANGAN.md](RANCANGAN.md): design notes and decisions.
 - [Bahasa Indonesia](README.md)
 
-Status: v0.9.0 brings the three-theme premium look; the snapshot and
+Status: v0.9.1 uses the single Kuning Dirapikan theme; the snapshot and
 action-safety foundation landed in v0.8.0.
 
 ## License

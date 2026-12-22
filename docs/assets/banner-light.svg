@@ -7,16 +7,10 @@
 <text x="196" y="860" font-size="272" font-weight="700" fill="#191713">Mobileku</text>
 <text x="200" y="1032" font-size="80" font-weight="600" fill="#191713">HP ringan, tanpa root.</text>
 <text x="200" y="1118" font-size="56" fill="#5E6E5F">Optimasi Android dengan jalan pulang yang jelas.</text>
-<rect x="1700" y="200" width="660" height="272" rx="56" fill="#0E7A5F"/>
-<circle cx="1790" cy="274" r="26" fill="#FFFFFF"/>
-<text x="1764" y="372" font-size="66" font-weight="600" fill="#FFFFFF">Terang Elegan</text>
-<text x="1766" y="433" font-size="46" fill="#FFFFFF">Ivory + emerald</text>
-<rect x="1700" y="512" width="660" height="272" rx="56" fill="#171B24" stroke="#C9A44C" stroke-width="4"/>
-<circle cx="1790" cy="586" r="26" fill="#E8C476"/>
-<text x="1764" y="684" font-size="66" font-weight="600" fill="#E8C476">Gelap Premium</text>
-<text x="1766" y="745" font-size="46" fill="#E8C476">Midnight + emas</text>
-<rect x="1700" y="824" width="660" height="272" rx="56" fill="#FFD02E"/>
-<circle cx="1790" cy="898" r="26" fill="#191713"/>
-<text x="1764" y="996" font-size="66" font-weight="600" fill="#191713">Kuning Dirapikan</text>
-<text x="1766" y="1057" font-size="46" fill="#191713">Kuning bawaan</text>
+<rect x="1718" y="318" width="660" height="680" rx="64" fill="#191713"/>
+<rect x="1700" y="300" width="660" height="680" rx="64" fill="#FFD02E" stroke="#191713" stroke-width="5"/>
+<circle cx="1790" cy="410" r="34" fill="#191713"/>
+<text x="1764" y="640" font-size="92" font-weight="700" fill="#191713">Kuning</text>
+<text x="1764" y="752" font-size="92" font-weight="700" fill="#191713">Dirapikan</text>
+<text x="1766" y="845" font-size="44" fill="#191713">Tema tunggal Opt Mobileku</text>
 </g></svg>

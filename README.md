@@ -24,9 +24,9 @@ dulu, jadi **Pulihkan Semua** benar-benar mengembalikan HP ke keadaan
 semula. Aplikasinya tidak punya izin internet sama sekali.
 
 <div align="center">
-<img src="docs/assets/pratinjau-tema-mockup.png" alt="Pratinjau tema (mockup): Terang Elegan, Gelap Premium, Kuning Dirapikan" width="760">
+<img src="docs/assets/pratinjau-kuning-mockup.png" alt="Pratinjau tema Kuning Dirapikan (mockup)" width="380">
 <br>
-<sub>Pratinjau tema (mockup), bukan screenshot aplikasi: Terang Elegan · Gelap Premium · Kuning Dirapikan (bawaan).</sub>
+<sub>Pratinjau tema Kuning Dirapikan (mockup), bukan screenshot aplikasi.</sub>
 </div>
 
 ## Fitur
@@ -38,7 +38,7 @@ semula. Aplikasinya tidak punya izin internet sama sekali.
 - Tab Rahasia: pindai kunci setting dan menu tersembunyi, berpagar dan ikut snapshot.
 - Terminal shell Shizuku dengan konfirmasi perintah destruktif, log eksekusi teredaksi yang bisa diekspor.
 - Cadangan berkas: ekspor dan impor snapshot plus profil, berchecksum, dengan pratinjau sebelum impor.
-- Tiga tema, Terang Elegan, Gelap Premium, Kuning Dirapikan, ganti seketika di Pengaturan. Tanpa iklan, tanpa akun, tanpa izin internet.
+- Tampilan premium tema tunggal Kuning Dirapikan, navbar kapsul melayang. Tanpa iklan, tanpa akun, tanpa izin internet.
 
 ## Mulai
 
@@ -65,8 +65,8 @@ hanya menyasar profil utama (user 0). Rinciannya di [panduan](docs/panduan.md#pe
 - [RANCANGAN.md](RANCANGAN.md): rancangan dan catatan keputusan.
 - [English](README.en.md)
 
-Status: v0.9.0 membawa tampilan premium tiga tema; fondasi snapshot dan
-keamanan aksi sejak v0.8.0.
+Status: v0.9.1 memakai tema tunggal Kuning Dirapikan; fondasi snapshot
+dan keamanan aksi sejak v0.8.0.
 
 ## Lisensi
 

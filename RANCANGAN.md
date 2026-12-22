@@ -1,16 +1,17 @@
 # RANCANGAN — Opt Mobileku (settingan optimasi Android via Shizuku)
 
-Tanggal: 2026-11-13. Status: **v0.9.0 RILIS 2026-12-22** (code 12) —
+Tanggal: 2026-11-13. Status: **v0.9.1** (code 13) — tema tunggal
+Kuning Dirapikan atas keputusan user sesudah v0.9.0: tema lain
+dihapus beserta pemilihnya di Pengaturan (entri Pengaturan ikut
+dihapus dari sheet Lainnya), pilihan tema lama dibersihkan saat
+aplikasi dibuka, tampilan selalu kuning. Riwayat commit dan semua
+release lama tetap. **v0.9.0 RILIS 2026-12-22** (code 12) —
 https://github.com/qioceky/optmobileku/releases/tag/v0.9.0
 CI `50937960626` success, APK 6.931.888 byte SHA-256
-`e1cadff7…a6ec1`, signer pin sama, tanpa INTERNET; belum teruji
-lapangan. Tiga tema pilihan user sekaligus masuk
-pemilih tema di Pengaturan dengan pratinjau mini, ganti seketika tanpa
-restart, persisten: A Terang Elegan (ivory + emerald), B Gelap Premium
-(midnight + emas), C Kuning Dirapikan (default, termasuk untuk pengguna
-lama); navbar floating pill. README dipangkas ringkas (±70 baris,
-banner terang/gelap + pratinjau tema berlabel mockup), detail pindah ke
-`docs/panduan.md` + `docs/faq.md`. **v0.8.0 RILIS 2026-12-22** —
+`e1cadff7…a6ec1`, signer pin sama, tanpa INTERNET; tampilan premium
+navbar floating pill + ikon vektor. README dipangkas ringkas
+(±70 baris, banner + pratinjau kuning berlabel mockup), detail pindah
+ke `docs/panduan.md` + `docs/faq.md`. **v0.8.0 RILIS 2026-12-22** —
 https://github.com/qioceky/optmobileku/releases/tag/v0.8.0
 Paket A (fondasi snapshot fail-closed/atomik), B (keamanan aksi),
 C (UI/platform), dan D (fitur baru + keterlihatan repo) terimplementasi

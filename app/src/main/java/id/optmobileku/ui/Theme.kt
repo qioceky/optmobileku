@@ -28,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -54,23 +53,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import id.optmobileku.data.AppTheme
 
 /**
- * Palet semantik satu tema. Seluruh permukaan UI hanya merujuk token
- * ini (lewat getter di bawah), tidak ada hex lepas di komponen.
+ * Palet semantik tema tunggal Kuning Dirapikan. Seluruh permukaan UI
+ * hanya merujuk token ini (lewat getter di bawah), tidak ada hex lepas
+ * di komponen.
  *
- * Kontras dihitung rumus WCAG dari hex persis. Semua pasangan teks
- * normal >= 4,5:1 di ketiga tema; garis kontrol (lineStrong) >= 3:1.
- * Contoh kunci — Terang Elegan: ink/paper 15,40, muted/paper 6,07,
- * putih/emerald 5,29, accentText/paper 7,32. Gelap Premium:
- * ink/paper 16,70, muted/paper 9,41, onAccent/emas 11,55,
- * navInact/nav 6,29. Kuning Dirapikan: ink/paper 17,26,
- * muted/paper 6,55, onAccent/kuning 12,20, onRed/merah 5,85.
- * Konsol tetap gelap di semua tema (fg 15,0+, dim 7,1+, error 10,5+).
+ * Kontras dihitung rumus WCAG dari hex persis: semua pasangan teks
+ * normal >= 4,5:1, garis kontrol (lineStrong) >= 3:1. Contoh kunci:
+ * ink/paper 17,26, muted/paper 6,55, onAccent/kuning 12,20,
+ * onRed/merah 5,85. Konsol tetap gelap (fg 15,0+, dim 7,1+,
+ * error 10,5+).
  */
 data class OptPalette(
-    val dark: Boolean,
     val paper: Color,
     val card: Color,
     val ink: Color,
@@ -110,104 +105,14 @@ data class OptPalette(
     val consoleDim: Color,
     val consoleError: Color,
     val consoleAccent: Color,
-    /** Lebar garis kartu/kontrol: halus di tema elegan/gelap, tegas di kuning. */
+    /** Lebar garis kartu/kontrol yang tegas khas tema kuning. */
     val borderWidth: Dp,
-    /** Bayangan offset keras hanya tanda tangan tema kuning (tombol utama/preset). */
+    /** Bayangan offset keras tanda tangan tema kuning (tombol utama/preset). */
     val hardShadow: Boolean,
 )
 
-private val TerangElegan = OptPalette(
-    dark = false,
-    paper = Color(0xFFF7F5F0),
-    card = Color(0xFFFFFFFF),
-    ink = Color(0xFF14201A),
-    muted = Color(0xFF4F6156),
-    accent = Color(0xFF0E7A5F),
-    onAccent = Color(0xFFFFFFFF),
-    accentText = Color(0xFF0A5C47),
-    onAccentText = Color(0xFFFFFFFF),
-    green = Color(0xFF0E7A5F),
-    onGreen = Color(0xFFFFFFFF),
-    successText = Color(0xFF0E6B4F),
-    onSuccessText = Color(0xFFFFFFFF),
-    red = Color(0xFFB3261E),
-    onRed = Color(0xFFFFFFFF),
-    errorText = Color(0xFFB3261E),
-    onErrorText = Color(0xFFFFFFFF),
-    blue = Color(0xFFDDEBF7),
-    warnFill = Color(0xFFFFF0D6),
-    successFill = Color(0xFFDFF2E4),
-    errorFill = Color(0xFFF9DEDC),
-    errorFillStrong = Color(0xFFF3D2CE),
-    neutralFill = Color(0xFFF1EFE7),
-    sleepFill = Color(0xFFE3E8FF),
-    selectedFill = Color(0xFFE3F2EA),
-    disabledFill = Color(0xFFE8E4DA),
-    disabledFillSoft = Color(0xFFF1EEE6),
-    disabledText = Color(0xFF5C5A52),
-    line = Color(0xFFDCD8CC),
-    lineStrong = Color(0xFF7C8A80),
-    navSurface = Color(0xFF14201A),
-    navInactive = Color(0xFFA9BFB2),
-    navPill = Color(0xFF0E7A5F),
-    navPillInk = Color(0xFFFFFFFF),
-    navLine = Color(0xFF14201A),
-    consoleBg = Color(0xFF14181D),
-    consoleFg = Color(0xFFE8ECF1),
-    consoleDim = Color(0xFF9AA5B1),
-    consoleError = Color(0xFFFFB3B3),
-    consoleAccent = Color(0xFF6EE7B7),
-    borderWidth = 1.dp,
-    hardShadow = false,
-)
-
-private val GelapPremium = OptPalette(
-    dark = true,
-    paper = Color(0xFF0D0F14),
-    card = Color(0xFF171B24),
-    ink = Color(0xFFF2EFE9),
-    muted = Color(0xFFAEB6C6),
-    accent = Color(0xFFE7C987),
-    onAccent = Color(0xFF17130A),
-    accentText = Color(0xFFE7C987),
-    onAccentText = Color(0xFF17130A),
-    green = Color(0xFF2FBF71),
-    onGreen = Color(0xFF0A1F14),
-    successText = Color(0xFF5FD08A),
-    onSuccessText = Color(0xFF0A1F14),
-    red = Color(0xFFD93A3E),
-    onRed = Color(0xFFFFFFFF),
-    errorText = Color(0xFFFF9D94),
-    onErrorText = Color(0xFF4A1712),
-    blue = Color(0xFF16294D),
-    warnFill = Color(0xFF3D2E08),
-    successFill = Color(0xFF123524),
-    errorFill = Color(0xFF4A1712),
-    errorFillStrong = Color(0xFF5C1F18),
-    neutralFill = Color(0xFF202635),
-    sleepFill = Color(0xFF232A4A),
-    selectedFill = Color(0xFF3A3220),
-    disabledFill = Color(0xFF262C3A),
-    disabledFillSoft = Color(0xFF1E2534),
-    disabledText = Color(0xFF9AA3B5),
-    line = Color(0xFF262C3A),
-    lineStrong = Color(0xFF5E6E8C),
-    navSurface = Color(0xFF1B212E),
-    navInactive = Color(0xFF98A2B8),
-    navPill = Color(0xFF3A3220),
-    navPillInk = Color(0xFFE7C987),
-    navLine = Color(0xFF2C3446),
-    consoleBg = Color(0xFF0A0C10),
-    consoleFg = Color(0xFFE8ECF1),
-    consoleDim = Color(0xFF9AA5B1),
-    consoleError = Color(0xFFFFB3B3),
-    consoleAccent = Color(0xFFE7C987),
-    borderWidth = 1.dp,
-    hardShadow = false,
-)
-
-private val KuningDirapikan = OptPalette(
-    dark = false,
+/** Palet satu-satunya: Kuning Dirapikan. */
+val KuningDirapikan = OptPalette(
     paper = Color(0xFFFFFBEB),
     card = Color(0xFFFFFFFF),
     ink = Color(0xFF191713),
@@ -254,16 +159,10 @@ private val KuningDirapikan = OptPalette(
 /** Isian dasar path ikon vektor; warna tampil selalu dari tint pemanggil. */
 val IconVectorInk: Color = Color.Black
 
-fun paletteFor(theme: AppTheme): OptPalette = when (theme) {
-    AppTheme.TERANG_ELEGAN -> TerangElegan
-    AppTheme.GELAP_PREMIUM -> GelapPremium
-    AppTheme.KUNING_DIRAPIKAN -> KuningDirapikan
-}
-
 val LocalOptPalette = staticCompositionLocalOf { KuningDirapikan }
 
-// Token lama dipertahankan sebagai getter dinamis agar seluruh
-// permukaan ikut tema tanpa mengubah perilaku fitur.
+// Token dipertahankan sebagai getter dari palet tunggal agar
+// seluruh permukaan konsisten tanpa hex lepas di komponen.
 val Paper: Color
     @Composable get() = LocalOptPalette.current.paper
 val CardSurface: Color
@@ -321,86 +220,47 @@ val Line: Color
 val LineStrong: Color
     @Composable get() = LocalOptPalette.current.lineStrong
 
-// Skema Material3 lengkap per tema. primary TIDAK boleh warna aksen
+// Skema Material3 lengkap tema kuning. primary TIDAK boleh warna aksen
 // isian: Material3 memakainya sebagai warna teks TextButton dan
 // label/border fokus OutlinedTextField, jadi primary = accentText
 // yang lolos kontras teks; aksen isian hidup lewat komponen sendiri
 // dan primaryContainer.
-private fun schemeFor(p: OptPalette) = if (p.dark) {
-    darkColorScheme(
-        primary = p.accentText,
-        onPrimary = p.onAccentText,
-        primaryContainer = p.accent,
-        onPrimaryContainer = p.onAccent,
-        secondary = p.successText,
-        onSecondary = p.onSuccessText,
-        secondaryContainer = p.successFill,
-        onSecondaryContainer = p.ink,
-        tertiary = p.accentText,
-        onTertiary = p.onAccentText,
-        tertiaryContainer = p.blue,
-        onTertiaryContainer = p.ink,
-        background = p.paper,
-        onBackground = p.ink,
-        surface = p.card,
-        onSurface = p.ink,
-        surfaceVariant = p.neutralFill,
-        onSurfaceVariant = p.muted,
-        surfaceTint = Color.Transparent,
-        surfaceContainerLowest = p.paper,
-        surfaceContainerLow = p.card,
-        surfaceContainer = p.neutralFill,
-        surfaceContainerHigh = p.card,
-        surfaceContainerHighest = p.card,
-        inverseSurface = p.ink,
-        inverseOnSurface = p.paper,
-        inversePrimary = p.accent,
-        outline = p.lineStrong,
-        outlineVariant = p.line,
-        scrim = Color.Black,
-        error = p.errorText,
-        onError = p.onErrorText,
-        errorContainer = p.errorFill,
-        onErrorContainer = p.ink,
-    )
-} else {
-    lightColorScheme(
-        primary = p.accentText,
-        onPrimary = p.onAccentText,
-        primaryContainer = p.accent,
-        onPrimaryContainer = p.onAccent,
-        secondary = p.successText,
-        onSecondary = p.onSuccessText,
-        secondaryContainer = p.successFill,
-        onSecondaryContainer = p.ink,
-        tertiary = p.accentText,
-        onTertiary = p.onAccentText,
-        tertiaryContainer = p.blue,
-        onTertiaryContainer = p.ink,
-        background = p.paper,
-        onBackground = p.ink,
-        surface = p.card,
-        onSurface = p.ink,
-        surfaceVariant = p.neutralFill,
-        onSurfaceVariant = p.muted,
-        surfaceTint = Color.Transparent,
-        surfaceContainerLowest = p.paper,
-        surfaceContainerLow = p.card,
-        surfaceContainer = p.neutralFill,
-        surfaceContainerHigh = p.card,
-        surfaceContainerHighest = p.card,
-        inverseSurface = p.ink,
-        inverseOnSurface = p.paper,
-        inversePrimary = p.accent,
-        outline = p.lineStrong,
-        outlineVariant = p.line,
-        scrim = p.ink,
-        error = p.errorText,
-        onError = p.onErrorText,
-        errorContainer = p.errorFill,
-        onErrorContainer = p.ink,
-    )
-}
+private fun schemeFor(p: OptPalette) = lightColorScheme(
+    primary = p.accentText,
+    onPrimary = p.onAccentText,
+    primaryContainer = p.accent,
+    onPrimaryContainer = p.onAccent,
+    secondary = p.successText,
+    onSecondary = p.onSuccessText,
+    secondaryContainer = p.successFill,
+    onSecondaryContainer = p.ink,
+    tertiary = p.accentText,
+    onTertiary = p.onAccentText,
+    tertiaryContainer = p.blue,
+    onTertiaryContainer = p.ink,
+    background = p.paper,
+    onBackground = p.ink,
+    surface = p.card,
+    onSurface = p.ink,
+    surfaceVariant = p.neutralFill,
+    onSurfaceVariant = p.muted,
+    surfaceTint = Color.Transparent,
+    surfaceContainerLowest = p.paper,
+    surfaceContainerLow = p.card,
+    surfaceContainer = p.neutralFill,
+    surfaceContainerHigh = p.card,
+    surfaceContainerHighest = p.card,
+    inverseSurface = p.ink,
+    inverseOnSurface = p.paper,
+    inversePrimary = p.accent,
+    outline = p.lineStrong,
+    outlineVariant = p.line,
+    scrim = p.ink,
+    error = p.errorText,
+    onError = p.onErrorText,
+    errorContainer = p.errorFill,
+    onErrorContainer = p.ink,
+)
 
 // Skala tipografi sistem: font bawaan HP (tanpa bundel font agar APK
 // ramping dan tidak ada izin INTERNET untuk unduh font), hierarki
@@ -444,8 +304,8 @@ private val OptTypography = Typography(
 )
 
 @Composable
-fun OptMobilekuTheme(theme: AppTheme, content: @Composable () -> Unit) {
-    val palette = paletteFor(theme)
+fun OptMobilekuTheme(content: @Composable () -> Unit) {
+    val palette = KuningDirapikan
     CompositionLocalProvider(LocalOptPalette provides palette) {
         MaterialTheme(
             colorScheme = schemeFor(palette),
@@ -487,9 +347,7 @@ fun NeoSectionTitle(
 }
 
 /**
- * Permukaan kartu bersama: radius 20dp, garis halus, bayangan lembut.
- * Di tema gelap hierarki datang dari kecerahan permukaan + garis,
- * bukan bayangan yang diperbesar.
+ * Permukaan kartu bersama: radius 20dp, garis tegas, bayangan lembut.
  */
 @Composable
 fun Modifier.optCardSurface(fill: Color, radius: Dp = 20.dp): Modifier {
@@ -497,7 +355,7 @@ fun Modifier.optCardSurface(fill: Color, radius: Dp = 20.dp): Modifier {
     val shape = RoundedCornerShape(radius)
     return this
         .shadow(
-            elevation = if (p.dark) 1.dp else 3.dp,
+            elevation = 3.dp,
             shape = shape,
             clip = false,
             ambientColor = p.ink.copy(alpha = 0.10f),
@@ -557,9 +415,9 @@ fun NeoCard(
 
 /**
  * Tombol 52dp radius 16dp. Warna teks otomatis mengikuti isian
- * (aksen/merah/hijau punya pasangan teksnya sendiri per tema);
+ * (aksen/merah/hijau punya pasangan teksnya sendiri);
  * [textColor] eksplisit tetap dihormati. Offset keras hanya tombol
- * utama (isian aksen) di tema kuning; tema lain bayangan lembut.
+ * utama (isian aksen); tombol lain bayangan lembut.
  */
 @Composable
 fun NeoButton(
@@ -657,7 +515,7 @@ fun NeoButton(
 /**
  * Chip pilihan/aksi tunggal untuk semua permukaan (filter, segmen,
  * bucket, perintah cepat): target sentuh >= 48dp, status terpilih
- * terumumkan, teks terpilih memakai pasangan aksen per tema.
+ * terumumkan, teks terpilih memakai pasangan aksen kuning.
  * [selected] null = chip aksi biasa (peran Button), bukan pilihan.
  */
 @Composable

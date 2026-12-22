@@ -8,6 +8,14 @@ import id.optmobileku.shizuku.ShizukuCtl
 class OptApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Migrasi v0.9.1: tema tunggal Kuning Dirapikan. Pilihan tema
+        // lama (termasuk yang dulu memilih tema lain) dibersihkan agar
+        // tidak ada sisa preferensi yang membingungkan; tampilan selalu
+        // kuning dan tidak bergantung berkas ini lagi.
+        runCatching {
+            getSharedPreferences("optmobileku_theme", MODE_PRIVATE)
+                .edit().clear().apply()
+        }
         CrashLogger.install(this)
         // Listener binder Shizuku: kematian service terdeteksi dan
         // bind ulang proaktif saat Shizuku hidup lagi (tanpa restart app).

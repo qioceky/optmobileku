@@ -1,6 +1,5 @@
 package id.optmobileku.ui
 
-import android.app.Activity
 import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipDescription
@@ -82,7 +81,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -96,7 +94,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -110,12 +107,9 @@ import androidx.compose.ui.unit.sp
 import id.optmobileku.BuildConfig
 import id.optmobileku.core.BatteryDiag
 import id.optmobileku.core.Optimizer
-import androidx.core.view.WindowCompat
-import id.optmobileku.data.AppTheme
 import id.optmobileku.data.BackupEnvelope
 import id.optmobileku.data.CrashLogger
 import id.optmobileku.data.OptStore
-import id.optmobileku.data.ThemeStore
 import id.optmobileku.shizuku.ShizukuCtl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -134,27 +128,13 @@ private enum class Tab(val label: String) {
     Terminal("Terminal"),
     Log("Log"),
     Info("Info"),
-    Pengaturan("Pengaturan"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OptMobilekuApp() {
     val context = LocalContext.current
-    // Tema dipilih di Pengaturan, berlaku seketika, tersimpan persisten.
-    var appTheme by remember { mutableStateOf(ThemeStore.get(context)) }
-    OptMobilekuTheme(appTheme) {
-        val palette = LocalOptPalette.current
-        val view = LocalView.current
-        // Ikon status/navigation bar mengikuti terang-gelap tema.
-        SideEffect {
-            val window = (view.context as? Activity)?.window
-            if (window != null) {
-                val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !palette.dark
-                controller.isAppearanceLightNavigationBars = !palette.dark
-            }
-        }
+    OptMobilekuTheme {
         val scope = rememberCoroutineScope()
 
         var tab by rememberSaveable { mutableStateOf(Tab.Beranda) }
@@ -178,12 +158,10 @@ fun OptMobilekuApp() {
         val berandaScroll = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
         val optimasiScroll = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
         val infoScroll = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
-        val pengaturanScroll = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
         val currentScroll = when (tab) {
             Tab.Beranda -> berandaScroll
             Tab.Optimasi -> optimasiScroll
             Tab.Info -> infoScroll
-            Tab.Pengaturan -> pengaturanScroll
             else -> null
         }
 
@@ -480,13 +458,6 @@ fun OptMobilekuApp() {
                             hasCrash = hasCrash,
                         )
                         Tab.Info -> InfoTab(ready = shizukuState == ShizukuCtl.State.READY, onAfterImport = { reloadLocal() })
-                        Tab.Pengaturan -> PengaturanTab(
-                            appTheme = appTheme,
-                            onThemeChange = { theme ->
-                                appTheme = theme
-                                ThemeStore.set(context, theme)
-                            },
-                        )
                     }
                     if (scrollState != null) Spacer(Modifier.height(16.dp))
                 }
@@ -543,8 +514,8 @@ fun OptMobilekuApp() {
                 }
             }
 
-            // Navbar floating pill 4 menu; Rahasia/Terminal/Log/Info/
-            // Pengaturan di sheet Lainnya. Bar di aliran layout (bukan
+            // Navbar floating pill 4 menu; Rahasia/Terminal/Log/Info
+            // di sheet Lainnya. Bar di aliran layout (bukan
             // overlay) agar item terakhir tidak pernah tertutup bar,
             // dan disembunyikan saat keyboard tampil.
             val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -591,7 +562,6 @@ fun OptMobilekuApp() {
                         Triple(Tab.Terminal, OptIcons.Terminal, "Konsol shell Shizuku"),
                         Triple(Tab.Log, OptIcons.Log, "Riwayat perubahan & eksekusi"),
                         Triple(Tab.Info, OptIcons.Info, "Panduan & tentang aplikasi"),
-                        Triple(Tab.Pengaturan, OptIcons.Sliders, "Tema tampilan & versi aplikasi"),
                     )
                     moreTabs.forEach { (t, icon, desc) ->
                         val active = tab == t
@@ -855,9 +825,9 @@ private fun PremiumNavBar(
                     showLabel = fontScale < 1.3f || inMore,
                     contentDescription = if (inMore) {
                         "Tab Lainnya, saat ini ${tab.label}. Ketuk untuk Rahasia, " +
-                            "Terminal, Log, Info, Pengaturan"
+                            "Terminal, Log, Info"
                     } else {
-                        "Tab Lainnya: Rahasia, Terminal, Log, Info, Pengaturan"
+                        "Tab Lainnya: Rahasia, Terminal, Log, Info"
                     },
                     badge = hasCrash && tab != Tab.Log,
                     modifier = Modifier.weight(1f),
@@ -1986,7 +1956,9 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
                     "Kuning Dirapikan — dipilih di Lainnya > Pengaturan dan berlaku seketika; " +
                     "navbar pill melayang 4 menu, ikon vektor, tata letak per layar " +
                     "dirapikan (hero Beranda, chip seksi Optimasi, ikon aplikasi, " +
-                    "segmen Rahasia/Log, konsol Terminal dominan, panduan Info terlipat).",
+                    "segmen Rahasia/Log, konsol Terminal dominan, panduan Info terlipat).\n" +
+                    "v0.9.1: tema tunggal Kuning Dirapikan — pemilih tema dihapus, " +
+                    "tampilan selalu kuning.",
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
@@ -2253,196 +2225,6 @@ private fun BackupCard(onAfterImport: () -> Unit) {
     }
 }
 
-
-// ---------------- Pengaturan ----------------
-
-/**
- * Pengaturan: pemilih tema tiga pilihan dengan pratinjau mini tiap
- * tema (miniatur kartu + navbar warna tema itu). Ketuk langsung
- * mengganti tampilan dan tersimpan; tanpa restart.
- */
-@Composable
-private fun PengaturanTab(
-    appTheme: AppTheme,
-    onThemeChange: (AppTheme) -> Unit,
-) {
-    NeoSectionTitle("TEMA TAMPILAN")
-    Text(
-        "Pilih tema yang paling nyaman. Perubahan berlaku seketika " +
-            "dan tersimpan di HP ini.",
-        color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
-        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
-    )
-    val options = listOf(
-        Triple(
-            AppTheme.TERANG_ELEGAN,
-            "Terang Elegan",
-            "Putih gading + hijau zamrud, navbar kapsul gelap. Tenang untuk siang hari.",
-        ),
-        Triple(
-            AppTheme.GELAP_PREMIUM,
-            "Gelap Premium",
-            "Biru malam + aksen emas. Fokus dan nyaman di tempat gelap.",
-        ),
-        Triple(
-            AppTheme.KUNING_DIRAPIKAN,
-            "Kuning Dirapikan",
-            "Identitas kuning Opt Mobileku, garis dan bayangan diperhalus.",
-        ),
-    )
-    options.forEach { (theme, name, desc) ->
-        ThemeOption(
-            theme = theme,
-            name = name,
-            desc = desc,
-            selected = appTheme == theme,
-        ) { onThemeChange(theme) }
-        Spacer(Modifier.height(10.dp))
-    }
-    Spacer(Modifier.height(6.dp))
-    NeoSectionTitle("TENTANG")
-    Spacer(Modifier.height(8.dp))
-    NeoCard(fill = OptBlue) {
-        Text(
-            "Opt Mobileku v${BuildConfig.VERSION_NAME}",
-            fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-        )
-        Text(
-            "Tanpa iklan, tanpa internet, tanpa analytics. " +
-                "Panduan lengkap ada di menu Lainnya > Info.",
-            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
-            modifier = Modifier.padding(top = 3.dp),
-        )
-    }
-}
-
-@Composable
-private fun ThemeOption(
-    theme: AppTheme,
-    name: String,
-    desc: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val preview = paletteFor(theme)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .optCardSurface(CardSurface)
-            .then(
-                if (selected) {
-                    Modifier.border(2.dp, Ink, RoundedCornerShape(20.dp))
-                } else {
-                    Modifier
-                }
-            )
-            .semantics(mergeDescendants = true) {
-                contentDescription = "Tema $name. $desc" +
-                    if (selected) ". Sedang dipakai" else ""
-            }
-            .selectable(selected = selected, role = Role.RadioButton) { onClick() }
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Pratinjau mini: latar, kartu, dan navbar warna tema ini.
-        Column(
-            Modifier
-                .width(104.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(preview.paper)
-                .border(1.dp, preview.lineStrong, RoundedCornerShape(14.dp))
-                .padding(8.dp)
-                .clearAndSetSemantics { }
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(24.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(preview.card)
-                    .border(1.dp, preview.line, RoundedCornerShape(8.dp))
-                    .padding(5.dp)
-            ) {
-                Box(
-                    Modifier
-                        .width(34.dp)
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(preview.accent)
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(20.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(preview.navSurface)
-                    .border(1.dp, preview.navLine, RoundedCornerShape(10.dp))
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .weight(1.4f)
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(preview.navPill)
-                )
-                repeat(3) {
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(preview.navInactive)
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp)
-            Text(
-                desc,
-                color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            if (selected) {
-                Text(
-                    "Sedang dipakai",
-                    color = Muted, fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(if (selected) OptYellow else CardSurface)
-                .border(
-                    if (selected) 1.5.dp else 1.dp,
-                    if (selected) LineStrong else Line,
-                    CircleShape,
-                )
-                .clearAndSetSemantics { },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                Icon(
-                    OptIcons.Check,
-                    contentDescription = null,
-                    tint = OnAccent,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-    }
-}
 
 // ---------------- Info perangkat ----------------
 
