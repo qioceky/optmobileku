@@ -783,6 +783,7 @@ fun OptMobilekuApp() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     FaIcon(
+                        size = 18.dp,
                         OptIcons.Check, contentDescription = null, tint = Ink,
                         modifier = Modifier.size(18.dp).clearAndSetSemantics { },
                     )
@@ -1398,6 +1399,7 @@ private fun BerandaTab(
                 NeoSpinner(size = 22.dp)
             } else {
                 FaIcon(
+                    size = OptIconSize.lg,
                     if (ready) OptIcons.Check else OptIcons.Warning,
                     contentDescription = null,
                     tint = Ink,
@@ -1473,6 +1475,7 @@ private fun BerandaTab(
                     ) {
                         if (i < stepDone) {
                             FaIcon(
+                                size = OptIconSize.sm,
                                 OptIcons.Check, contentDescription = null,
                                 tint = OnAccent, modifier = Modifier.size(OptIconSize.sm),
                             )
@@ -2035,6 +2038,7 @@ private fun PresetButton(
                     contentAlignment = Alignment.Center,
                 ) {
                     FaIcon(
+                        size = 13.dp,
                         OptIcons.Check, contentDescription = null,
                         tint = p.ink, modifier = Modifier.size(13.dp),
                     )
@@ -2109,7 +2113,8 @@ fun ResultsCard(
                         else -> L10n.s(R.string.app_gagal_3089a9)
                     },
                     tint = Ink,
-                    modifier = Modifier.size(18.dp).padding(top = 2.dp),
+                    size = 18.dp,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
                 Spacer(Modifier.width(OptSpace.sm))
                 Text(

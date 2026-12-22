@@ -3,7 +3,6 @@ package id.optmobileku.ui
 import android.content.Context
 import android.graphics.Typeface
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,19 +104,23 @@ private object FaTypeface {
 
     fun get(context: Context): Typeface =
         cached ?: synchronized(this) {
-            cached ?: Typeface.createFromAsset(
-                context.applicationContext.assets, "fonts/fa-solid-900.ttf",
-            ).also { cached = it }
+            // Gagal muat font tidak boleh menjatuhkan aplikasi:
+            // jatuh ke font bawaan (glif PUA tampil kosong).
+            cached ?: runCatching {
+                Typeface.createFromAsset(
+                    context.applicationContext.assets, "fonts/fa-solid-900.ttf",
+                )
+            }.getOrDefault(Typeface.DEFAULT).also { cached = it }
         }
 }
 
 /**
- * Satu glif Font Awesome di kotak berukuran tetap: lebar advance
- * glif FA tidak seragam, jadi kotak + center menjaga kolom ikon
- * tetap sejajar dan lebar teks tidak menentukan layout. Ukuran
- * glif mengikuti sisi kotak terkecil (modifier .size(...) pemanggil,
- * bawaan [OptIconSize.md]) dan tidak ikut membesar bersama
- * fontScale pengguna — ikon dekoratif, label dari teks pemanggil.
+ * Satu glif Font Awesome di kotak berukuran tetap [size]: lebar
+ * advance glif FA tidak seragam, jadi kotak + center menjaga
+ * kolom ikon tetap sejajar. Ukuran glif = [size] dan tidak ikut
+ * membesar bersama fontScale pengguna — ikon dekoratif, label
+ * dari teks pemanggil. Pemanggil yang dulu memakai
+ * Modifier.size(x) kini mengoper size = x.
  */
 @Composable
 fun FaIcon(
@@ -125,36 +128,37 @@ fun FaIcon(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     tint: Color = Ink,
+    size: Dp = OptIconSize.md,
 ) {
     val context = LocalContext.current
     val typeface = remember { FaTypeface.get(context) }
     val density = LocalDensity.current
-    BoxWithConstraints(
-        modifier.then(
-            if (contentDescription != null) {
-                Modifier.semantics { this.contentDescription = contentDescription }
-            } else {
-                Modifier.clearAndSetSemantics { }
-            },
-        ),
+    val glyphSp = with(density) { size.toSp() }
+    // TANPA BoxWithConstraints/SubcomposeLayout: FaIcon hidup di
+    // dalam baris height(IntrinsicSize.Min) (preset, chip, tombol
+    // sejajar) dan Compose melempar IllegalStateException saat
+    // mengukur intrinsik SubcomposeLayout — itu akar crash v1.3.0.
+    Box(
+        modifier
+            .size(size)
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier.clearAndSetSemantics { }
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        val side: Dp = minOf(
-            if (maxWidth == Dp.Infinity) OptIconSize.md else maxWidth,
-            if (maxHeight == Dp.Infinity) OptIconSize.md else maxHeight,
+        Text(
+            glyph,
+            fontFamily = FontFamily(typeface),
+            fontSize = glyphSp,
+            lineHeight = glyphSp,
+            color = tint,
+            textAlign = TextAlign.Center,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            modifier = Modifier.clearAndSetSemantics { },
         )
-        val glyphSp = with(density) { side.toSp() }
-        Box(Modifier.size(side), contentAlignment = Alignment.Center) {
-            Text(
-                glyph,
-                fontFamily = FontFamily(typeface),
-                fontSize = glyphSp,
-                lineHeight = glyphSp,
-                color = tint,
-                textAlign = TextAlign.Center,
-                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                modifier = Modifier.clearAndSetSemantics { },
-            )
-        }
     }
 }

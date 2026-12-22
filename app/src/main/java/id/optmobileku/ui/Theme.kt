@@ -16,7 +16,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -423,7 +422,7 @@ fun NeoIconBox(
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        FaIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+        FaIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize), size = iconSize)
     }
 }
 
@@ -753,10 +752,24 @@ fun NeoChip(
     }
     // Kolom weight memaksa minWidth = lebar kolom: pill mengisi
     // kolom. FlowRow/baris gulir minWidth 0: pill selebar label.
-    BoxWithConstraints(m, contentAlignment = Alignment.Center) {
+    // TANPA BoxWithConstraints: chip hidup di baris
+    // height(IntrinsicSize.Min) dan intrinsik SubcomposeLayout
+    // melempar IllegalStateException (akar crash v1.3.0).
+    Box(m, contentAlignment = Alignment.Center) {
         Row(
             Modifier
-                .then(if (minWidth > 0.dp) Modifier.fillMaxWidth() else Modifier)
+                .layout { measurable, constraints ->
+                    val fillColumn = constraints.minWidth > 0 && constraints.hasBoundedWidth
+                    val c = if (fillColumn) {
+                        constraints.copy(minWidth = constraints.maxWidth)
+                    } else {
+                        constraints
+                    }
+                    val placeable = measurable.measure(c)
+                    layout(placeable.width, placeable.height) {
+                        placeable.place(0, 0)
+                    }
+                }
                 .heightIn(min = 35.dp)
                 .clip(RoundedCornerShape(OptRadius.chip))
                 .background(fill)
@@ -771,6 +784,7 @@ fun NeoChip(
         ) {
             if (icon != null) {
                 FaIcon(
+                    size = OptIconSize.sm,
                     icon, contentDescription = null, tint = fg,
                     modifier = Modifier.size(OptIconSize.sm).clearAndSetSemantics { },
                 )

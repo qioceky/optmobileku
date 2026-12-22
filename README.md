@@ -72,7 +72,7 @@ jujurnya di [FAQ](docs/faq.md).
 - [RANCANGAN.md](RANCANGAN.md): rancangan dan catatan keputusan.
 - [English](README.en.md)
 
-Status: v1.3.0 memakai ikon Font Awesome di semua permukaan, teks ID/EN
+Status: v1.3.1 memperbaiki crash v1.3.0; v1.3.0 memakai ikon Font Awesome di semua permukaan, teks ID/EN
 lebih pendek, dan baris/kartu/chip lebih rapi; v1.2.1 menyeragamkan ikon dan kolom;
 v1.2.0 membuat tampilan lebih lega; v1.1.1 memperbaiki navbar; v1.0.4 menambah mode proses langsung Shizuku.
 

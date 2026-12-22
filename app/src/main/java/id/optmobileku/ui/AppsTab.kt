@@ -669,6 +669,7 @@ fun AppsTab(
                                 ) {
                                     if (batchLocked) {
                                         FaIcon(
+                                            size = 16.dp,
                                             OptIcons.Lock,
                                             contentDescription = null,
                                             tint = Muted,
@@ -676,6 +677,7 @@ fun AppsTab(
                                         )
                                     } else if (batchChecked) {
                                         FaIcon(
+                                            size = 16.dp,
                                             OptIcons.Check,
                                             contentDescription = null,
                                             tint = OnAccent,

@@ -72,7 +72,7 @@ in the [FAQ](docs/faq.md) (both Indonesian).
 - [RANCANGAN.md](RANCANGAN.md): design notes and decisions.
 - [Bahasa Indonesia](README.md)
 
-Status: v1.3.0 uses Font Awesome icons on every surface, shorter
+Status: v1.3.1 fixes the v1.3.0 crash; v1.3.0 uses Font Awesome icons on every surface, shorter
 Indonesian/English copy, and tidier rows, cards, and chips; v1.2.1 made icons and columns consistent;
 v1.2.0 makes every screen feel roomier; v1.1.1 fixes the navbar; v1.0.4 adds the Shizuku direct-process mode.
 

@@ -87,7 +87,11 @@ object L10n {
     fun s(@StringRes res: Int, vararg args: Any?): String {
         val ctx = appContext
             ?: return fallbackProvider?.invoke(res, args) ?: ""
-        return if (args.isEmpty()) ctx.getString(res) else ctx.getString(res, *args)
+        if (args.isEmpty()) return ctx.getString(res)
+        // Format string rusak tidak boleh menjatuhkan aplikasi:
+        // tampilkan teks mentahnya daripada crash.
+        return runCatching { ctx.getString(res, *args) }
+            .getOrElse { ctx.getString(res) }
     }
 
     fun plural(@PluralsRes res: Int, count: Int, vararg args: Any?): String {
