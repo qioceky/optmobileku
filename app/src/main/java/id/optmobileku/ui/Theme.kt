@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -38,7 +39,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -58,10 +58,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -221,9 +222,6 @@ object OptType {
     val headline = 21.sp
     val display = 26.sp
 }
-
-/** Isian dasar path ikon vektor; warna tampil selalu dari tint pemanggil. */
-val IconVectorInk: Color = Color.Black
 
 val LocalOptPalette = staticCompositionLocalOf { KuningDirapikan }
 
@@ -409,10 +407,10 @@ fun spokenLabel(text: String): String? {
  */
 @Composable
 fun NeoIconBox(
-    icon: ImageVector,
+    icon: String,
     modifier: Modifier = Modifier,
     boxSize: Dp = 36.dp,
-    iconSize: Dp = 20.dp,
+    iconSize: Dp = OptIconSize.md,
     fill: Color = WarnFill,
     tint: Color = Ink,
 ) {
@@ -425,7 +423,7 @@ fun NeoIconBox(
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+        FaIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
     }
 }
 
@@ -435,21 +433,21 @@ fun NeoSectionTitle(
     text: String,
     modifier: Modifier = Modifier,
     color: Color? = null,
-    icon: ImageVector? = null,
+    icon: String? = null,
 ) {
     Row(
         modifier.semantics { heading() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (icon != null) NeoIconBox(icon, boxSize = 28.dp, iconSize = 16.dp)
+        if (icon != null) NeoIconBox(icon, boxSize = 28.dp, iconSize = OptIconSize.sm)
         Text(
             text,
             color = color ?: Muted,
             fontWeight = FontWeight.ExtraBold,
             fontSize = OptType.caption,
             lineHeight = 16.sp,
-            letterSpacing = 1.1.sp,
+            letterSpacing = 0.4.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
@@ -460,18 +458,18 @@ fun NeoSectionTitle(
 /** Subjudul di dalam kartu: kotak ikon 36 + judul + deskripsi sejajar. */
 @Composable
 fun NeoSubTitle(
-    icon: ImageVector,
+    icon: String,
     title: String,
     desc: String? = null,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.Top) {
         NeoIconBox(icon)
-        Spacer(Modifier.width(OptSpace.md))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = OptType.title, lineHeight = 20.sp)
             if (desc != null) {
                 Text(
-                    desc, color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
+                    desc, color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -548,6 +546,7 @@ fun NeoCard(
     modifier: Modifier = Modifier,
     fill: Color = CardSurface,
     emphasis: Boolean = false,
+    compact: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentDescription: String? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -576,7 +575,13 @@ fun NeoCard(
                 role = Role.Button,
             ) { onClick() }
     }
-    Column(inner.padding(horizontal = 16.dp, vertical = 16.dp), content = content)
+    Column(
+        inner.padding(
+            horizontal = if (compact) 14.dp else 16.dp,
+            vertical = if (compact) 12.dp else 16.dp,
+        ),
+        content = content,
+    )
 }
 
 /**
@@ -589,11 +594,12 @@ fun NeoCard(
 fun NeoButton(
     text: String,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
+    icon: String? = null,
     fill: Color = OptYellow,
     textColor: Color? = null,
     enabled: Boolean = true,
     busy: Boolean = false,
+    fillWidth: Boolean = true,
     contentDescription: String? = null,
     onClick: () -> Unit
 ) {
@@ -626,8 +632,8 @@ fun NeoButton(
         }
         Box(
             Modifier
-                .fillMaxWidth()
-                .heightIn(min = 50.dp)
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+                .heightIn(min = 48.dp)
                 .pressScale(interactionSource)
                 .then(
                     if (hard) {
@@ -667,7 +673,7 @@ fun NeoButton(
                     enabled = effectiveEnabled,
                     role = Role.Button,
                 ) { onClick() }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -675,10 +681,10 @@ fun NeoButton(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (busy) NeoSpinner(size = 18.dp)
-                else if (icon != null) Icon(
+                else if (icon != null) FaIcon(
                     icon, contentDescription = null,
                     tint = if (effectiveEnabled || busy) resolvedText else p.disabledText,
-                    modifier = Modifier.size(19.dp).clearAndSetSemantics { },
+                    modifier = Modifier.size(OptIconSize.md).clearAndSetSemantics { },
                 )
                 Text(
                     text,
@@ -697,9 +703,10 @@ fun NeoButton(
 
 /**
  * Chip pilihan/aksi tunggal untuk semua permukaan (filter, segmen,
- * bucket, perintah cepat): target sentuh >= 48dp, status terpilih
- * terumumkan, teks terpilih memakai pasangan aksen kuning.
- * [selected] null = chip aksi biasa (peran Button), bukan pilihan.
+ * bucket, perintah cepat): visual pill 35dp terpisah dari target
+ * sentuh 48dp, label satu baris tidak pecah kata, tanpa slot
+ * centang yang memakan lebar label (terpilih = isian + garis +
+ * semantics RadioButton). [selected] null = chip aksi (Button).
  */
 @Composable
 fun NeoChip(
@@ -707,6 +714,7 @@ fun NeoChip(
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
     enabled: Boolean = true,
+    icon: String? = null,
     onClick: () -> Unit,
 ) {
     val p = LocalOptPalette.current
@@ -730,9 +738,6 @@ fun NeoChip(
     var m = modifier
         .heightIn(min = 48.dp)
         .pressScale(interactionSource)
-        .clip(RoundedCornerShape(OptRadius.chip))
-        .background(fill)
-        .border(if (enabled) p.borderWidth else 1.dp, if (enabled) p.lineStrong else p.line, RoundedCornerShape(OptRadius.chip))
         .optFocusRing(interactionSource, OptRadius.chip)
     m = if (selected != null) {
         m.selectable(
@@ -746,26 +751,30 @@ fun NeoChip(
             enabled = enabled, role = Role.Button,
         ) { onClick() }
     }
-    Box(
-        m.padding(horizontal = 10.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    // Kolom weight memaksa minWidth = lebar kolom: pill mengisi
+    // kolom. FlowRow/baris gulir minWidth 0: pill selebar label.
+    BoxWithConstraints(m, contentAlignment = Alignment.Center) {
         Row(
+            Modifier
+                .then(if (minWidth > 0.dp) Modifier.fillMaxWidth() else Modifier)
+                .heightIn(min = 35.dp)
+                .clip(RoundedCornerShape(OptRadius.chip))
+                .background(fill)
+                .border(
+                    if (selected == true || selected == null) p.borderWidth else 1.dp,
+                    if (enabled) p.lineStrong else p.line,
+                    RoundedCornerShape(OptRadius.chip),
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            // Slot centang tetap untuk chip pilihan: memilih tidak
-            // menggeser label / mengubah tinggi baris (no layout shift).
-            if (selected != null) {
-                Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-                    if (selected) {
-                        Icon(
-                            OptIcons.Check, contentDescription = null, tint = fg,
-                            modifier = Modifier.size(14.dp).clearAndSetSemantics { },
-                        )
-                    }
-                }
-                Spacer(Modifier.width(4.dp))
+            if (icon != null) {
+                FaIcon(
+                    icon, contentDescription = null, tint = fg,
+                    modifier = Modifier.size(OptIconSize.sm).clearAndSetSemantics { },
+                )
+                Spacer(Modifier.width(6.dp))
             }
             Text(
                 label,
@@ -774,7 +783,7 @@ fun NeoChip(
                 lineHeight = 17.sp,
                 textAlign = TextAlign.Center,
                 color = fg,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -814,9 +823,9 @@ fun NeoSwitchPill(
     // Thumb bergeser memberi penanda posisi, bukan warna saja.
     val thumbOffset by animateDpAsState(
         targetValue = when (on) {
-            true -> 24.dp
+            true -> 22.dp
             false -> 2.dp
-            null -> 13.dp
+            null -> 12.dp
         },
         animationSpec = tween(durationMillis = 180),
         label = "switchThumb",
@@ -835,9 +844,9 @@ fun NeoSwitchPill(
                 indication = null,
                 role = Role.Switch,
             ) { on?.let { onChange(!it) } }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 2.dp, vertical = 0.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             when (on) {
@@ -846,16 +855,16 @@ fun NeoSwitchPill(
                 null -> "?"
             },
             fontWeight = FontWeight.ExtraBold,
-            fontSize = OptType.secondary,
-            lineHeight = 18.sp,
+            fontSize = OptType.caption,
+            lineHeight = 15.sp,
             color = if (enabled && on != null) p.ink else p.disabledText,
             textAlign = TextAlign.End,
             maxLines = 1,
-            modifier = Modifier.width(44.dp),
+            modifier = Modifier.width(36.dp).height(28.dp).wrapContentHeight(Alignment.CenterVertically),
         )
         Box(
             Modifier
-                .size(width = 52.dp, height = 30.dp)
+                .size(width = 48.dp, height = 28.dp)
                 .clip(RoundedCornerShape(OptRadius.chip))
                 .background(trackFill)
                 .border(
@@ -868,7 +877,7 @@ fun NeoSwitchPill(
             Box(
                 Modifier
                     .offset(x = thumbOffset, y = 2.dp)
-                    .size(26.dp)
+                    .size(24.dp)
                     .clip(RoundedCornerShape(OptRadius.chip))
                     .background(if (enabled && on != null) p.card else p.disabledFillSoft)
                     .border(1.5.dp, if (enabled && on != null) p.lineStrong else p.line, RoundedCornerShape(OptRadius.chip)),
@@ -959,15 +968,19 @@ fun NeoBanner(text: String, fill: Color = WarnFill, dot: Boolean? = false, modif
     }
 }
 
-/** Chip status kecil non-interaktif (nilai saat ini, label keadaan). */
+/**
+ * Badge label non-interaktif satu pola (tier risiko, status shell,
+ * fallback): tinggi 23dp, jelas lebih kecil dari chip tombol agar
+ * tidak terbaca bisa diketuk.
+ */
 @Composable
-fun NeoStatusChip(text: String, fill: Color = NeutralFill) {
+fun NeoBadge(text: String, fill: Color = NeutralFill) {
     val spoken = spokenLabel(text)
     Box(
         Modifier
             .clip(RoundedCornerShape(OptRadius.chip))
             .background(fill)
-            .border(LocalOptPalette.current.borderWidth, LineStrong, RoundedCornerShape(OptRadius.chip))
+            .border(1.dp, LineStrong, RoundedCornerShape(OptRadius.chip))
             .then(
                 if (spoken != null) {
                     Modifier.semantics(mergeDescendants = true) {
@@ -977,10 +990,71 @@ fun NeoStatusChip(text: String, fill: Color = NeutralFill) {
                     Modifier
                 }
             )
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
-        Text(text, fontSize = OptType.secondary, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text, fontSize = OptType.caption, lineHeight = 15.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
+}
+
+/** Nama lama badge status; satu implementasi dengan [NeoBadge]. */
+@Composable
+fun NeoStatusChip(text: String, fill: Color = NeutralFill) = NeoBadge(text, fill)
+
+/**
+ * Baris saklar tunggal semua seksi: ikon sejajar baris judul
+ * (Alignment.Top), bukan melayang di tengah kolom deskripsi.
+ */
+@Composable
+fun NeoToggleRow(
+    icon: String?,
+    title: String,
+    desc: String,
+    on: Boolean?,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.Top) {
+        if (icon != null) {
+            NeoIconBox(icon)
+            Spacer(Modifier.width(10.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = OptType.title, lineHeight = 20.sp)
+            Text(
+                desc, color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            if (on == null) {
+                Text(
+                    L10n.s(R.string.app_status_belum_terbaca_8df63f),
+                    fontSize = OptType.secondary, lineHeight = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        NeoSwitchPill(
+            title = title, on = on, enabled = enabled, onChange = onChange,
+            modifier = Modifier.align(Alignment.Top),
+        )
+    }
+}
+
+/** Penjaga reflow seragam: font pengguna besar -> grup kolom disusun ulang. */
+@Composable
+fun optWideFont(): Boolean = LocalConfiguration.current.fontScale >= 1.3f
+
+/** Ellipsis tengah untuk nama teknis panjang: ekor pembeda tetap terbaca. */
+fun middleEllipsis(text: String, maxChars: Int = 33): String {
+    if (text.length <= maxChars) return text
+    val head = (maxChars - 1) * 19 / 32
+    val tail = maxChars - 1 - head
+    return text.take(head) + "…" + text.takeLast(tail)
 }
 
 /**
@@ -991,17 +1065,13 @@ fun NeoStatusChip(text: String, fill: Color = NeutralFill) {
 fun NeoEmptyState(
     title: String,
     desc: String,
+    icon: String = OptIcons.Info,
     actionLabel: String? = null,
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
 ) {
     NeoCard(fill = NeutralFill) {
-        Icon(
-            OptIcons.Info,
-            contentDescription = null,
-            tint = Muted,
-            modifier = Modifier.size(24.dp).clearAndSetSemantics { },
-        )
+        NeoIconBox(icon)
         Spacer(Modifier.height(OptSpace.sm))
         Text(title, fontWeight = FontWeight.SemiBold, fontSize = OptType.title, lineHeight = 21.sp)
         Text(
@@ -1026,6 +1096,27 @@ fun NeoSegmented(
     selected: Int,
     onSelect: (Int) -> Unit,
 ) {
+    if (optWideFont() && options.size >= 3) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.chunked(2).forEachIndexed { row, chunk ->
+                Row(
+                    Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    chunk.forEachIndexed { col, label ->
+                        val i = row * 2 + col
+                        NeoChip(
+                            label = label,
+                            selected = selected == i,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        ) { onSelect(i) }
+                    }
+                    if (chunk.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        return
+    }
     Row(
         Modifier.height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1049,7 +1140,7 @@ fun NeoSegmented(
 fun NeoAccordion(
     title: String,
     expanded: Boolean,
-    icon: ImageVector? = null,
+    icon: String? = null,
     onToggle: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -1068,29 +1159,30 @@ fun NeoAccordion(
                         else L10n.s(R.string.theme_tertutup_ketuk_untuk_membuka_07846c)
                 }
                 .clickable(interactionSource = interactionSource, indication = null, role = Role.Button) { onToggle() }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (icon != null) NeoIconBox(icon)
             Text(
                 title,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = OptType.title,
-                lineHeight = 21.sp,
-                modifier = Modifier.weight(1f),
+                lineHeight = 20.sp,
+                modifier = Modifier.weight(1f).padding(top = 8.dp),
             )
             val chevronRotation by animateFloatAsState(
                 targetValue = if (expanded) 90f else 0f,
                 animationSpec = tween(durationMillis = 180),
                 label = "accordionChevron",
             )
-            Icon(
+            FaIcon(
                 OptIcons.ChevronRight,
                 contentDescription = null,
                 tint = Muted,
                 modifier = Modifier
-                    .size(22.dp)
+                    .align(Alignment.CenterVertically)
+                    .size(OptIconSize.md)
                     .graphicsLayer { rotationZ = chevronRotation }
                     .clearAndSetSemantics { },
             )
@@ -1135,7 +1227,7 @@ fun NeoDialog(
     val dismissFocus = remember { FocusRequester() }
     val config = LocalConfiguration.current
     val maxDialogHeight = (config.screenHeightDp * 0.92f).dp
-    val stackButtons = config.screenWidthDp < 380 || config.fontScale >= 1.3f
+    val stackButtons = config.screenWidthDp < 340 || config.fontScale >= 1.3f
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
@@ -1149,7 +1241,7 @@ fun NeoDialog(
                 .clip(RoundedCornerShape(OptRadius.card))
                 .background(p.card)
                 .border(p.borderWidth, p.lineStrong, RoundedCornerShape(OptRadius.card))
-                .padding(18.dp),
+                .padding(16.dp),
         ) {
             CompositionLocalProvider(
                 LocalTextStyle provides MaterialTheme.typography.titleMedium,
@@ -1246,7 +1338,7 @@ fun NeoDialogButton(
     Box(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .pressScale(interactionSource)
             .optFocusRing(interactionSource)
             .clip(RoundedCornerShape(OptRadius.control))
@@ -1262,7 +1354,7 @@ fun NeoDialogButton(
                 enabled = enabled,
                 role = Role.Button,
             ) { onClick() }
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(
@@ -1294,6 +1386,7 @@ fun NeoTextField(
     readOnly: Boolean = false,
     errorText: String? = null,
     supportingText: String? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
@@ -1304,7 +1397,7 @@ fun NeoTextField(
         textStyle = textStyle,
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.heightIn(min = 56.dp),
+        modifier = modifier.heightIn(min = 52.dp),
         label = label,
         placeholder = placeholder,
         singleLine = singleLine,
@@ -1316,6 +1409,7 @@ fun NeoTextField(
             supportingText != null -> ({ Text(supportingText) })
             else -> null
         },
+        leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
@@ -1347,9 +1441,10 @@ fun NeoTextField(
 }
 
 /**
- * Baris chip gulir mendatar dengan petunjuk tepi: gradasi memudar di
- * kanan selama masih ada isi tersembunyi, hilang di ujung guliran.
- * [fadeColor] mengikuti latar permukaan tempat baris ini duduk.
+ * Baris chip gulir mendatar full-bleed: menembus gutter layar 16dp
+ * sampai tepi, padding tepi 16dp di dalam guliran, gradasi pudar
+ * dua sisi mengikuti arah gulir — chip terpotong di tepi layar
+ * terbaca sebagai isyarat gulir, bukan cacat.
  */
 @Composable
 fun NeoChipScrollRow(
@@ -1358,21 +1453,49 @@ fun NeoChipScrollRow(
     content: @Composable () -> Unit,
 ) {
     val scrollState = rememberScrollState()
-    // height(IntrinsicSize.Min) membatasi gradasi fillMaxHeight di
-    // bawah setinggi baris chip; tanpa itu gradasi mengambil tinggi
-    // maks induk dan baris mengembang setinggi area konten.
-    Box(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .layout { measurable, constraints ->
+                val gutter = 16.dp.roundToPx()
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minWidth = 0,
+                        maxWidth = constraints.maxWidth + gutter * 2,
+                    ),
+                )
+                layout(constraints.maxWidth, placeable.height) {
+                    placeable.place(-gutter, 0)
+                }
+            },
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .horizontalScroll(scrollState),
+                .horizontalScroll(scrollState)
+                .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) { content() }
+        if (scrollState.canScrollBackward) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .width(24.dp)
+                    .fillMaxHeight()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            listOf(fadeColor, fadeColor.copy(alpha = 0f)),
+                        ),
+                    )
+                    .clearAndSetSemantics { },
+            )
+        }
         if (scrollState.canScrollForward) {
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .width(36.dp)
+                    .width(24.dp)
                     .fillMaxHeight()
                     .background(
                         androidx.compose.ui.graphics.Brush.horizontalGradient(
@@ -1388,7 +1511,7 @@ fun NeoChipScrollRow(
 /** Tombol ikon 52dp satu pola (riwayat Terminal): ikon vektor, bukan glyph. */
 @Composable
 fun NeoIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: String,
     contentDescription: String,
     enabled: Boolean = true,
     onClick: () -> Unit,
@@ -1416,11 +1539,11 @@ fun NeoIconButton(
             ) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
+        FaIcon(
             icon,
             contentDescription = null,
             tint = if (enabled) p.ink else p.disabledText,
-            modifier = Modifier.size(22.dp).clearAndSetSemantics { },
+            modifier = Modifier.size(OptIconSize.md).clearAndSetSemantics { },
         )
     }
 }

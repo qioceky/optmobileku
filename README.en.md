@@ -72,9 +72,11 @@ in the [FAQ](docs/faq.md) (both Indonesian).
 - [RANCANGAN.md](RANCANGAN.md): design notes and decisions.
 - [Bahasa Indonesia](README.md)
 
-Status: v1.2.1 makes icons and columns consistent on every screen;
+Status: v1.3.0 uses Font Awesome icons on every surface, shorter
+Indonesian/English copy, and tidier rows, cards, and chips; v1.2.1 made icons and columns consistent;
 v1.2.0 makes every screen feel roomier; v1.1.1 fixes the navbar; v1.0.4 adds the Shizuku direct-process mode.
 
 ## License
 
-[MIT](LICENSE) © 2026 xeyaro.
+[MIT](LICENSE) © 2026 xeyaro. Icons: Font Awesome Free 6.5.2
+(CC BY 4.0, fontawesome.com); font SIL OFL 1.1.

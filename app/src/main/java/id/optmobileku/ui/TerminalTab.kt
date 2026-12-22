@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,8 +33,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -241,21 +240,17 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
 
     Column(Modifier.fillMaxSize()) {
         // Kepala ringkas: konsol yang jadi bintang, penjelasan terlipat.
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.Top) {
             NeoIconBox(OptIcons.Terminal)
-            Spacer(Modifier.width(OptSpace.md))
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).padding(top = 7.dp)) {
                 Text(L10n.s(R.string.term_terminal_shell_865fbd), fontWeight = FontWeight.Bold, fontSize = OptType.titleLarge, lineHeight = 22.sp)
-                if (!compactChrome) Text(
-                    L10n.s(R.string.term_shell_shizuku_uid_2000_027b50),
-                    color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
-                )
             }
-            Spacer(Modifier.width(OptSpace.md))
+            Spacer(Modifier.width(10.dp))
             NeoButton(
                 if (showHelp) L10n.s(R.string.app_tutup_348c43) else L10n.s(R.string.term_bantuan_dc20b1),
                 icon = OptIcons.Info,
-                modifier = Modifier.width(104.dp),
+                modifier = Modifier.widthIn(min = 96.dp), fillWidth = false,
                 fill = CardSurface,
             ) { showHelp = !showHelp }
         }
@@ -296,7 +291,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
 
         // Baris alat tipis di kepala konsol.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            NeoStatusChip(L10n.s(R.string.term_shell_28d568), fill = OptYellow)
+            NeoBadge(L10n.s(R.string.term_shell_28d568), fill = OptYellow)
             Spacer(Modifier.width(OptSpace.sm))
             if (running) {
                 NeoSpinner(size = 16.dp)
@@ -312,16 +307,17 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).liveResults(),
             )
-            TextButton(
-                onClick = { onCopyText(lines.joinToString("\n")) },
+            NeoIconButton(
+                icon = OptIcons.Copy,
+                contentDescription = L10n.s(R.string.term_salin_output_29f7ee),
                 enabled = lines.isNotEmpty(),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(L10n.s(R.string.term_salin_output_29f7ee), fontWeight = FontWeight.SemiBold) }
-            TextButton(
-                onClick = { lines.clear() },
+            ) { onCopyText(lines.joinToString("\n")) }
+            Spacer(Modifier.width(8.dp))
+            NeoIconButton(
+                icon = OptIcons.Trash,
+                contentDescription = L10n.s(R.string.term_bersihkan_392de0),
                 enabled = lines.isNotEmpty() && !running,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(L10n.s(R.string.term_bersihkan_392de0), fontWeight = FontWeight.SemiBold) }
+            ) { lines.clear() }
         }
 
         // Konsol dominan: mengisi sisa layar, menyusut saat keyboard
@@ -334,7 +330,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                 .clip(RoundedCornerShape(OptRadius.control))
                 .background(ConsoleBg)
                 .border(1.5.dp, LineStrong, RoundedCornerShape(OptRadius.control))
-                .padding(12.dp)
+                .padding(14.dp)
         ) {
             SelectionContainer {
                 LazyColumn(
@@ -352,8 +348,8 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                         Text(
                             line,
                             color = color,
-                            fontSize = OptType.secondary,
-                            lineHeight = 18.sp,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = if (line.startsWith("$ ")) {
                                 FontWeight.Bold

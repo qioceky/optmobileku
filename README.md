@@ -72,9 +72,11 @@ jujurnya di [FAQ](docs/faq.md).
 - [RANCANGAN.md](RANCANGAN.md): rancangan dan catatan keputusan.
 - [English](README.en.md)
 
-Status: v1.2.1 menyeragamkan ikon dan kolom di semua layar;
+Status: v1.3.0 memakai ikon Font Awesome di semua permukaan, teks ID/EN
+lebih pendek, dan baris/kartu/chip lebih rapi; v1.2.1 menyeragamkan ikon dan kolom;
 v1.2.0 membuat tampilan lebih lega; v1.1.1 memperbaiki navbar; v1.0.4 menambah mode proses langsung Shizuku.
 
 ## Lisensi
 
-[MIT](LICENSE) © 2026 xeyaro.
+[MIT](LICENSE) © 2026 xeyaro. Ikon: Font Awesome Free 6.5.2
+(CC BY 4.0, fontawesome.com); font SIL OFL 1.1.

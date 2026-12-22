@@ -91,7 +91,7 @@ class BootReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_tile_preset)
                 .setContentTitle(L10n.s(R.string.boot_hp_baru_restart_shizuku_7a36f0))
                 .setContentText(
                     L10n.s(R.string.boot_ketuk_untuk_panduan_menjalankan_981b31),

@@ -159,8 +159,13 @@ fun JournalSection(
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            !loaded -> Text(L10n.s(R.string.journal_memuat_jurnal_f3d977), color = Muted, fontSize = OptType.body)
+            !loaded -> Row(verticalAlignment = Alignment.CenterVertically) {
+                NeoSpinner()
+                Spacer(Modifier.width(OptSpace.sm))
+                Text(L10n.s(R.string.journal_memuat_jurnal_f3d977), color = Muted, fontSize = OptType.body, modifier = Modifier.liveResults())
+            }
             entries.isEmpty() -> NeoEmptyState(
+                icon = OptIcons.History,
                 title = L10n.s(R.string.journal_jurnal_masih_kosong_107f7c),
                 desc = L10n.s(R.string.journal_jalankan_preset_di_beranda_7e0543),
             )
@@ -171,7 +176,7 @@ fun JournalSection(
                         enabled = ready && busy == null,
                         onUndo = { startUndo(entry) },
                     )
-                    Spacer(Modifier.height(OptSpace.md))
+                    Spacer(Modifier.height(10.dp))
                 }
                 if (entries.size > visibleCount) {
                     NeoButton(
@@ -262,6 +267,7 @@ private fun JournalEntryCard(
         SimpleDateFormat("dd-MM HH:mm", L10n.locale()).format(Date(entry.timeMs))
     }
     NeoCard(
+        compact = true,
         fill = when {
             entry.undone -> NeutralFill
             !entry.undoable -> WarnFill
@@ -278,7 +284,7 @@ private fun JournalEntryCard(
                             !entry.undoable -> L10n.s(R.string.journal_not_undoable_suffix)
                             else -> ""
                         },
-                    color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
+                    color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 if (entry.isGroup) {
@@ -287,8 +293,8 @@ private fun JournalEntryCard(
                             "• ${child.label}: ${FeatureLogic.journalSummary(child)}" +
                                 if (child.undone) L10n.s(R.string.journal_undone_paren) else ""
                         },
-                        color = Muted, fontSize = OptType.caption, lineHeight = 18.sp,
-                        modifier = Modifier.padding(top = 6.dp),
+                        color = Muted, fontSize = OptType.caption, lineHeight = 15.sp,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }

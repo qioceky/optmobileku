@@ -128,10 +128,10 @@ fun ComfortSection(
                 }
             }
         }
-        Spacer(Modifier.height(OptSpace.md))
+        Spacer(Modifier.height(OptSpace.sm))
         NeoDivider()
-        Spacer(Modifier.height(OptSpace.md))
-        ComfortToggle(
+        Spacer(Modifier.height(OptSpace.sm))
+        NeoToggleRow(
             icon = OptIcons.Sun,
             title = L10n.s(R.string.comfort_tetap_menyala_saat_dicas_f4b9a6),
             desc = L10n.s(R.string.comfort_layar_tidak_mati_selama_cc186c),
@@ -144,10 +144,10 @@ fun ComfortSection(
                 )
             }
         }
-        Spacer(Modifier.height(OptSpace.md))
+        Spacer(Modifier.height(OptSpace.sm))
         NeoDivider()
-        Spacer(Modifier.height(OptSpace.md))
-        ComfortToggle(
+        Spacer(Modifier.height(OptSpace.sm))
+        NeoToggleRow(
             icon = OptIcons.Bell,
             title = L10n.s(R.string.comfort_notifikasi_melayang_heads_up_8c845d),
             desc = L10n.s(R.string.comfort_notifikasi_penting_melayang_di_283c4e),
@@ -160,10 +160,10 @@ fun ComfortSection(
                 )
             }
         }
-        Spacer(Modifier.height(OptSpace.md))
+        Spacer(Modifier.height(OptSpace.sm))
         NeoDivider()
-        Spacer(Modifier.height(OptSpace.md))
-        ComfortToggle(
+        Spacer(Modifier.height(OptSpace.sm))
+        NeoToggleRow(
             icon = OptIcons.Rotate,
             title = L10n.s(R.string.comfort_rotasi_otomatis_4fe562),
             desc = L10n.s(R.string.comfort_layar_berputar_mengikuti_arah_05c79b),
@@ -176,10 +176,10 @@ fun ComfortSection(
                 )
             }
         }
-        Spacer(Modifier.height(OptSpace.md))
+        Spacer(Modifier.height(OptSpace.sm))
         NeoDivider()
-        Spacer(Modifier.height(OptSpace.md))
-        ComfortToggle(
+        Spacer(Modifier.height(OptSpace.sm))
+        NeoToggleRow(
             icon = OptIcons.Sun,
             title = L10n.s(R.string.comfort_kecerahan_adaptif_7aae74),
             desc = L10n.s(R.string.comfort_kecerahan_layar_menyesuaikan_cahaya_c213ff),
@@ -195,40 +195,10 @@ fun ComfortSection(
         Text(
             L10n.s(R.string.comfort_semua_saklar_di_seksi_687806),
             color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 12.dp),
         )
     }
     }
     }
 }
 
-@Composable
-private fun ComfortToggle(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    desc: String,
-    on: Boolean?,
-    enabled: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        NeoIconBox(icon)
-        Spacer(Modifier.width(OptSpace.md))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = OptType.title)
-            Text(
-                desc, color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            if (on == null) {
-                Text(
-                    L10n.s(R.string.app_status_belum_terbaca_8df63f),
-                    fontSize = OptType.secondary, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-        Spacer(Modifier.width(OptSpace.md))
-        NeoSwitchPill(title = title, on = on, enabled = enabled, onChange = onChange)
-    }
-}

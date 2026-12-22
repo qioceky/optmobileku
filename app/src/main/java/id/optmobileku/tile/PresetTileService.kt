@@ -111,6 +111,7 @@ class PresetTileService : TileService() {
             Optimizer.Preset.PERFORMA -> Optimizer.Preset.HEMAT
             null -> Optimizer.Preset.HEMAT // "Belum ada"/"Kustom" → mulai dari Hemat
         }
+        refreshTile()
         scope.launch {
             try {
                 val results = runCatching { Optimizer.applyPreset(ctx, next) }.getOrNull()
@@ -149,6 +150,13 @@ class PresetTileService : TileService() {
             }
         }
         tile.state = if (ready) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            tile.stateDescription = if (ready) {
+                L10n.s(R.string.tile_state_description_v130)
+            } else {
+                L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2)
+            }
+        }
         tile.updateTile()
     }
 
