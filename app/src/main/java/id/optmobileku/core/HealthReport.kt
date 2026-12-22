@@ -1,5 +1,8 @@
 package id.optmobileku.core
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import id.optmobileku.data.OptStore
 import id.optmobileku.shizuku.ShizukuCtl
@@ -45,34 +48,27 @@ object HealthReport {
         val sections = listOf(
             section(
                 context,
-                title = "Wakelock Aktif — Menahan HP Tetap Bangun",
-                explanation = "Aplikasi di sini sedang menahan HP agar tidak tidur. " +
-                    "Sesekali itu normal (musik, navigasi, unduhan); yang terus " +
-                    "menahan tanpa alasan jelas bisa dibatasi lewat tab Aplikasi " +
-                    "> WAKE_LOCK atau Mode Tidur.",
+                title = L10n.s(R.string.health_wakelock_aktif_menahan_hp_c32942),
+                explanation = L10n.s(R.string.health_aplikasi_di_sini_sedang_dc1d29),
                 dump = shellArgv("dumpsys", "power"),
                 parse = { FeatureLogic.parseWakelocks(it) },
-                emptyText = "Tidak ada wakelock aplikasi yang terbaca aktif saat ini.",
+                emptyText = L10n.s(R.string.health_tidak_ada_wakelock_aplikasi_1ed8fb),
             ),
             section(
                 context,
-                title = "Alarm Terjadwal",
-                explanation = "Alarm membangunkan aplikasi pada waktunya (pengingat, " +
-                    "sinkronisasi). Jumlah besar dari satu aplikasi layak dicurigai, " +
-                    "tapi alarm saja bukan bukti boros baterai.",
+                title = L10n.s(R.string.health_alarm_terjadwal_92d7bc),
+                explanation = L10n.s(R.string.health_alarm_membangunkan_aplikasi_pada_db7288),
                 dump = shellArgv("dumpsys", "alarm"),
                 parse = { FeatureLogic.parseAlarms(it) },
-                emptyText = "Tidak ada alarm aplikasi yang terbaca terjadwal.",
+                emptyText = L10n.s(R.string.health_tidak_ada_alarm_aplikasi_dcd174),
             ),
             section(
                 context,
-                title = "Job Latar Terjadwal",
-                explanation = "Job adalah pekerjaan latar yang dijadwalkan ke Android " +
-                    "(unggah, sinkronisasi, pembersihan). Android sendiri yang " +
-                    "mengatur kapan job jalan, biasanya berkelompok agar hemat.",
+                title = L10n.s(R.string.health_job_latar_terjadwal_bfdec7),
+                explanation = L10n.s(R.string.health_job_adalah_pekerjaan_latar_7e7818),
                 dump = shellArgv("dumpsys", "jobscheduler"),
                 parse = { FeatureLogic.parseJobs(it) },
-                emptyText = "Tidak ada job aplikasi yang terbaca terjadwal.",
+                emptyText = L10n.s(R.string.health_tidak_ada_job_aplikasi_2c8891),
             ),
         )
         Report(sections, shizukuReady = true)
@@ -97,8 +93,7 @@ object HealthReport {
         // mentah terpotong + tersamar agar jujur, bukan kosong palsu.
         val excerpt = if (hits.isEmpty() && dump.output.isNotBlank()) {
             OptStore.redactSecrets(dump.output.trim().take(600)) +
-                "\n…(contoh mentah terpotong; format dumpsys HP ini tidak " +
-                "dikenali pola laporan — $emptyText Itu bukan bukti tidak ada apa-apa.)"
+                L10n.s(R.string.health_contoh_mentah_terpotong_format_c95fdc, emptyText)
         } else {
             null
         }

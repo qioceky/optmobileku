@@ -1,5 +1,8 @@
 package id.optmobileku.core
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 /**
  * Logika murni fitur gelombang v1.0.0 (batch multi-pilih, jurnal +
  * urungkan, probe netpolicy/Game Mode/AppOps, laporan kesehatan,
@@ -25,10 +28,13 @@ object FeatureLogic {
 
     // ---------- Batch multi-pilih ----------
 
-    enum class BatchAction(val label: String) {
-        BEKUKAN("Bekukan"),
-        BATASI_DATA_LATAR("Batasi Data Latar"),
-        COPOT("Copot dari Profil Utama"),
+    enum class BatchAction(val labelRes: Int) {
+        BEKUKAN(R.string.feat_bekukan_d030fe),
+        BATASI_DATA_LATAR(R.string.feat_batasi_data_latar_b8aa0d),
+        COPOT(R.string.feat_copot_dari_profil_utama_a8795d),
+        ;
+
+        val label: String get() = L10n.s(labelRes)
     }
 
     /** Tier sebagai teks agar logika murni tidak bergantung enum UI/core lain. */
@@ -78,13 +84,13 @@ object FeatureLogic {
             if (!seen.add(c.pkg)) continue
             val reason = when {
                 c.tier == TIER_TERKUNCI || c.protectedReason != null ->
-                    "Dilindungi${c.protectedReason?.let { ": $it" } ?: ""} — tidak bisa dipilih"
+                    L10n.s(R.string.feat_dilindungi_tidak_bisa_dipilih_06b880, c.protectedReason?.let { ": $it" } ?: "")
                 !c.installedForUser0 ->
-                    "Sudah tercopot dari profil utama"
+                    L10n.s(R.string.feat_sudah_tercopot_dari_profil_a978bc)
                 action == BatchAction.COPOT && !c.isSystem ->
-                    "Bukan aplikasi sistem — copot dari sini tidak bisa dipulihkan"
+                    L10n.s(R.string.feat_bukan_aplikasi_sistem_copot_bd51f0)
                 executable.size >= MAX_BATCH ->
-                    "Melewati batas $MAX_BATCH aplikasi per batch"
+                    L10n.s(R.string.feat_melewati_batas_aplikasi_per_4fb8dd, MAX_BATCH)
                 else -> null
             }
             if (reason != null) rejected += BatchRejection(c, reason) else executable += c
@@ -187,12 +193,12 @@ object FeatureLogic {
 
     /** Ringkasan sebelum → sesudah untuk tampilan jurnal. */
     fun journalSummary(entry: JournalEntry): String {
-        if (entry.isGroup) return "${entry.children.size} perubahan dalam satu aksi"
+        if (entry.isGroup) return L10n.plural(R.plurals.journal_changes_count, entry.children.size, entry.children.size)
         fun show(v: String?, known: Boolean): String = when {
-            !known -> "tidak tercatat"
-            v == null -> "(tidak ada)"
-            v == "true" -> "aktif/ya"
-            v == "false" -> "mati/tidak"
+            !known -> L10n.s(R.string.feat_tidak_tercatat_9c912f)
+            v == null -> L10n.s(R.string.feat_tidak_ada_92ac0d)
+            v == "true" -> L10n.s(R.string.feat_aktif_ya_66f1af)
+            v == "false" -> L10n.s(R.string.feat_mati_tidak_fb77b3)
             else -> v
         }
         return "${show(entry.before, entry.beforeKnown)} → ${show(entry.after, true)}"
@@ -278,12 +284,12 @@ object FeatureLogic {
     }
 
     fun gameModeLabel(mode: String?): String = when (mode) {
-        "standard" -> "Standar"
-        "performance" -> "Performa"
-        "battery" -> "Hemat Baterai"
-        "custom" -> "Kustom"
-        "unsupported" -> "Tidak didukung sistem"
-        null -> "tidak diketahui"
+        "standard" -> L10n.s(R.string.feat_standar_0663ea)
+        "performance" -> L10n.s(R.string.feat_performa_9f10aa)
+        "battery" -> L10n.s(R.string.feat_hemat_baterai_cffeef)
+        "custom" -> L10n.s(R.string.feat_kustom_4aec91)
+        "unsupported" -> L10n.s(R.string.feat_tidak_didukung_sistem_518a13)
+        null -> L10n.s(R.string.batt_tidak_diketahui_5f2c41)
         else -> mode
     }
 
@@ -310,12 +316,12 @@ object FeatureLogic {
     }
 
     fun appOpModeLabel(mode: String?): String = when (mode) {
-        "allow" -> "Diizinkan"
-        "ignore" -> "Diabaikan (dibatasi)"
-        "deny" -> "Ditolak"
-        "default" -> "Bawaan sistem"
-        "foreground" -> "Hanya saat di depan"
-        null -> "tidak diketahui"
+        "allow" -> L10n.s(R.string.feat_diizinkan_00b803)
+        "ignore" -> L10n.s(R.string.feat_diabaikan_dibatasi_aa945d)
+        "deny" -> L10n.s(R.string.feat_ditolak_a91692)
+        "default" -> L10n.s(R.string.feat_bawaan_sistem_7aa3ae)
+        "foreground" -> L10n.s(R.string.feat_hanya_saat_di_depan_661792)
+        null -> L10n.s(R.string.batt_tidak_diketahui_5f2c41)
         else -> mode
     }
 
@@ -335,34 +341,34 @@ object FeatureLogic {
         val id: String get() = "$namespace/$key"
     }
 
-    val COMFORT_SCREEN_OFF = ComfortKey("system", "screen_off_timeout", "Batas waktu layar")
-    val COMFORT_STAY_ON = ComfortKey("global", "stay_on_while_plugged_in", "Tetap menyala saat dicas")
-    val COMFORT_HEADS_UP = ComfortKey("global", "heads_up_notifications_enabled", "Notifikasi melayang (heads-up)")
-    val COMFORT_ROTATION = ComfortKey("system", "accelerometer_rotation", "Rotasi otomatis")
-    val COMFORT_BRIGHTNESS_MODE = ComfortKey("system", "screen_brightness_mode", "Kecerahan adaptif")
+    val COMFORT_SCREEN_OFF get() = ComfortKey("system", "screen_off_timeout", L10n.s(R.string.feat_batas_waktu_layar_2b2fd0))
+    val COMFORT_STAY_ON get() = ComfortKey("global", "stay_on_while_plugged_in", L10n.s(R.string.feat_tetap_menyala_saat_dicas_bcc05a))
+    val COMFORT_HEADS_UP get() = ComfortKey("global", "heads_up_notifications_enabled", L10n.s(R.string.feat_notifikasi_melayang_heads_up_8184ed))
+    val COMFORT_ROTATION get() = ComfortKey("system", "accelerometer_rotation", L10n.s(R.string.feat_rotasi_otomatis_6973e5))
+    val COMFORT_BRIGHTNESS_MODE get() = ComfortKey("system", "screen_brightness_mode", L10n.s(R.string.feat_kecerahan_adaptif_32c034))
 
-    val COMFORT_KEYS = listOf(
+    val COMFORT_KEYS get() = listOf(
         COMFORT_SCREEN_OFF, COMFORT_STAY_ON, COMFORT_HEADS_UP,
         COMFORT_ROTATION, COMFORT_BRIGHTNESS_MODE,
     )
 
     /** Pilihan batas waktu layar (ms -> label), dalam rentang pagar Rahasia. */
-    val SCREEN_OFF_CHOICES: List<Pair<Int, String>> = listOf(
-        15_000 to "15 detik",
-        30_000 to "30 detik",
-        60_000 to "1 menit",
-        120_000 to "2 menit",
-        300_000 to "5 menit",
-        600_000 to "10 menit",
+    val SCREEN_OFF_CHOICES: List<Pair<Int, String>> get() = listOf(
+        15_000 to L10n.s(R.string.feat_15_detik_b3764f),
+        30_000 to L10n.s(R.string.feat_30_detik_5455a1),
+        60_000 to L10n.s(R.string.feat_1_menit_72a038),
+        120_000 to L10n.s(R.string.feat_2_menit_2ea9a6),
+        300_000 to L10n.s(R.string.feat_5_menit_48097b),
+        600_000 to L10n.s(R.string.feat_10_menit_1dcc39),
     )
 
     fun screenOffLabel(ms: String?): String {
-        val value = ms?.toIntOrNull() ?: return "tidak diketahui"
+        val value = ms?.toIntOrNull() ?: return L10n.s(R.string.batt_tidak_diketahui_5f2c41)
         SCREEN_OFF_CHOICES.firstOrNull { it.first == value }?.let { return it.second }
         return when {
-            value < 60_000 -> "${value / 1000} detik"
-            value % 60_000 == 0 -> "${value / 60_000} menit"
-            else -> "${value / 1000} detik"
+            value < 60_000 -> L10n.s(R.string.feat_detik_f0432e, value / 1000)
+            value % 60_000 == 0 -> L10n.s(R.string.feat_menit_162cec, value / 60_000)
+            else -> L10n.s(R.string.feat_detik_f0432e, value / 1000)
         }
     }
 
@@ -387,9 +393,9 @@ object FeatureLogic {
      * keputusan user: hostname penyaring tidak dijadikan bawaan).
      * Label -> hostname; tetap lewat validasi hostname yang sama.
      */
-    val DNS_PRESETS: List<Pair<String, String>> = listOf(
-        "Google" to "dns.google",
-        "Cloudflare" to "one.one.one.one",
+    val DNS_PRESETS: List<Pair<String, String>> get() = listOf(
+        L10n.s(R.string.feat_google_8b36e9) to "dns.google",
+        L10n.s(R.string.feat_cloudflare_3f0717) to "one.one.one.one",
     )
 
     // ---------- Izin privasi per aplikasi ----------
@@ -401,23 +407,23 @@ object FeatureLogic {
      * izin berbahaya (runtime) yang benar-benar terberi ke aplikasi
      * yang ditampilkan; izin signature/sistem tidak disentuh.
      */
-    val PRIVACY_PERMISSIONS: List<PrivacyPermission> = listOf(
-        PrivacyPermission("android.permission.CAMERA", "Kamera"),
-        PrivacyPermission("android.permission.RECORD_AUDIO", "Mikrofon"),
-        PrivacyPermission("android.permission.ACCESS_FINE_LOCATION", "Lokasi persis"),
-        PrivacyPermission("android.permission.ACCESS_COARSE_LOCATION", "Lokasi perkiraan"),
-        PrivacyPermission("android.permission.ACCESS_BACKGROUND_LOCATION", "Lokasi latar belakang"),
-        PrivacyPermission("android.permission.READ_CONTACTS", "Kontak"),
-        PrivacyPermission("android.permission.READ_CALL_LOG", "Riwayat panggilan"),
-        PrivacyPermission("android.permission.READ_SMS", "Baca SMS"),
-        PrivacyPermission("android.permission.SEND_SMS", "Kirim SMS"),
-        PrivacyPermission("android.permission.READ_PHONE_STATE", "Status telepon"),
-        PrivacyPermission("android.permission.BODY_SENSORS", "Sensor tubuh"),
-        PrivacyPermission("android.permission.ACTIVITY_RECOGNITION", "Aktivitas fisik"),
-        PrivacyPermission("android.permission.READ_MEDIA_IMAGES", "Foto & gambar"),
-        PrivacyPermission("android.permission.READ_MEDIA_VIDEO", "Video"),
-        PrivacyPermission("android.permission.READ_MEDIA_AUDIO", "Audio"),
-        PrivacyPermission("android.permission.POST_NOTIFICATIONS", "Notifikasi"),
+    val PRIVACY_PERMISSIONS: List<PrivacyPermission> get() = listOf(
+        PrivacyPermission("android.permission.CAMERA", L10n.s(R.string.feat_kamera_cdb58b)),
+        PrivacyPermission("android.permission.RECORD_AUDIO", L10n.s(R.string.feat_mikrofon_6d7ffa)),
+        PrivacyPermission("android.permission.ACCESS_FINE_LOCATION", L10n.s(R.string.feat_lokasi_persis_6004ae)),
+        PrivacyPermission("android.permission.ACCESS_COARSE_LOCATION", L10n.s(R.string.feat_lokasi_perkiraan_fd082e)),
+        PrivacyPermission("android.permission.ACCESS_BACKGROUND_LOCATION", L10n.s(R.string.feat_lokasi_latar_belakang_0193be)),
+        PrivacyPermission("android.permission.READ_CONTACTS", L10n.s(R.string.feat_kontak_71df17)),
+        PrivacyPermission("android.permission.READ_CALL_LOG", L10n.s(R.string.feat_riwayat_panggilan_cf5546)),
+        PrivacyPermission("android.permission.READ_SMS", L10n.s(R.string.feat_baca_sms_3c7a71)),
+        PrivacyPermission("android.permission.SEND_SMS", L10n.s(R.string.feat_kirim_sms_6e3c55)),
+        PrivacyPermission("android.permission.READ_PHONE_STATE", L10n.s(R.string.feat_status_telepon_1c0339)),
+        PrivacyPermission("android.permission.BODY_SENSORS", L10n.s(R.string.feat_sensor_tubuh_c8f847)),
+        PrivacyPermission("android.permission.ACTIVITY_RECOGNITION", L10n.s(R.string.feat_aktivitas_fisik_3bb803)),
+        PrivacyPermission("android.permission.READ_MEDIA_IMAGES", L10n.s(R.string.feat_foto_gambar_f56762)),
+        PrivacyPermission("android.permission.READ_MEDIA_VIDEO", L10n.s(R.string.feat_video_34e2d1)),
+        PrivacyPermission("android.permission.READ_MEDIA_AUDIO", L10n.s(R.string.feat_audio_b22f04)),
+        PrivacyPermission("android.permission.POST_NOTIFICATIONS", L10n.s(R.string.feat_notifikasi_f8c0d2)),
     )
 
     fun privacyPermissionLabel(permission: String): String? =
@@ -482,7 +488,7 @@ object FeatureLogic {
             counts[pkg] = (counts[pkg] ?: 0) + 1
             if (pkg !in examples) {
                 val wakeup = line.contains("WAKEUP", ignoreCase = true)
-                examples[pkg] = if (wakeup) "alarm membangunkan HP" else "alarm terjadwal"
+                examples[pkg] = if (wakeup) L10n.s(R.string.feat_alarm_membangunkan_hp_ff6a96) else "alarm terjadwal"
             }
         }
         return topHits(counts, examples, limit)
@@ -508,7 +514,7 @@ object FeatureLogic {
             if (!isJobLine) continue
             val pkg = componentRegex.find(line)?.groupValues?.get(1) ?: continue
             counts[pkg] = (counts[pkg] ?: 0) + 1
-            if (pkg !in examples) examples[pkg] = "job latar terjadwal"
+            if (pkg !in examples) examples[pkg] = L10n.s(R.string.feat_job_latar_terjadwal_0c7973)
         }
         return topHits(counts, examples, limit)
     }

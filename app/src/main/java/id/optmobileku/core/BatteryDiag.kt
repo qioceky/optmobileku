@@ -1,5 +1,8 @@
 package id.optmobileku.core
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -31,7 +34,7 @@ object BatteryDiag {
         val dozeReadable: Boolean,
     )
 
-    private const val UNKNOWN = "tidak diketahui"
+    private val UNKNOWN: String get() = L10n.s(R.string.batt_tidak_diketahui_5f2c41)
 
     suspend fun load(context: Context): Diagnosis = withContext(Dispatchers.IO) {
         val lines = mutableListOf<Pair<String, String>>()
@@ -43,9 +46,9 @@ object BatteryDiag {
             dozeReadable = readable
             lines += standbySummaryLine()
         } else {
-            lines += "Keadaan Doze" to "$UNKNOWN (Shizuku belum siap)"
-            lines += "Pengecualian Doze" to "$UNKNOWN (Shizuku belum siap)"
-            lines += "Batasan latar" to "$UNKNOWN (Shizuku belum siap)"
+            lines += L10n.s(R.string.batt_keadaan_doze_adb63e) to L10n.s(R.string.batt_shizuku_belum_siap_fe819e, UNKNOWN)
+            lines += L10n.s(R.string.batt_pengecualian_doze_2b5dda) to L10n.s(R.string.batt_shizuku_belum_siap_fe819e, UNKNOWN)
+            lines += L10n.s(R.string.appmgr_batasan_latar_5f08c1) to L10n.s(R.string.batt_shizuku_belum_siap_fe819e, UNKNOWN)
         }
         Diagnosis(lines, dozeReadable)
     }
@@ -53,48 +56,48 @@ object BatteryDiag {
     private fun batteryLines(context: Context): List<Pair<String, String>> {
         val intent = runCatching {
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        }.getOrNull() ?: return listOf("Baterai" to UNKNOWN)
+        }.getOrNull() ?: return listOf(L10n.s(R.string.batt_baterai_a162f9) to UNKNOWN)
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
         val percent = if (level >= 0 && scale > 0) "${level * 100 / scale}%" else UNKNOWN
         val status = when (intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)) {
-            BatteryManager.BATTERY_STATUS_CHARGING -> "Mengisi daya"
-            BatteryManager.BATTERY_STATUS_DISCHARGING -> "Memakai baterai"
-            BatteryManager.BATTERY_STATUS_FULL -> "Penuh"
-            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Tidak mengisi daya"
+            BatteryManager.BATTERY_STATUS_CHARGING -> L10n.s(R.string.batt_mengisi_daya_bd51fa)
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> L10n.s(R.string.batt_memakai_baterai_13c31b)
+            BatteryManager.BATTERY_STATUS_FULL -> L10n.s(R.string.batt_penuh_3b4ddb)
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> L10n.s(R.string.batt_tidak_mengisi_daya_bd4da8)
             else -> UNKNOWN
         }
         val plugged = when (intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)) {
-            BatteryManager.BATTERY_PLUGGED_AC -> "Adaptor (AC)"
-            BatteryManager.BATTERY_PLUGGED_USB -> "USB"
-            BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Nirkabel"
-            0 -> "Tidak terhubung charger"
+            BatteryManager.BATTERY_PLUGGED_AC -> L10n.s(R.string.batt_adaptor_ac_10a576)
+            BatteryManager.BATTERY_PLUGGED_USB -> L10n.s(R.string.batt_usb_7aca5e)
+            BatteryManager.BATTERY_PLUGGED_WIRELESS -> L10n.s(R.string.batt_nirkabel_e038b7)
+            0 -> L10n.s(R.string.batt_tidak_terhubung_charger_402339)
             else -> UNKNOWN
         }
         val health = when (intent.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)) {
-            BatteryManager.BATTERY_HEALTH_GOOD -> "Baik"
-            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Terlalu panas"
-            BatteryManager.BATTERY_HEALTH_DEAD -> "Mati/rusak"
-            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Tegangan berlebih"
-            BatteryManager.BATTERY_HEALTH_COLD -> "Terlalu dingin"
-            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Gangguan tidak spesifik"
+            BatteryManager.BATTERY_HEALTH_GOOD -> L10n.s(R.string.batt_baik_8e0597)
+            BatteryManager.BATTERY_HEALTH_OVERHEAT -> L10n.s(R.string.batt_terlalu_panas_8dd98e)
+            BatteryManager.BATTERY_HEALTH_DEAD -> L10n.s(R.string.batt_mati_rusak_6a4d39)
+            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> L10n.s(R.string.batt_tegangan_berlebih_5a2aff)
+            BatteryManager.BATTERY_HEALTH_COLD -> L10n.s(R.string.batt_terlalu_dingin_fdf860)
+            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> L10n.s(R.string.batt_gangguan_tidak_spesifik_7c7d3b)
             else -> UNKNOWN
         }
         val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
         val temperature = if (tempTenths != Int.MIN_VALUE) {
-            String.format(java.util.Locale.US, "%.1f °C", tempTenths / 10.0)
+            String.format(L10n.locale(), "%.1f °C", tempTenths / 10.0)
         } else {
             UNKNOWN
         }
         val voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
         val voltage = if (voltageMv > 0) "$voltageMv mV" else UNKNOWN
         return listOf(
-            "Level baterai" to percent,
-            "Status" to status,
-            "Charger" to plugged,
-            "Kesehatan baterai" to health,
-            "Suhu baterai" to temperature,
-            "Tegangan" to voltage,
+            L10n.s(R.string.batt_level_baterai_5cc216) to percent,
+            L10n.s(R.string.batt_status_ec53a8) to status,
+            L10n.s(R.string.batt_charger_b728d9) to plugged,
+            L10n.s(R.string.batt_kesehatan_baterai_aa966e) to health,
+            L10n.s(R.string.batt_suhu_baterai_008c90) to temperature,
+            L10n.s(R.string.batt_tegangan_260d5f) to voltage,
         )
     }
 
@@ -116,7 +119,7 @@ object BatteryDiag {
             else -> buildString {
                 append(deepState)
                 if (lightState != null) append(" (light: $lightState)")
-                if (forceIdle == "true") append(" — force-idle aktif")
+                if (forceIdle == "true") append(L10n.s(R.string.batt_force_idle_aktif_93cd05))
             }
         }
         // Jumlah whitelist dari perintah whitelist khusus (format
@@ -124,7 +127,7 @@ object BatteryDiag {
         val wl = shellArgv("dumpsys", "deviceidle", "whitelist")?.takeIf { it.ok }
         val whitelistText = when {
             wl == null -> UNKNOWN
-            wl.truncated -> "$UNKNOWN (daftar terpotong)"
+            wl.truncated -> L10n.s(R.string.batt_daftar_terpotong_c8d653, UNKNOWN)
             else -> {
                 val entries = wl.output.lines()
                     .map { it.trim() }
@@ -132,12 +135,12 @@ object BatteryDiag {
                     .map { it.substringAfterLast(',') }
                     .filter { AppManager.isValidPackage(it) }
                     .distinct()
-                "${entries.size} aplikasi bebas Doze"
+                L10n.plural(R.plurals.doze_exempt_count, entries.size, entries.size)
             }
         }
         return listOf(
-            "Keadaan Doze" to dozeText,
-            "Pengecualian Doze" to whitelistText,
+            L10n.s(R.string.batt_keadaan_doze_adb63e) to dozeText,
+            L10n.s(R.string.batt_pengecualian_doze_2b5dda) to whitelistText,
         ) to readable
     }
 
@@ -149,8 +152,8 @@ object BatteryDiag {
      */
     private fun standbySummaryLine(): Pair<String, String> {
         val dump = shellArgv("dumpsys", "usagestats")?.takeIf { it.ok }
-            ?: return "Batasan latar" to UNKNOWN
-        if (dump.truncated) return "Batasan latar" to "$UNKNOWN (data terpotong)"
+            ?: return L10n.s(R.string.appmgr_batasan_latar_5f08c1) to UNKNOWN
+        if (dump.truncated) return L10n.s(R.string.appmgr_batasan_latar_5f08c1) to L10n.s(R.string.batt_data_terpotong_f09b42, UNKNOWN)
         val pattern = Regex("package=([A-Za-z][A-Za-z0-9_.]*)[^\\n]*?bucket=(\\d+)")
         val byPackage = linkedMapOf<String, Int>()
         for (match in pattern.findAll(dump.output)) {
@@ -160,15 +163,15 @@ object BatteryDiag {
                 byPackage[pkg] = code
             }
         }
-        if (byPackage.size < 5) return "Batasan latar" to UNKNOWN
+        if (byPackage.size < 5) return L10n.s(R.string.appmgr_batasan_latar_5f08c1) to UNKNOWN
         val counts = byPackage.values.groupingBy { it }.eachCount()
         val labels = listOf(
-            10 to "Aktif", 20 to "Sering", 30 to "Kadang",
-            40 to "Jarang", 45 to "Dibatasi", 50 to "Tidak pernah",
+            10 to L10n.s(R.string.appmgr_aktif_81c335), 20 to L10n.s(R.string.batt_sering_c1a6dd), 30 to L10n.s(R.string.appmgr_kadang_cd701d),
+            40 to L10n.s(R.string.appmgr_jarang_93857d), 45 to L10n.s(R.string.appmgr_dibatasi_ce5c23), 50 to L10n.s(R.string.appmgr_tidak_pernah_a2dd61),
         )
         val summary = labels.mapNotNull { (code, label) ->
             counts[code]?.let { "$label $it" }
         }.joinToString(" • ")
-        return "Batasan latar" to "$summary (dari ${byPackage.size} aplikasi terbaca)"
+        return L10n.s(R.string.appmgr_batasan_latar_5f08c1) to L10n.s(R.string.batt_dari_aplikasi_terbaca_93c4e9, summary, byPackage.size)
     }
 }

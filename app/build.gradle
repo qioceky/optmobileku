@@ -55,6 +55,12 @@ android {
         }
     }
 
+    lint {
+        // Bahasa Inggris (values/) dan Indonesia (values-in/) wajib
+        // lengkap berpasangan: kunci bolong = build gagal.
+        error 'MissingTranslation'
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

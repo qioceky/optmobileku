@@ -1,5 +1,8 @@
 package id.optmobileku.core
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import android.os.Build
 import id.optmobileku.data.OptStore
@@ -95,18 +98,14 @@ object Optimizer {
     fun unsupportedResult(name: String, feature: String, minApi: Int): TweakResult =
         TweakResult(
             name, true,
-            "Dilewati: $feature butuh Android ${minApi - 19} (API $minApi) ke atas; " +
-                "HP ini Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), " +
-                "jadi kuncinya tidak ditulis agar tidak mengaku berhasil padahal " +
-                "fiturnya belum ada.",
+            L10n.s(R.string.opt_dilewati_butuh_android_api_5866a1, feature, minApi - 19, minApi, Build.VERSION.RELEASE, Build.VERSION.SDK_INT),
             info = true,
         )
 
     /** Petunjuk versi untuk kegagalan perintah yang mungkin belum ada. */
     private fun versionHint(): String =
         if (Build.VERSION.SDK_INT < 29) {
-            " (HP ini Android ${Build.VERSION.RELEASE}: sebagian perintah sistem " +
-                "belum tersedia di versi ini — itu bisa jadi sebab penolakannya)"
+            L10n.s(R.string.opt_hp_ini_android_sebagian_a42aa3, Build.VERSION.RELEASE)
         } else {
             ""
         }
@@ -121,22 +120,19 @@ object Optimizer {
      * Mengembalikan alasan yang bisa ditampilkan ke user.
      */
     private fun tranGate(): Pair<Boolean, String> {
-        if (isTranssionDevice()) return true to "perangkat Transsion"
+        if (isTranssionDevice()) return true to L10n.s(R.string.opt_perangkat_transsion_6521b7)
         return when (readSetting(TRAN_MODE_KEY.namespace, TRAN_MODE_KEY.key)) {
-            is SettingRead.Present -> true to "kunci tran_refresh_mode sudah ada di HP ini"
+            is SettingRead.Present -> true to L10n.s(R.string.opt_kunci_tran_refresh_mode_bca554)
             SettingRead.Absent -> false to
-                "HP ini bukan Transsion (Infinix/Tecno/itel) dan kunci tran_refresh_mode " +
-                "tidak ada — kunci vendor tran_* dilewati, tidak ditulis"
+                L10n.s(R.string.opt_hp_ini_bukan_transsion_33feab)
             is SettingRead.Failed -> false to
-                "keberadaan kunci tran_refresh_mode tidak terbaca — kunci vendor tran_* " +
-                "dilewati agar tidak menulis kunci asing"
+                L10n.s(R.string.opt_keberadaan_kunci_tran_refresh_27b155)
         }
     }
 
     private fun tranSkippedResult(reason: String): TweakResult = TweakResult(
-        "Refresh rate vendor (tran_*)", true,
-        "Dilewati: $reason. Hanya jalur generik Android yang dipakai; " +
-            "jalur vendor merek ini belum didukung.",
+        L10n.s(R.string.opt_refresh_rate_vendor_tran_75962d), true,
+        L10n.s(R.string.opt_dilewati_hanya_jalur_generik_b2ca93, reason),
         info = true,
     )
 
@@ -210,16 +206,16 @@ object Optimizer {
      */
     fun readSetting(namespace: String, key: String): SettingRead {
         if (!isValidSettingKey(namespace, key)) {
-            return SettingRead.Failed("namespace/kunci tidak sah: $namespace/$key")
+            return SettingRead.Failed(L10n.s(R.string.opt_namespace_kunci_tidak_sah_e709bc, namespace, key))
         }
         val r = shellArgv("settings", "--user", "0", "get", namespace, key)
-            ?: return SettingRead.Failed("Shizuku belum siap/terputus")
-        if (!r.ok) return SettingRead.Failed("settings get gagal (exit ${r.exitCode})")
-        if (r.truncated) return SettingRead.Failed("output settings get terpotong")
+            ?: return SettingRead.Failed(L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
+        if (!r.ok) return SettingRead.Failed(L10n.s(R.string.opt_settings_get_failed, r.exitCode))
+        if (r.truncated) return SettingRead.Failed(L10n.s(R.string.opt_output_settings_get_terpotong_271aee))
         val v = r.output.trim()
         return when {
             v == "null" -> SettingRead.Absent
-            v.isEmpty() -> SettingRead.Failed("output settings get kosong")
+            v.isEmpty() -> SettingRead.Failed(L10n.s(R.string.opt_output_settings_get_kosong_f9bf9b))
             else -> SettingRead.Present(v)
         }
     }
@@ -282,8 +278,7 @@ object Optimizer {
 
     private fun snapshotFailedResult(name: String): TweakResult = TweakResult(
         name, false,
-        "Dibatalkan: nilai asal tidak terbaca atau snapshot gagal disimpan — " +
-            "tidak ada pengaturan yang diubah (dibatalkan demi keamanan). Periksa Shizuku lalu coba lagi.",
+        L10n.s(R.string.opt_dibatalkan_nilai_asal_tidak_df334b),
     )
 
     /** Tulis setting + snapshot + read-back. Mengembalikan hasil terverifikasi. */
@@ -294,13 +289,13 @@ object Optimizer {
         displayName: String,
     ): TweakResult {
         if (value.isEmpty() || value.any { it.isISOControl() }) {
-            return TweakResult(displayName, false, "Nilai tidak sah, ditolak sebelum perintah jalan")
+            return TweakResult(displayName, false, L10n.s(R.string.opt_nilai_tidak_sah_ditolak_50124c))
         }
         if (tracked == DNS_HOST_KEY && !isValidDnsHostname(value)) {
-            return TweakResult(displayName, false, "Hostname DNS tidak sah: '$value' — ditolak")
+            return TweakResult(displayName, false, L10n.s(R.string.opt_hostname_dns_tidak_sah_f0b155, value))
         }
         if (tracked == DNS_MODE_KEY && value !in DNS_MODES) {
-            return TweakResult(displayName, false, "Mode DNS tidak dikenal: '$value' — ditolak")
+            return TweakResult(displayName, false, L10n.s(R.string.opt_mode_dns_tidak_dikenal_a69252, value))
         }
         if (!snapshotKey(context, tracked)) return snapshotFailedResult(displayName)
         // Nilai tepat sebelum aksi ini untuk jurnal urungkan. Gagal
@@ -312,30 +307,30 @@ object Optimizer {
             is SettingRead.Failed -> false to null
         }
         val put = shellArgv("settings", "--user", "0", "put", tracked.namespace, tracked.key, value)
-            ?: return TweakResult(displayName, false, "Shizuku belum siap/terputus — tidak terverifikasi")
+            ?: return TweakResult(displayName, false, L10n.s(R.string.opt_shizuku_belum_siap_terputus_94a798))
         if (!put.ok) {
-            OptStore.addLog(context, "$displayName GAGAL ditulis (exit ${put.exitCode})")
-            return TweakResult(displayName, false, "Perintah ditolak HP (exit ${put.exitCode})")
+            OptStore.addLog(context, L10n.s(R.string.opt_gagal_ditulis_exit_6ea43d, displayName, put.exitCode))
+            return TweakResult(displayName, false, L10n.s(R.string.scan_perintah_ditolak_hp_exit_41cd48, put.exitCode))
         }
         return when (val back = readSetting(tracked.namespace, tracked.key)) {
             is SettingRead.Present -> if (valuesEqual(value, back.value)) {
-                OptStore.addLog(context, "$displayName → $value ✓ terverifikasi")
+                OptStore.addLog(context, L10n.s(R.string.opt_terverifikasi_56fc56, displayName, value))
                 ChangeJournal.record(
                     context, FeatureLogic.JournalKind.SETTING, displayName,
                     tracked.id, beforeValue, beforeKnown, back.value,
                 )
-                TweakResult(displayName, true, "Diterapkan ✓ (terbaca balik: ${back.value})")
+                TweakResult(displayName, true, L10n.s(R.string.opt_diterapkan_terbaca_balik_a0a122, back.value))
             } else {
-                OptStore.addLog(context, "$displayName → $value DITOLAK (terbaca balik: ${back.value})")
-                TweakResult(displayName, false, "HP mengabaikan — terbaca balik: ${back.value}")
+                OptStore.addLog(context, L10n.s(R.string.opt_ditolak_terbaca_balik_972d77, displayName, value, back.value))
+                TweakResult(displayName, false, L10n.s(R.string.opt_hp_mengabaikan_terbaca_balik_f45cad, back.value))
             }
             SettingRead.Absent -> {
-                OptStore.addLog(context, "$displayName → $value DITOLAK (terbaca balik: tidak ada)")
-                TweakResult(displayName, false, "HP mengabaikan — terbaca balik: tidak ada")
+                OptStore.addLog(context, L10n.s(R.string.opt_ditolak_terbaca_balik_tidak_a21451, displayName, value))
+                TweakResult(displayName, false, L10n.s(R.string.opt_hp_mengabaikan_terbaca_balik_f02f30))
             }
             is SettingRead.Failed -> TweakResult(
                 displayName, false,
-                "Terkirim tapi verifikasi gagal (${back.reason}) — belum terverifikasi",
+                L10n.s(R.string.opt_terkirim_tapi_verifikasi_gagal_554496, back.reason),
             )
         }
     }
@@ -353,24 +348,24 @@ object Optimizer {
             is SettingRead.Failed -> false to null
         }
         val del = shellArgv("settings", "--user", "0", "delete", tracked.namespace, tracked.key)
-            ?: return TweakResult(displayName, false, "Shizuku belum siap/terputus — tidak terverifikasi")
+            ?: return TweakResult(displayName, false, L10n.s(R.string.opt_shizuku_belum_siap_terputus_94a798))
         if (!del.ok) {
-            return TweakResult(displayName, false, "Perintah hapus ditolak HP (exit ${del.exitCode})")
+            return TweakResult(displayName, false, L10n.s(R.string.opt_perintah_hapus_ditolak_hp_9b1550, del.exitCode))
         }
         return when (val back = readSetting(tracked.namespace, tracked.key)) {
             SettingRead.Absent -> {
-                OptStore.addLog(context, "$displayName ✓ terhapus, terbaca balik tidak ada")
+                OptStore.addLog(context, L10n.s(R.string.opt_terhapus_terbaca_balik_tidak_2149f9, displayName))
                 ChangeJournal.record(
                     context, FeatureLogic.JournalKind.SETTING, displayName,
                     tracked.id, beforeValue, beforeKnown, null,
                 )
-                TweakResult(displayName, true, "Terhapus — kembali bawaan ✓")
+                TweakResult(displayName, true, L10n.s(R.string.opt_terhapus_kembali_bawaan_970a31))
             }
             is SettingRead.Present ->
-                TweakResult(displayName, false, "Masih terbaca: ${back.value}")
+                TweakResult(displayName, false, L10n.s(R.string.opt_masih_terbaca_d4b0c1, back.value))
             is SettingRead.Failed -> TweakResult(
                 displayName, false,
-                "Baca-balik gagal (${back.reason}) — belum terverifikasi",
+                L10n.s(R.string.scan_baca_balik_gagal_belum_8837f0, back.reason),
             )
         }
     }
@@ -379,19 +374,19 @@ object Optimizer {
 
     suspend fun setAnimationScale(context: Context, scale: String): List<TweakResult> =
         ShizukuCtl.serialized {
-            ChangeJournal.group(context, "Skala animasi $scale") {
+            ChangeJournal.group(context, L10n.s(R.string.opt_skala_animasi_59fe0d, scale)) {
             withContext(Dispatchers.IO) {
                 val parsed = scale.toFloatOrNull()
                 if (parsed == null || parsed < 0f || parsed > 2f) {
                     return@withContext listOf(
-                        TweakResult("Skala animasi", false, "Nilai skala tidak sah: '$scale'"),
+                        TweakResult(L10n.s(R.string.opt_skala_animasi_b8cea8), false, L10n.s(R.string.opt_nilai_skala_tidak_sah_f61ffd, scale)),
                     )
                 }
                 snapshotKeys(context, ANIM_KEYS)?.let {
-                    return@withContext listOf(snapshotFailedResult("Skala animasi (${it.key})"))
+                    return@withContext listOf(snapshotFailedResult(L10n.s(R.string.opt_skala_animasi_220306, it.key)))
                 }
                 ANIM_KEYS.map { key ->
-                    writeSettingVerified(context, key, scale, "Animasi ${key.key}")
+                    writeSettingVerified(context, key, scale, L10n.s(R.string.opt_animasi_f2d56e, key.key))
                 }
             }
             }
@@ -402,12 +397,12 @@ object Optimizer {
             withContext(Dispatchers.IO) {
                 if (Build.VERSION.SDK_INT < MIN_API_ADAPTIVE_BATTERY) {
                     return@withContext unsupportedResult(
-                        "Baterai adaptif", "Baterai adaptif", MIN_API_ADAPTIVE_BATTERY,
+                        L10n.s(R.string.opt_baterai_adaptif_b770be), L10n.s(R.string.opt_baterai_adaptif_b770be), MIN_API_ADAPTIVE_BATTERY,
                     )
                 }
                 val result = writeSettingVerified(
                     context, ADAPTIVE_KEY, if (on) "1" else "0",
-                    "Baterai adaptif ${if (on) "Aktif" else "Mati"}",
+                    L10n.s(R.string.opt_baterai_adaptif_4ad4fb, if (on) L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9)),
                 )
                 // Fitur adaptif juga digerbang app_standby_enabled; setting
                 // ON saja bukan bukti fitur aktif. Baca saja, jangan tulis.
@@ -416,8 +411,7 @@ object Optimizer {
                     if (gate is SettingRead.Present && gate.value == "0") {
                         return@withContext result.copy(
                             detail = result.detail +
-                                " — catatan: app_standby_enabled=0 di HP ini, fitur adaptif " +
-                                "mungkin ditahan sistem",
+                                L10n.s(R.string.opt_catatan_app_standby_enabled_459f15),
                         )
                     }
                 }
@@ -432,7 +426,7 @@ object Optimizer {
 
     private fun setPowerSaverLocked(context: Context, on: Boolean): TweakResult {
         snapshotKeys(context, listOf(LOW_POWER_KEY, LOW_POWER_STICKY_KEY))?.let {
-            return snapshotFailedResult("Penghemat baterai (${it.key})")
+            return snapshotFailedResult(L10n.s(R.string.opt_penghemat_baterai_149439, it.key))
         }
         val (beforeKnown, beforeValue) = when (val before = readSetting("global", "low_power")) {
             is SettingRead.Present -> true to before.value
@@ -441,32 +435,32 @@ object Optimizer {
         }
         // Cara resmi: cmd power set-mode (bukan tulis low_power mentah).
         val r = shellArgv("cmd", "power", "set-mode", if (on) "1" else "0")
-            ?: return TweakResult("Penghemat baterai", false, "Shizuku belum siap/terputus")
+            ?: return TweakResult(L10n.s(R.string.opt_penghemat_baterai_7de334), false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
         if (!r.ok) {
-            OptStore.addLog(context, "Penghemat baterai GAGAL (exit ${r.exitCode})")
+            OptStore.addLog(context, L10n.s(R.string.opt_penghemat_baterai_gagal_exit_4a0f76, r.exitCode))
             return TweakResult(
-                "Penghemat baterai", false,
-                "Perintah ditolak HP (exit ${r.exitCode})" + versionHint(),
+                L10n.s(R.string.opt_penghemat_baterai_7de334), false,
+                L10n.s(R.string.opt_perintah_ditolak_hp_exit_bf9dd1, r.exitCode, versionHint()),
             )
         }
         val expected = if (on) "1" else "0"
         return when (val back = readSetting("global", "low_power")) {
             is SettingRead.Present -> if (valuesEqual(expected, back.value)) {
-                OptStore.addLog(context, "Penghemat baterai → ${if (on) "Aktif" else "Mati"} ✓ terverifikasi")
+                OptStore.addLog(context, L10n.s(R.string.opt_penghemat_baterai_terverifikasi_912834, if (on) L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9)))
                 ChangeJournal.record(
                     context, FeatureLogic.JournalKind.LOW_POWER,
-                    "Penghemat baterai ${if (on) "Aktif" else "Mati"}",
+                    L10n.s(R.string.opt_penghemat_baterai_20634f, if (on) L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9)),
                     "global/low_power", beforeValue, beforeKnown, back.value,
                 )
-                TweakResult("Penghemat baterai", true, "Diterapkan ✓ (low_power=${back.value})")
+                TweakResult(L10n.s(R.string.opt_penghemat_baterai_7de334), true, L10n.s(R.string.opt_diterapkan_low_power_181708, back.value))
             } else {
-                OptStore.addLog(context, "Penghemat baterai → ${if (on) "Aktif" else "Mati"} DITOLAK (low_power=${back.value})")
-                TweakResult("Penghemat baterai", false, "Terverifikasi: low_power=${back.value}")
+                OptStore.addLog(context, L10n.s(R.string.opt_penghemat_baterai_ditolak_low_5a0589, if (on) L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9), back.value))
+                TweakResult(L10n.s(R.string.opt_penghemat_baterai_7de334), false, L10n.s(R.string.opt_terverifikasi_low_power_4db787, back.value))
             }
             SettingRead.Absent ->
-                TweakResult("Penghemat baterai", false, "Terverifikasi: low_power tidak ada — belum terverifikasi")
+                TweakResult(L10n.s(R.string.opt_penghemat_baterai_7de334), false, L10n.s(R.string.opt_terverifikasi_low_power_tidak_5150af))
             is SettingRead.Failed ->
-                TweakResult("Penghemat baterai", false, "Baca-balik gagal (${back.reason}) — belum terverifikasi")
+                TweakResult(L10n.s(R.string.opt_penghemat_baterai_7de334), false, L10n.s(R.string.scan_baca_balik_gagal_belum_8837f0, back.reason))
         }
     }
 
@@ -474,27 +468,26 @@ object Optimizer {
     suspend fun trimCaches(context: Context): TweakResult = ShizukuCtl.serialized {
         withContext(Dispatchers.IO) {
             val r = shellArgv("pm", "trim-caches", "999999999999", timeoutMs = ShizukuCtl.TIMEOUT_LONG_MS)
-                ?: return@withContext TweakResult("Pangkas cache", false, "Shizuku belum siap/terputus")
+                ?: return@withContext TweakResult(L10n.s(R.string.opt_pangkas_cache_50d3f4), false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
             if (r.ok) {
-                OptStore.addLog(context, "Pangkas cache semua aplikasi: perintah selesai (jumlah bebas tidak dilaporkan Android)")
+                OptStore.addLog(context, L10n.s(R.string.opt_pangkas_cache_semua_aplikasi_fa4d12))
                 ChangeJournal.record(
                     context, FeatureLogic.JournalKind.TRIM_CACHES,
-                    "Pangkas cache semua aplikasi", "semua aplikasi",
+                    L10n.s(R.string.opt_pangkas_cache_semua_aplikasi_2c056d), L10n.s(R.string.opt_semua_aplikasi_4b6995),
                     null, false, null, undoable = false,
                 )
                 TweakResult(
-                    "Pangkas cache", true,
-                    "Perintah selesai ✓ — Android tidak melaporkan berapa ruang yang bebas; " +
-                        "cache yang terpangkas tidak bisa dipulihkan",
+                    L10n.s(R.string.opt_pangkas_cache_50d3f4), true,
+                    L10n.s(R.string.opt_perintah_selesai_android_tidak_395325),
                 )
             } else {
-                OptStore.addLog(context, "Pangkas cache GAGAL (exit ${r.exitCode}): ${r.output.take(120)}")
+                OptStore.addLog(context, L10n.s(R.string.opt_pangkas_cache_gagal_exit_007e14, r.exitCode, r.output.take(120)))
                 TweakResult(
-                    "Pangkas cache", false,
+                    L10n.s(R.string.opt_pangkas_cache_50d3f4), false,
                     if (r.timedOut) {
-                        "Timeout — pemangkasan mungkin masih berjalan/selesai sebagian, tidak terverifikasi"
+                        L10n.s(R.string.opt_timeout_pemangkasan_mungkin_masih_1bc8ef)
                     } else {
-                        "Gagal (exit ${r.exitCode})"
+                        L10n.s(R.string.appmgr_gagal_exit_ebe665, r.exitCode)
                     },
                 )
             }
@@ -513,9 +506,8 @@ object Optimizer {
         withContext(Dispatchers.IO) {
             if (!dexoptTriggering.compareAndSet(false, true)) {
                 return@withContext TweakResult(
-                    "Optimasi aplikasi (ART)", false,
-                    "Pemicu optimasi ART sebelumnya masih berjalan — tunggu selesai, " +
-                        "job tidak ditumpuk.",
+                    L10n.s(R.string.opt_optimasi_aplikasi_art_13e8fc), false,
+                    L10n.s(R.string.opt_pemicu_optimasi_art_sebelumnya_8021c6),
                 )
             }
             try {
@@ -531,31 +523,37 @@ object Optimizer {
         val cmd = "nohup cmd package bg-dexopt-job " +
             ">/data/local/tmp/optmobileku-dexopt-$stamp.log 2>&1 & echo dipicu"
         val r = ShizukuCtl.execBlocking(cmd, ShizukuCtl.TIMEOUT_INTERNAL_MS)
-            ?: return TweakResult("Optimasi aplikasi (ART)", false, "Shizuku belum siap/terputus")
+            ?: return TweakResult(L10n.s(R.string.opt_optimasi_aplikasi_art_13e8fc), false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
         return if (r.ok && r.output.contains("dipicu")) {
-            OptStore.addLog(context, "Optimasi ART (bg-dexopt) dipicu di latar (selesainya tidak terverifikasi)")
+            OptStore.addLog(context, L10n.s(R.string.opt_optimasi_art_bg_dexopt_290698))
             TweakResult(
-                "Optimasi aplikasi (ART)", true,
-                "Dipicu di latar ✓ — selesai/gagalnya job tidak terverifikasi dari sini; " +
-                    "HP mungkin sibuk beberapa menit",
+                L10n.s(R.string.opt_optimasi_aplikasi_art_13e8fc), true,
+                L10n.s(R.string.opt_dipicu_di_latar_selesai_35fb15),
             )
         } else {
-            OptStore.addLog(context, "Optimasi ART GAGAL dipicu (exit ${r.exitCode})")
-            TweakResult("Optimasi aplikasi (ART)", false, "Gagal dipicu (exit ${r.exitCode})")
+            OptStore.addLog(context, L10n.s(R.string.opt_optimasi_art_gagal_dipicu_a21aed, r.exitCode))
+            TweakResult(L10n.s(R.string.opt_optimasi_aplikasi_art_13e8fc), false, L10n.s(R.string.opt_gagal_dipicu_exit_bb0295, r.exitCode))
         }
     }
 
     // ---------- Preset ----------
 
-    enum class Preset(val label: String) {
-        HEMAT("Hemat Baterai"),
-        SEIMBANG("Seimbang"),
-        PERFORMA("Performa / Game"),
+    enum class Preset(val labelRes: Int) {
+        HEMAT(R.string.feat_hemat_baterai_cffeef),
+        SEIMBANG(R.string.opt_seimbang_7ab892),
+        PERFORMA(R.string.opt_performa_game_82a0aa),
+        ;
+
+        val label: String get() = L10n.s(labelRes)
+
+        /** Kode keadaan tersimpan untuk preset ini (bukan teks label). */
+        val state: OptStore.PresetState
+            get() = OptStore.PresetState.valueOf(name)
     }
 
     suspend fun applyPreset(context: Context, preset: Preset): List<TweakResult> =
         ShizukuCtl.serialized {
-            ChangeJournal.group(context, "Preset ${preset.label}") {
+            ChangeJournal.group(context, L10n.s(R.string.opt_preset_0f7267, preset.label)) {
             // Preflight snapshot SEMUA kunci preset sebelum menulis apa
             // pun: satu asal tak terbaca = preset batal utuh, bukan
             // setengah jalan dengan snapshot teracuni.
@@ -569,8 +567,8 @@ object Optimizer {
                 snapshotKeys(context, presetKeys)
             }
             if (preflightFailed != null) {
-                val result = listOf(snapshotFailedResult("Preset ${preset.label} (${preflightFailed.key})"))
-                OptStore.addLog(context, "Preset ${preset.label} DIBATALKAN: snapshot ${preflightFailed.id} gagal")
+                val result = listOf(snapshotFailedResult(L10n.s(R.string.opt_preset_d333b6, preset.label, preflightFailed.key)))
+                OptStore.addLog(context, L10n.s(R.string.opt_preset_dibatalkan_snapshot_gagal_1434e9, preset.label, preflightFailed.id))
                 return@group result
             }
             val results = mutableListOf<TweakResult>()
@@ -593,12 +591,11 @@ object Optimizer {
             }
             // Butir info (dilewati karena versi Android) berarti preset
             // tidak utuh diterapkan — labelnya jujur "(sebagian)".
-            if (results.all { it.success && !it.info }) {
-                OptStore.setPreset(context, preset.label)
-            } else {
-                OptStore.setPreset(context, preset.label + " (sebagian)")
-            }
-            OptStore.addLog(context, "Preset ${preset.label} diterapkan: ${results.count { it.success }}/${results.size} berhasil")
+            OptStore.setPresetState(
+                context, preset.state,
+                partial = !results.all { it.success && !it.info },
+            )
+            OptStore.addLog(context, L10n.s(R.string.opt_preset_diterapkan_berhasil_1e77bb, preset.label, results.count { it.success }, results.size))
             if (results.any { it.success && !it.info }) {
                 OptStore.setLastPresetKey(context, preset.name)
             }
@@ -634,7 +631,7 @@ object Optimizer {
     private fun restoreAllLocked(context: Context): List<TweakResult> {
         OptStore.snapshotNotice(context)?.takeIf { it.blocked }?.let { notice ->
             return listOf(
-                TweakResult("Pulihkan Semua", false, notice.text),
+                TweakResult(L10n.s(R.string.opt_pulihkan_semua_80f0aa), false, notice.text),
             ) + restoreScopeInfo()
         }
         val snapJson = OptStore.readSnapshot(context)
@@ -667,17 +664,17 @@ object Optimizer {
                 continue
             }
             val original = entries[tracked.id]
-            actions += RestoreAction("Pulihkan ${tracked.key}") {
+            actions += RestoreAction(L10n.s(R.string.opt_pulihkan_f47ec3, tracked.key)) {
                 when {
                     (tracked == DNS_MODE_KEY || tracked == DNS_HOST_KEY) &&
                         Build.VERSION.SDK_INT < MIN_API_PRIVATE_DNS ->
                         unsupportedResult(
-                            "Pulihkan ${tracked.key}", "DNS Pribadi", MIN_API_PRIVATE_DNS,
+                            L10n.s(R.string.opt_pulihkan_f47ec3, tracked.key), L10n.s(R.string.opt_dns_pribadi_954e78), MIN_API_PRIVATE_DNS,
                         )
                     tracked == ADAPTIVE_KEY &&
                         Build.VERSION.SDK_INT < MIN_API_ADAPTIVE_BATTERY ->
                         unsupportedResult(
-                            "Pulihkan ${tracked.key}", "Baterai adaptif",
+                            L10n.s(R.string.opt_pulihkan_f47ec3, tracked.key), L10n.s(R.string.opt_baterai_adaptif_b770be),
                             MIN_API_ADAPTIVE_BATTERY,
                         )
                     // Gerbang tran_* saat pulihkan: nilai asal non-null
@@ -690,16 +687,15 @@ object Optimizer {
                     tracked in TRAN_KEYS && original == null &&
                         readSetting(tracked.namespace, tracked.key) is SettingRead.Absent ->
                         TweakResult(
-                            "Pulihkan ${tracked.key}", true,
-                            "Dilewati: kunci vendor tidak ada dan nilai asalnya memang " +
-                                "tidak ada — tidak disentuh",
+                            L10n.s(R.string.opt_pulihkan_f47ec3, tracked.key), true,
+                            L10n.s(R.string.opt_dilewati_kunci_vendor_tidak_dd6f3d),
                             info = true,
                         )
                     tracked == LOW_POWER_KEY -> restoreLowPower(context, original)
                     tracked == DNS_MODE_KEY -> restoreDnsMode(context, original, entries)
                     else -> restoreSetting(
                         context, tracked.namespace, tracked.key, original,
-                        "Pulihkan ${tracked.key}",
+                        L10n.s(R.string.opt_pulihkan_f47ec3, tracked.key),
                     )
                 }
             }
@@ -708,7 +704,7 @@ object Optimizer {
         // Item non-settings (netpolicy & wm).
         if (entries.containsKey(SNAP_NETPOLICY)) {
             val original = entries[SNAP_NETPOLICY]
-            actions += RestoreAction("Pulihkan penghemat data") {
+            actions += RestoreAction(L10n.s(R.string.opt_pulihkan_penghemat_data_47eeb3)) {
                 restoreNetpolicy(context, original)
             }
         } else {
@@ -716,7 +712,7 @@ object Optimizer {
         }
         if (entries.containsKey(SNAP_WM_DENSITY)) {
             val original = entries[SNAP_WM_DENSITY]
-            actions += RestoreAction("Pulihkan kepadatan layar") {
+            actions += RestoreAction(L10n.s(R.string.opt_pulihkan_kepadatan_layar_3e3e9c)) {
                 restoreWmDensity(context, original)
             }
         } else {
@@ -724,7 +720,7 @@ object Optimizer {
         }
         if (entries.containsKey(SNAP_WM_SIZE)) {
             val original = entries[SNAP_WM_SIZE]
-            actions += RestoreAction("Pulihkan ukuran layar") {
+            actions += RestoreAction(L10n.s(R.string.opt_pulihkan_ukuran_layar_35af84)) {
                 restoreWmSize(context, original)
             }
         } else {
@@ -739,17 +735,16 @@ object Optimizer {
         val (restrictions, restrictionsCorrupt) =
             id.optmobileku.data.RestrictionStore.loadAll(context)
         if (restrictionsCorrupt) {
-            actions += RestoreAction("Pulihkan pembatasan per aplikasi", mutating = false) {
+            actions += RestoreAction(L10n.s(R.string.opt_pulihkan_pembatasan_per_aplikasi_4d64aa), mutating = false) {
                 TweakResult(
-                    "Pulihkan pembatasan per aplikasi", false,
-                    "Data keadaan asal pembatasan per aplikasi rusak/terkarantina — " +
-                        "bagian ini tidak bisa dipulihkan otomatis",
+                    L10n.s(R.string.opt_pulihkan_pembatasan_per_aplikasi_4d64aa), false,
+                    L10n.s(R.string.opt_data_keadaan_asal_pembatasan_400806),
                 )
             }
         }
         for ((pkg, original) in restrictions.toSortedMap()) {
             if (original.isEmpty) continue
-            actions += RestoreAction("Pulihkan pembatasan $pkg") {
+            actions += RestoreAction(L10n.s(R.string.appmgr_pulihkan_pembatasan_ac4a9f, pkg)) {
                 AppManager.restoreRestrictions(context, pkg, original)
             }
         }
@@ -762,20 +757,20 @@ object Optimizer {
             val ns = if (slash > 0) id.substring(0, slash) else ""
             val key = if (slash > 0) id.substring(slash + 1) else ""
             if (!isValidSettingKey(ns, key)) {
-                actions += RestoreAction("Pulihkan $id", mutating = false) {
+                actions += RestoreAction(L10n.s(R.string.opt_pulihkan_c042cc, id), mutating = false) {
                     TweakResult(
-                        "Pulihkan $id", false,
-                        "Entri snapshot tidak dikenal/tidak sah — dilewati, tidak dieksekusi",
+                        L10n.s(R.string.opt_pulihkan_c042cc, id), false,
+                        L10n.s(R.string.opt_entri_snapshot_tidak_dikenal_b24fae),
                     )
                 }
             } else if (HiddenScanner.isProtectedKey(key)) {
                 // Denylist pagar Rahasia berlaku juga saat pulihkan:
                 // entri kunci terlindungi (mis. dari berkas impor) tidak
                 // pernah ditulis/dihapus dari aplikasi ini.
-                actions += RestoreAction("Pulihkan $id", mutating = false) {
+                actions += RestoreAction(L10n.s(R.string.opt_pulihkan_c042cc, id), mutating = false) {
                     TweakResult(
-                        "Pulihkan $id", false,
-                        "Kunci terlindungi pagar Rahasia — dilewati, tidak dieksekusi",
+                        L10n.s(R.string.opt_pulihkan_c042cc, id), false,
+                        L10n.s(R.string.opt_kunci_terlindungi_pagar_rahasia_086e91),
                     )
                 }
             } else if ((key.startsWith("tran_") || "_tran_" in key) && original == null) {
@@ -783,32 +778,29 @@ object Optimizer {
                 // dan kini pun tidak ada = dilewati, tidak disentuh.
                 // Bila kini ada, restoreSetting menghapusnya kembali
                 // ke keadaan asal (bersih-bersih tulisan aplikasi ini).
-                actions += RestoreAction("Pulihkan (tersembunyi) $key") {
+                actions += RestoreAction(L10n.s(R.string.opt_pulihkan_tersembunyi_60ea9d, key)) {
                     if (readSetting(ns, key) is SettingRead.Absent) {
                         TweakResult(
-                            "Pulihkan (tersembunyi) $key", true,
-                            "Dilewati: kunci vendor tidak ada dan nilai asalnya memang " +
-                                "tidak ada — tidak disentuh",
+                            L10n.s(R.string.opt_pulihkan_tersembunyi_60ea9d, key), true,
+                            L10n.s(R.string.opt_dilewati_kunci_vendor_tidak_dd6f3d),
                             info = true,
                         )
                     } else {
-                        restoreSetting(context, ns, key, original, "Pulihkan (tersembunyi) $key")
+                        restoreSetting(context, ns, key, original, L10n.s(R.string.opt_pulihkan_tersembunyi_60ea9d, key))
                     }
                 }
             } else {
-                actions += RestoreAction("Pulihkan (tersembunyi) $key") {
-                    restoreSetting(context, ns, key, original, "Pulihkan (tersembunyi) $key")
+                actions += RestoreAction(L10n.s(R.string.opt_pulihkan_tersembunyi_60ea9d, key)) {
+                    restoreSetting(context, ns, key, original, L10n.s(R.string.opt_pulihkan_tersembunyi_60ea9d, key))
                 }
             }
         }
 
         for ((canonical, applied, legacy) in conflicts) {
-            actions += RestoreAction("Konflik snapshot lama $canonical", mutating = false) {
+            actions += RestoreAction(L10n.s(R.string.opt_konflik_snapshot_lama_3fe21e, canonical), mutating = false) {
                 TweakResult(
-                    "Konflik snapshot lama $canonical", false,
-                    "Dua catatan asal berbeda dari versi lama (kanonis: ${applied ?: "tidak ada"}; " +
-                        "tab Rahasia lama: ${legacy ?: "tidak ada"}). Yang kanonis diterapkan; " +
-                        "periksa nilai ini manual di Pengaturan bila hasil akhirnya tidak seperti asal.",
+                    L10n.s(R.string.opt_konflik_snapshot_lama_3fe21e, canonical), false,
+                    L10n.s(R.string.opt_dua_catatan_asal_berbeda_3624bd, applied ?: L10n.s(R.string.misc_tidak_ada_368ab0), legacy ?: L10n.s(R.string.misc_tidak_ada_368ab0)),
                 )
             }
         }
@@ -816,8 +808,8 @@ object Optimizer {
         if (actions.none { it.mutating }) {
             return listOf(
                 TweakResult(
-                    "Pulihkan Semua", false,
-                    "Tidak ada snapshot yang bisa dipulihkan — belum ada pengaturan yang diubah aplikasi ini",
+                    L10n.s(R.string.opt_pulihkan_semua_80f0aa), false,
+                    L10n.s(R.string.opt_tidak_ada_snapshot_yang_4252d9),
                 ),
             ) + restoreScopeInfo()
         }
@@ -829,19 +821,19 @@ object Optimizer {
                 // dijalankan dan TIDAK mengaku sukses.
                 results += TweakResult(
                     action.name, false,
-                    "Tidak dijalankan — Shizuku belum siap/terputus di tengah Pulihkan Semua",
+                    L10n.s(R.string.opt_tidak_dijalankan_shizuku_belum_39e581),
                 )
                 continue
             }
             results += runCatching { action.run() }.getOrElse {
-                TweakResult(action.name, false, "Gagal tak terduga — tidak terverifikasi; rincian teknis ada di Log")
+                TweakResult(action.name, false, L10n.s(R.string.appmgr_gagal_tak_terduga_tidak_1121a5))
             }
         }
 
         if (skipped.isNotEmpty()) {
             results += TweakResult(
-                "Dilewati (tanpa snapshot)", true,
-                "Belum pernah diubah aplikasi ini, tidak disentuh: ${skipped.joinToString(", ")}",
+                L10n.s(R.string.opt_dilewati_tanpa_snapshot_506967), true,
+                L10n.s(R.string.opt_belum_pernah_diubah_aplikasi_c345e6, skipped.joinToString(", ")),
                 info = true,
             )
         }
@@ -849,13 +841,13 @@ object Optimizer {
 
         val mutatingResults = results.filter { !it.info }
         if (mutatingResults.isNotEmpty() && mutatingResults.all { it.success }) {
-            OptStore.setPreset(context, "Belum ada (sudah dipulihkan)")
+            OptStore.setPresetState(context, OptStore.PresetState.RESTORED)
         } else if (mutatingResults.any { it.success }) {
-            OptStore.setPreset(context, "Sebagian dipulihkan")
+            OptStore.setPresetState(context, OptStore.PresetState.PARTLY_RESTORED)
         }
         OptStore.addLog(
             context,
-            "Pulihkan Semua: ${mutatingResults.count { it.success }}/${mutatingResults.size} butir kembali ke asal",
+            L10n.s(R.string.opt_pulihkan_semua_butir_kembali_a5b9b6, mutatingResults.count { it.success }, mutatingResults.size),
         )
         return results
     }
@@ -863,15 +855,8 @@ object Optimizer {
     /** Cakupan Pulihkan Semua, dinyatakan eksplisit di setiap hasil. */
     private fun restoreScopeInfo(): List<TweakResult> = listOf(
         TweakResult(
-            "Cakupan Pulihkan Semua", true,
-            "Yang dipulihkan: pengaturan terlacak (animasi, baterai, DNS Pribadi, pemindaian Wi-Fi, " +
-                "font, refresh, kenyamanan layar & notifikasi, kunci tersembunyi), penghemat data " +
-                "(netpolicy global + per aplikasi), WAKE_LOCK, Game Mode, izin privasi, dan wm " +
-                "kepadatan/ukuran layar — hanya yang nilai asalnya tercatat. Di luar cakupan tombol ini: " +
-                "profil per aplikasi (batasan latar/Doze/data latar — lepas lewat tab Aplikasi), " +
-                "pangkas/bersihkan cache dan optimasi ART/dexopt (tidak bisa dibatalkan), serta " +
-                "aplikasi yang dibekukan/dinonaktifkan/dicopot (pulihkan lewat tab Aplikasi " +
-                "atau Urungkan di tab Log).",
+            L10n.s(R.string.opt_cakupan_pulihkan_semua_e4cc58), true,
+            L10n.s(R.string.opt_yang_dipulihkan_pengaturan_terlacak_5ae494),
             info = true,
         ),
     )
@@ -894,12 +879,12 @@ object Optimizer {
         displayName: String,
     ): TweakResult {
         if (!isValidSettingKey(namespace, key)) {
-            return TweakResult(displayName, false, "Namespace/kunci tidak sah — tidak dieksekusi")
+            return TweakResult(displayName, false, L10n.s(R.string.opt_namespace_kunci_tidak_sah_fd2bf1))
         }
         if (HiddenScanner.isProtectedKey(key)) {
             return TweakResult(
                 displayName, false,
-                "Kunci terlindungi pagar Rahasia — dilewati, tidak dieksekusi",
+                L10n.s(R.string.opt_kunci_terlindungi_pagar_rahasia_086e91),
             )
         }
         if (original != null && (original.length > 512 ||
@@ -907,7 +892,7 @@ object Optimizer {
         ) {
             return TweakResult(
                 displayName, false,
-                "Nilai asal terlalu panjang/mengandung karakter kontrol — tidak dieksekusi",
+                L10n.s(R.string.opt_nilai_asal_terlalu_panjang_1c4200),
             )
         }
         if (namespace == "global" && key == "private_dns_specifier" &&
@@ -915,7 +900,7 @@ object Optimizer {
         ) {
             return TweakResult(
                 displayName, false,
-                "Hostname asal di snapshot tidak sah ('$original') — tidak diterapkan agar internet tidak putus",
+                L10n.s(R.string.opt_hostname_asal_di_snapshot_c2f646, original),
             )
         }
         if (namespace == "global" && key == "private_dns_mode" &&
@@ -923,7 +908,7 @@ object Optimizer {
         ) {
             return TweakResult(
                 displayName, false,
-                "Mode DNS asal di snapshot tidak dikenal ('$original') — tidak diterapkan",
+                L10n.s(R.string.opt_mode_dns_asal_di_3dd5cc, original),
             )
         }
         val isDnsKey = namespace == "global" &&
@@ -944,8 +929,7 @@ object Optimizer {
             if (!verdict.allowed) {
                 return TweakResult(
                     displayName, false,
-                    "Nilai asal di snapshot ditolak pagar nilai: ${verdict.reason} " +
-                        "Tidak ada yang ditulis untuk kunci ini.",
+                    L10n.s(R.string.opt_nilai_asal_di_snapshot_9675ee, verdict.reason),
                 )
             }
             // Kunci vendor merek lain yang kini tidak ada tidak
@@ -957,8 +941,7 @@ object Optimizer {
             ) {
                 return TweakResult(
                     displayName, true,
-                    "Dilewati: kunci vendor ${vendor.second} tidak ada di HP ini " +
-                        "dan tidak diciptakan dari snapshot.",
+                    L10n.s(R.string.opt_dilewati_kunci_vendor_tidak_f72ab7, vendor.second),
                     info = true,
                 )
             }
@@ -967,58 +950,58 @@ object Optimizer {
             shellArgv("settings", "--user", "0", "delete", namespace, key)
         } else {
             shellArgv("settings", "--user", "0", "put", namespace, key, original)
-        } ?: return TweakResult(displayName, false, "Shizuku terputus — tidak terverifikasi")
+        } ?: return TweakResult(displayName, false, L10n.s(R.string.opt_shizuku_terputus_tidak_terverifikasi_e479f6))
         if (!cmd.ok) {
-            return TweakResult(displayName, false, "Perintah ditolak HP (exit ${cmd.exitCode})")
+            return TweakResult(displayName, false, L10n.s(R.string.opt_perintah_ditolak_hp_exit_423cd0, cmd.exitCode))
         }
         return when (val back = readSetting(namespace, key)) {
             SettingRead.Absent -> if (original == null) {
-                TweakResult(displayName, true, "Kembali tidak ada (asal) ✓")
+                TweakResult(displayName, true, L10n.s(R.string.opt_kembali_tidak_ada_asal_ba5bcc))
             } else {
-                TweakResult(displayName, false, "Gagal — terbaca balik tidak ada")
+                TweakResult(displayName, false, L10n.s(R.string.opt_gagal_terbaca_balik_tidak_f62a45))
             }
             is SettingRead.Present -> if (original != null && valuesEqual(original, back.value)) {
-                TweakResult(displayName, true, "Kembali ke asal ($original) ✓")
+                TweakResult(displayName, true, L10n.s(R.string.opt_kembali_ke_asal_35b55d, original))
             } else {
-                TweakResult(displayName, false, "Gagal — terbaca balik ${back.value}")
+                TweakResult(displayName, false, L10n.s(R.string.opt_gagal_terbaca_balik_4ac162, back.value))
             }
             is SettingRead.Failed ->
-                TweakResult(displayName, false, "Baca-balik gagal (${back.reason}) — tidak terverifikasi")
+                TweakResult(displayName, false, L10n.s(R.string.opt_baca_balik_gagal_tidak_708d6b, back.reason))
         }
     }
 
     private fun restoreLowPower(context: Context, original: String?): TweakResult {
-        val name = "Pulihkan penghemat baterai"
+        val name = L10n.s(R.string.opt_pulihkan_penghemat_baterai_328bb1)
         if (original != null && original != "0" && original != "1") {
-            return TweakResult(name, false, "Nilai asal low_power tidak sah ('$original') — tidak dieksekusi")
+            return TweakResult(name, false, L10n.s(R.string.opt_nilai_asal_low_power_cf5ded, original))
         }
         val on = original == "1"
         val r = shellArgv("cmd", "power", "set-mode", if (on) "1" else "0")
-            ?: return TweakResult(name, false, "Shizuku terputus — tidak terverifikasi")
-        if (!r.ok) return TweakResult(name, false, "Perintah ditolak HP (exit ${r.exitCode})")
+            ?: return TweakResult(name, false, L10n.s(R.string.opt_shizuku_terputus_tidak_terverifikasi_e479f6))
+        if (!r.ok) return TweakResult(name, false, L10n.s(R.string.opt_perintah_ditolak_hp_exit_335dd0, r.exitCode))
         if (original == null) {
             // Asal memang tidak ada kunci: sesudah set-mode 0, hapus
             // kuncinya agar keadaan persis seperti semula.
             val del = shellArgv("settings", "--user", "0", "delete", "global", "low_power")
-                ?: return TweakResult(name, false, "Shizuku terputus saat menghapus low_power")
-            if (!del.ok) return TweakResult(name, false, "Hapus low_power ditolak (exit ${del.exitCode})")
+                ?: return TweakResult(name, false, L10n.s(R.string.opt_shizuku_terputus_saat_menghapus_6585bd))
+            if (!del.ok) return TweakResult(name, false, L10n.s(R.string.opt_hapus_low_power_ditolak_f25648, del.exitCode))
             return when (val back = readSetting("global", "low_power")) {
-                SettingRead.Absent -> TweakResult(name, true, "Kembali tidak ada (asal), penghemat mati ✓")
+                SettingRead.Absent -> TweakResult(name, true, L10n.s(R.string.opt_kembali_tidak_ada_asal_45d92c))
                 is SettingRead.Present ->
-                    TweakResult(name, false, "Penghemat mati tapi low_power masih terbaca ${back.value}")
+                    TweakResult(name, false, L10n.s(R.string.opt_penghemat_mati_tapi_low_eb7a2d, back.value))
                 is SettingRead.Failed ->
-                    TweakResult(name, false, "Baca-balik gagal (${back.reason}) — tidak terverifikasi")
+                    TweakResult(name, false, L10n.s(R.string.opt_baca_balik_gagal_tidak_708d6b, back.reason))
             }
         }
         return when (val back = readSetting("global", "low_power")) {
             is SettingRead.Present -> if (valuesEqual(original, back.value)) {
-                TweakResult(name, true, "Kembali ke asal (${back.value}) ✓")
+                TweakResult(name, true, L10n.s(R.string.opt_kembali_ke_asal_18ac02, back.value))
             } else {
-                TweakResult(name, false, "Gagal — terbaca balik ${back.value}")
+                TweakResult(name, false, L10n.s(R.string.opt_gagal_terbaca_balik_4ac162, back.value))
             }
-            SettingRead.Absent -> TweakResult(name, false, "Gagal — low_power terbaca tidak ada")
+            SettingRead.Absent -> TweakResult(name, false, L10n.s(R.string.opt_gagal_low_power_terbaca_b5c86d))
             is SettingRead.Failed ->
-                TweakResult(name, false, "Baca-balik gagal (${back.reason}) — tidak terverifikasi")
+                TweakResult(name, false, L10n.s(R.string.opt_baca_balik_gagal_tidak_708d6b, back.reason))
         }
     }
 
@@ -1027,9 +1010,9 @@ object Optimizer {
         original: String?,
         entries: Map<String, String?>,
     ): TweakResult {
-        val name = "Pulihkan private_dns_mode"
+        val name = L10n.s(R.string.opt_pulihkan_private_dns_mode_d79ec9)
         if (original != null && original !in DNS_MODES) {
-            return TweakResult(name, false, "Mode DNS asal tidak dikenal ('$original') — tidak diterapkan")
+            return TweakResult(name, false, L10n.s(R.string.opt_mode_dns_asal_tidak_880693, original))
         }
         if (original == "hostname") {
             // Host sudah dipulihkan sebelum mode (urutan ALL_TRACKED).
@@ -1044,9 +1027,7 @@ object Optimizer {
                 val fallback = restoreSetting(context, "global", "private_dns_mode", "opportunistic", name)
                 return TweakResult(
                     name, false,
-                    "Mode asal Hostname tidak diterapkan karena hostname asal tidak ada/tidak sah; " +
-                        "mode diatur ke Otomatis agar internet tidak putus" +
-                        if (fallback.success) " ✓" else " (fallback pun gagal: ${fallback.detail})",
+                    L10n.s(R.string.opt_mode_asal_hostname_tidak_227f11, if (fallback.success) " ✓" else L10n.s(R.string.misc_fallback_pun_gagal_7c76f8, fallback.detail)),
                 )
             }
         }
@@ -1054,29 +1035,29 @@ object Optimizer {
     }
 
     private fun restoreNetpolicy(context: Context, original: String?): TweakResult {
-        val name = "Pulihkan penghemat data"
+        val name = L10n.s(R.string.opt_pulihkan_penghemat_data_47eeb3)
         if (original != "true" && original != "false") {
-            return TweakResult(name, false, "Snapshot netpolicy tidak sah ('$original') — tidak dieksekusi")
+            return TweakResult(name, false, L10n.s(R.string.opt_snapshot_netpolicy_tidak_sah_37e1d2, original))
         }
         val on = original == "true"
         val r = shellArgv("cmd", "netpolicy", "set", "restrict-background", on.toString())
-            ?: return TweakResult(name, false, "Shizuku terputus — tidak terverifikasi")
-        if (!r.ok) return TweakResult(name, false, "Perintah ditolak HP (exit ${r.exitCode})")
+            ?: return TweakResult(name, false, L10n.s(R.string.opt_shizuku_terputus_tidak_terverifikasi_e479f6))
+        if (!r.ok) return TweakResult(name, false, L10n.s(R.string.opt_perintah_ditolak_hp_exit_335dd0, r.exitCode))
         val back = readRestrictBackground()
         return if (back == on) {
-            TweakResult(name, true, "Kembali ke asal (${if (on) "Aktif" else "Mati"}) ✓")
+            TweakResult(name, true, L10n.s(R.string.opt_kembali_ke_asal_2142e7, if (on) L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9)))
         } else {
             TweakResult(
                 name, false,
-                "Baca-balik ${back?.toString() ?: "tidak tersedia"} — tidak terverifikasi",
+                L10n.s(R.string.opt_baca_balik_tidak_terverifikasi_00bceb, back?.toString() ?: L10n.s(R.string.misc_tidak_tersedia_f87835)),
             )
         }
     }
 
     private fun restoreWmDensity(context: Context, original: String?): TweakResult {
-        val name = "Pulihkan kepadatan layar"
+        val name = L10n.s(R.string.opt_pulihkan_kepadatan_layar_3e3e9c)
         if (original != null && !Regex("^\\d{2,4}$").matches(original)) {
-            return TweakResult(name, false, "Snapshot density tidak sah ('$original') — tidak dieksekusi")
+            return TweakResult(name, false, L10n.s(R.string.opt_snapshot_density_tidak_sah_45d0a6, original))
         }
         // Nilai asal ekstrem (mis. dari berkas impor HP lain) tidak
         // diterapkan buta: di luar 75–125% fisik bisa membuat UI
@@ -1089,9 +1070,7 @@ object Optimizer {
             ) {
                 return TweakResult(
                     name, false,
-                    "Snapshot density $original dpi di luar jepitan aman 75–125% " +
-                        "dari fisik $physical dpi — tidak diterapkan. " +
-                        "Atur manual di seksi wm bila memang mau.",
+                    L10n.s(R.string.opt_snapshot_density_dpi_di_22621e, original, physical),
                 )
             }
         }
@@ -1099,24 +1078,23 @@ object Optimizer {
             shellArgv("wm", "density", "reset")
         } else {
             shellArgv("wm", "density", original)
-        } ?: return TweakResult(name, false, "Shizuku terputus — tidak terverifikasi")
-        if (!r.ok) return TweakResult(name, false, "Perintah ditolak HP (exit ${r.exitCode})")
+        } ?: return TweakResult(name, false, L10n.s(R.string.opt_shizuku_terputus_tidak_terverifikasi_e479f6))
+        if (!r.ok) return TweakResult(name, false, L10n.s(R.string.opt_perintah_ditolak_hp_exit_335dd0, r.exitCode))
         val read = readWmDensityState()
         return if (read.readable && read.override == original) {
-            TweakResult(name, true, "Kembali ke asal (${original ?: "bawaan"}) ✓")
+            TweakResult(name, true, L10n.s(R.string.opt_kembali_ke_asal_0e8e62, original ?: L10n.s(R.string.misc_bawaan_0b7aed)))
         } else {
             TweakResult(
                 name, false,
-                "Terverifikasi: override=${read.override ?: "tidak ada"}" +
-                    if (read.readable) "" else " (bacaan wm gagal)",
+                L10n.s(R.string.opt_terverifikasi_override_0ced40, read.override ?: L10n.s(R.string.misc_tidak_ada_368ab0), if (read.readable) "" else L10n.s(R.string.misc_bacaan_wm_gagal_93d176)),
             )
         }
     }
 
     private fun restoreWmSize(context: Context, original: String?): TweakResult {
-        val name = "Pulihkan ukuran layar"
+        val name = L10n.s(R.string.opt_pulihkan_ukuran_layar_35af84)
         if (original != null && !Regex("^\\d{3,5}x\\d{3,5}$").matches(original)) {
-            return TweakResult(name, false, "Snapshot size tidak sah ('$original') — tidak dieksekusi")
+            return TweakResult(name, false, L10n.s(R.string.opt_snapshot_size_tidak_sah_0663a9, original))
         }
         if (original != null) {
             val phys = readWmSizeState().physical?.split("x")
@@ -1132,9 +1110,7 @@ object Optimizer {
                 if (tooSmall || tooBig) {
                     return TweakResult(
                         name, false,
-                        "Snapshot ukuran $original di luar jepitan aman 70–110% " +
-                            "dari fisik ${phys[0]}x${phys[1]} — tidak diterapkan. " +
-                            "Atur manual di seksi wm bila memang mau.",
+                        L10n.s(R.string.opt_snapshot_ukuran_di_luar_0c396e, original, phys[0], phys[1]),
                     )
                 }
             }
@@ -1143,16 +1119,15 @@ object Optimizer {
             shellArgv("wm", "size", "reset")
         } else {
             shellArgv("wm", "size", original)
-        } ?: return TweakResult(name, false, "Shizuku terputus — tidak terverifikasi")
-        if (!r.ok) return TweakResult(name, false, "Perintah ditolak HP (exit ${r.exitCode})")
+        } ?: return TweakResult(name, false, L10n.s(R.string.opt_shizuku_terputus_tidak_terverifikasi_e479f6))
+        if (!r.ok) return TweakResult(name, false, L10n.s(R.string.opt_perintah_ditolak_hp_exit_335dd0, r.exitCode))
         val read = readWmSizeState()
         return if (read.readable && read.override == original) {
-            TweakResult(name, true, "Kembali ke asal (${original ?: "bawaan"}) ✓")
+            TweakResult(name, true, L10n.s(R.string.opt_kembali_ke_asal_0e8e62, original ?: L10n.s(R.string.misc_bawaan_0b7aed)))
         } else {
             TweakResult(
                 name, false,
-                "Terverifikasi: override=${read.override ?: "tidak ada"}" +
-                    if (read.readable) "" else " (bacaan wm gagal)",
+                L10n.s(R.string.opt_terverifikasi_override_0ced40, read.override ?: L10n.s(R.string.misc_tidak_ada_368ab0), if (read.readable) "" else L10n.s(R.string.misc_bacaan_wm_gagal_93d176)),
             )
         }
     }
@@ -1233,12 +1208,12 @@ object Optimizer {
             withContext(Dispatchers.IO) {
                 if (Build.VERSION.SDK_INT < MIN_API_PRIVATE_DNS) {
                     return@withContext unsupportedResult(
-                        "DNS Pribadi mode $label", "DNS Pribadi", MIN_API_PRIVATE_DNS,
+                        L10n.s(R.string.opt_dns_pribadi_mode_568539, label), L10n.s(R.string.opt_dns_pribadi_954e78), MIN_API_PRIVATE_DNS,
                     )
                 }
                 if (mode !in DNS_MODES) {
                     return@withContext TweakResult(
-                        "DNS Pribadi mode $label", false, "Mode DNS tidak dikenal: '$mode'",
+                        L10n.s(R.string.opt_dns_pribadi_mode_568539, label), false, L10n.s(R.string.opt_mode_dns_tidak_dikenal_ec6b42, mode),
                     )
                 }
                 if (mode == "hostname") {
@@ -1248,64 +1223,59 @@ object Optimizer {
                     val valid = host is SettingRead.Present && isValidDnsHostname(host.value)
                     if (!valid) {
                         return@withContext TweakResult(
-                            "DNS Pribadi mode Hostname", false,
-                            "Dibatalkan: belum ada hostname DNS yang sah tersimpan. " +
-                                "Isi hostname dulu lalu Terapkan Hostname DNS — mode Hostname " +
-                                "tanpa hostname membuat internet tampak mati.",
+                            L10n.s(R.string.opt_dns_pribadi_mode_hostname_db9549), false,
+                            L10n.s(R.string.opt_dibatalkan_belum_ada_hostname_a346f0),
                         )
                     }
                 }
-                writeSettingVerified(context, DNS_MODE_KEY, mode, "DNS Pribadi mode $label")
+                writeSettingVerified(context, DNS_MODE_KEY, mode, L10n.s(R.string.opt_dns_pribadi_mode_568539, label))
             }
         }
 
     suspend fun setPrivateDnsHost(context: Context, host: String): List<TweakResult> =
         ShizukuCtl.serialized {
-            ChangeJournal.group(context, "DNS Pribadi hostname") {
+            ChangeJournal.group(context, L10n.s(R.string.opt_dns_pribadi_hostname_894a91)) {
             withContext(Dispatchers.IO) {
                 if (Build.VERSION.SDK_INT < MIN_API_PRIVATE_DNS) {
                     return@withContext listOf(
                         unsupportedResult(
-                            "DNS Pribadi host", "DNS Pribadi", MIN_API_PRIVATE_DNS,
+                            L10n.s(R.string.opt_dns_pribadi_host_b92034), L10n.s(R.string.opt_dns_pribadi_954e78), MIN_API_PRIVATE_DNS,
                         ),
                     )
                 }
                 val clean = normalizeDnsHostname(host)
                     ?: return@withContext listOf(
                         TweakResult(
-                            "DNS Pribadi host", false,
-                            "Hostname tidak sah: '${host.trim()}'. Pakai nama host saja " +
-                                "(mis. dns.contoh.com) tanpa spasi, port, path, atau karakter shell. " +
-                                "Tidak ada yang diubah.",
+                            L10n.s(R.string.opt_dns_pribadi_host_b92034), false,
+                            L10n.s(R.string.opt_hostname_tidak_sah_pakai_369c31, host.trim()),
                         ),
                     )
                 // Host+mode satu unit: snapshot keduanya dulu, catat
                 // keadaan sebelum aksi untuk rollback bila mode gagal.
                 snapshotKeys(context, listOf(DNS_HOST_KEY, DNS_MODE_KEY))?.let {
-                    return@withContext listOf(snapshotFailedResult("DNS Pribadi (${it.key})"))
+                    return@withContext listOf(snapshotFailedResult(L10n.s(R.string.opt_dns_pribadi_56a337, it.key)))
                 }
                 val hostBefore = readSetting("global", "private_dns_specifier")
                 val modeBefore = readSetting("global", "private_dns_mode")
                 if (hostBefore is SettingRead.Failed || modeBefore is SettingRead.Failed) {
                     return@withContext listOf(
                         TweakResult(
-                            "DNS Pribadi host", false,
-                            "Dibatalkan: keadaan DNS saat ini tidak terbaca — tidak ada yang diubah",
+                            L10n.s(R.string.opt_dns_pribadi_host_b92034), false,
+                            L10n.s(R.string.opt_dibatalkan_keadaan_dns_saat_40e13c),
                         ),
                     )
                 }
-                val hostResult = writeSettingVerified(context, DNS_HOST_KEY, clean, "DNS Pribadi host")
+                val hostResult = writeSettingVerified(context, DNS_HOST_KEY, clean, L10n.s(R.string.opt_dns_pribadi_host_b92034))
                 if (!hostResult.success) return@withContext listOf(hostResult)
                 val modeResult = writeSettingVerified(
-                    context, DNS_MODE_KEY, "hostname", "DNS Pribadi mode Hostname",
+                    context, DNS_MODE_KEY, "hostname", L10n.s(R.string.opt_dns_pribadi_mode_hostname_db9549),
                 )
                 if (modeResult.success) {
                     return@withContext listOf(
                         hostResult,
                         modeResult.copy(
                             detail = modeResult.detail +
-                                " — bila hostname ini salah/tidak mendukung DNS-over-TLS, internet " +
-                                "tampak mati; pulihkan dari sini atau Pengaturan > DNS Pribadi",
+                                L10n.s(R.string.opt_bila_hostname_ini_salah_e3b7a9),
                         ),
                     )
                 }
@@ -1313,11 +1283,11 @@ object Optimizer {
                 // host baru dengan mode lama yang membingungkan.
                 val rollback = when (hostBefore) {
                     is SettingRead.Present ->
-                        restoreSetting(context, "global", "private_dns_specifier", hostBefore.value, "Rollback host DNS")
+                        restoreSetting(context, "global", "private_dns_specifier", hostBefore.value, L10n.s(R.string.opt_rollback_host_dns_8692d4))
                     SettingRead.Absent ->
-                        restoreSetting(context, "global", "private_dns_specifier", null, "Rollback host DNS")
+                        restoreSetting(context, "global", "private_dns_specifier", null, L10n.s(R.string.opt_rollback_host_dns_8692d4))
                     is SettingRead.Failed ->
-                        TweakResult("Rollback host DNS", false, "Keadaan awal tidak terbaca")
+                        TweakResult(L10n.s(R.string.opt_rollback_host_dns_8692d4), false, L10n.s(R.string.opt_keadaan_awal_tidak_terbaca_25cf31))
                 }
                 listOf(hostResult, modeResult, rollback)
             }
@@ -1329,7 +1299,7 @@ object Optimizer {
             withContext(Dispatchers.IO) {
                 writeSettingVerified(
                     context, WIFI_SCAN_KEY, if (on) "1" else "0",
-                    "Pemindaian Wi-Fi selalu aktif ${if (on) "Aktif" else "Mati"}",
+                    L10n.s(R.string.opt_pemindaian_wi_fi_selalu_13fa10, if (on) L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9)),
                 )
             }
         }
@@ -1341,52 +1311,50 @@ object Optimizer {
                 // dan belum ada snapshot = batal, jangan terapkan buta.
                 when (OptStore.snapshotLookup(context, SNAP_NETPOLICY)) {
                     is OptStore.SnapshotLookup.Unavailable ->
-                        return@withContext snapshotFailedResult("Penghemat data")
+                        return@withContext snapshotFailedResult(L10n.s(R.string.opt_penghemat_data_a32f3a))
                     is OptStore.SnapshotLookup.Present -> Unit
                     OptStore.SnapshotLookup.Missing -> {
                         val before = readRestrictBackground()
                             ?: return@withContext TweakResult(
-                                "Penghemat data", false,
-                                "Dibatalkan: status awal penghemat data tidak terbaca di HP ini, " +
-                                    "jadi tidak bisa disnapshot untuk dipulihkan — tidak ada yang diubah",
+                                L10n.s(R.string.opt_penghemat_data_a32f3a), false,
+                                L10n.s(R.string.opt_dibatalkan_status_awal_penghemat_a9257d),
                             )
                         if (OptStore.snapshotOnce(context, SNAP_NETPOLICY, before.toString()) ==
                             OptStore.SnapshotWrite.FAILED
                         ) {
-                            return@withContext snapshotFailedResult("Penghemat data")
+                            return@withContext snapshotFailedResult(L10n.s(R.string.opt_penghemat_data_a32f3a))
                         }
                     }
                 }
                 val beforeValue = readRestrictBackground()
                 val r = shellArgv("cmd", "netpolicy", "set", "restrict-background", on.toString())
-                    ?: return@withContext TweakResult("Penghemat data", false, "Shizuku belum siap/terputus")
+                    ?: return@withContext TweakResult(L10n.s(R.string.opt_penghemat_data_a32f3a), false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
                 if (!r.ok) {
                     return@withContext TweakResult(
-                        "Penghemat data", false, "Perintah ditolak HP (exit ${r.exitCode})",
+                        L10n.s(R.string.opt_penghemat_data_a32f3a), false, L10n.s(R.string.opt_perintah_ditolak_hp_exit_335dd0, r.exitCode),
                     )
                 }
                 when (val back = readRestrictBackground()) {
                     on -> {
-                        OptStore.addLog(context, "Penghemat data → ${if (on) "Aktif" else "Mati"} ✓ terverifikasi")
+                        OptStore.addLog(context, L10n.s(R.string.opt_penghemat_data_terverifikasi_bc8417, if (on) L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9)))
                         ChangeJournal.record(
                             context, FeatureLogic.JournalKind.NETPOLICY_GLOBAL,
-                            "Penghemat data ${if (on) "Aktif" else "Mati"}",
+                            L10n.s(R.string.opt_penghemat_data_5afeb6, if (on) L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9)),
                             SNAP_NETPOLICY,
                             beforeValue?.toString(), beforeValue != null, on.toString(),
                         )
-                        TweakResult("Penghemat data", true, "Diterapkan ✓ (terbaca balik)")
+                        TweakResult(L10n.s(R.string.opt_penghemat_data_a32f3a), true, L10n.s(R.string.opt_diterapkan_terbaca_balik_554333))
                     }
                     null -> {
-                        OptStore.addLog(context, "Penghemat data → ${if (on) "Aktif" else "Mati"} terkirim, verifikasi tidak tersedia")
+                        OptStore.addLog(context, L10n.s(R.string.opt_penghemat_data_terkirim_verifikasi_7c0b86, if (on) L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9)))
                         TweakResult(
-                            "Penghemat data", false,
-                            "Perintah terkirim tapi status tidak bisa dibaca balik di HP ini — " +
-                                "belum terverifikasi, cek di Pengaturan > Jaringan",
+                            L10n.s(R.string.opt_penghemat_data_a32f3a), false,
+                            L10n.s(R.string.opt_perintah_terkirim_tapi_status_14063e),
                         )
                     }
                     else -> {
-                        OptStore.addLog(context, "Penghemat data → ${if (on) "Aktif" else "Mati"} DITOLAK (terbaca balik $back)")
-                        TweakResult("Penghemat data", false, "Hasil verifikasi tidak cocok: $back")
+                        OptStore.addLog(context, L10n.s(R.string.opt_penghemat_data_ditolak_terbaca_d16cff, if (on) L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9), back))
+                        TweakResult(L10n.s(R.string.opt_penghemat_data_a32f3a), false, L10n.s(R.string.opt_hasil_verifikasi_tidak_cocok_75207b, back))
                     }
                 }
             }
@@ -1398,10 +1366,10 @@ object Optimizer {
                 val parsed = scale.toFloatOrNull()
                 if (parsed == null || parsed < 0.85f || parsed > 1.3f) {
                     return@withContext TweakResult(
-                        "Skala font", false, "Nilai skala font di luar rentang aman 0.85–1.3: '$scale'",
+                        L10n.s(R.string.opt_skala_font_044740), false, L10n.s(R.string.opt_nilai_skala_font_di_a9bd5f, scale),
                     )
                 }
-                writeSettingVerified(context, FONT_SCALE_KEY, scale, "Skala font $scale")
+                writeSettingVerified(context, FONT_SCALE_KEY, scale, L10n.s(R.string.opt_skala_font_ab29c2, scale))
             }
         }
 
@@ -1415,28 +1383,28 @@ object Optimizer {
      */
     suspend fun setPeakRefreshRate(context: Context, hz: String): List<TweakResult> =
         ShizukuCtl.serialized {
-            ChangeJournal.group(context, "Refresh rate ${hz}Hz") {
+            ChangeJournal.group(context, L10n.s(R.string.opt_refresh_rate_hz_9b0984, hz)) {
             withContext(Dispatchers.IO) {
                 val parsed = hz.toIntOrNull()
                 if (parsed == null || parsed !in 30..240) {
                     return@withContext listOf(
-                        TweakResult("Refresh rate", false, "Nilai Hz tidak sah: '$hz'"),
+                        TweakResult(L10n.s(R.string.opt_refresh_rate_a91761), false, L10n.s(R.string.opt_nilai_hz_tidak_sah_2e5795, hz)),
                     )
                 }
                 val (tranAllowed, tranReason) = tranGate()
                 val keysToSnapshot =
                     if (tranAllowed) listOf(PEAK_HZ_KEY) + TRAN_KEYS else listOf(PEAK_HZ_KEY)
                 snapshotKeys(context, keysToSnapshot)?.let {
-                    return@withContext listOf(snapshotFailedResult("Refresh rate (${it.key})"))
+                    return@withContext listOf(snapshotFailedResult(L10n.s(R.string.opt_refresh_rate_aa4d64, it.key)))
                 }
                 val results = mutableListOf<TweakResult>()
-                results += writeSettingVerified(context, PEAK_HZ_KEY, "$hz.0", "Refresh rate puncak (generik) ${hz}Hz")
+                results += writeSettingVerified(context, PEAK_HZ_KEY, "$hz.0", L10n.s(R.string.opt_refresh_rate_puncak_generik_dc4312, hz))
                 if (tranAllowed) {
                     for (key in TRAN_KEYS) {
-                        results += writeSettingVerified(context, key, hz, "Refresh rate XOS ${key.key}")
+                        results += writeSettingVerified(context, key, hz, L10n.s(R.string.opt_refresh_rate_xos_290200, key.key))
                     }
                 } else {
-                    OptStore.addLog(context, "Refresh rate vendor tran_* DILEWATI: $tranReason")
+                    OptStore.addLog(context, L10n.s(R.string.opt_refresh_rate_vendor_tran_f20049, tranReason))
                     results += tranSkippedResult(tranReason)
                 }
                 results
@@ -1452,14 +1420,14 @@ object Optimizer {
      */
     suspend fun clearPeakRefreshRate(context: Context): List<TweakResult> =
         ShizukuCtl.serialized {
-            ChangeJournal.group(context, "Lepas kunci refresh rate") {
+            ChangeJournal.group(context, L10n.s(R.string.opt_lepas_kunci_refresh_rate_7b4224)) {
             withContext(Dispatchers.IO) {
                 val (tranAllowed, tranReason) = tranGate()
                 val results = mutableListOf<TweakResult>()
-                results += deleteSettingVerified(context, PEAK_HZ_KEY, "Lepas ${PEAK_HZ_KEY.key}")
+                results += deleteSettingVerified(context, PEAK_HZ_KEY, L10n.s(R.string.opt_lepas_1214a3, PEAK_HZ_KEY.key))
                 if (tranAllowed) {
                     for (key in TRAN_KEYS) {
-                        results += deleteSettingVerified(context, key, "Lepas ${key.key}")
+                        results += deleteSettingVerified(context, key, L10n.s(R.string.opt_lepas_dfb26e, key.key))
                     }
                 } else {
                     results += tranSkippedResult(tranReason)
@@ -1477,7 +1445,7 @@ object Optimizer {
      */
     suspend fun diagnoseRefreshRate(context: Context): TweakResult =
         ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-        val sb = StringBuilder("=== Diagnosis refresh rate ===")
+        val sb = StringBuilder(L10n.s(R.string.opt_diagnosis_refresh_rate_67a94e))
         for (ns in listOf("system", "secure", "global")) {
             val r = shellArgv("settings", "--user", "0", "list", ns, timeoutMs = ShizukuCtl.TIMEOUT_LONG_MS)
             val out = r?.takeIf { it.ok }?.output.orEmpty()
@@ -1485,32 +1453,30 @@ object Optimizer {
                 val low = line.lowercase()
                 ("refresh" in low || "tran_" in low || "preferred" in low) && line.isNotBlank()
             }
-            sb.append("\n-- $ns (${hits.size} kunci) --")
-            if (r == null || !r.ok) sb.append("\n(gagal membaca namespace ini)")
-            if (r?.truncated == true) sb.append("\n(output terpotong di batas service; daftar mungkin tidak lengkap)")
-            if (hits.isEmpty()) sb.append("\n(tidak ada)")
+            sb.append(L10n.s(R.string.opt_kunci_a4d2eb, ns, hits.size))
+            if (r == null || !r.ok) sb.append(L10n.s(R.string.opt_gagal_membaca_namespace_ini_ca9cac))
+            if (r?.truncated == true) sb.append(L10n.s(R.string.opt_output_terpotong_di_batas_e50831))
+            if (hits.isEmpty()) sb.append(L10n.s(R.string.opt_tidak_ada_363bbd))
             hits.forEach { sb.append("\n$it") }
         }
         val disp = ShizukuCtl.execBlocking(
             "dumpsys display | grep -iE 'refresh|preferred|baseMode|activeMode|desiredDisplay' | head -40",
             ShizukuCtl.TIMEOUT_LONG_MS,
         )?.takeIf { it.ok }?.output.orEmpty()
-        sb.append("\n-- dumpsys display (refresh/preferred/mode) --")
+        sb.append(L10n.s(R.string.opt_dumpsys_display_refresh_preferred_d0154a))
         if (disp.isBlank()) {
             // Format dumpsys beda antar OEM: kosong di sini berarti
             // pola tidak dikenali, BUKAN refresh tidak ada.
             sb.append(
-                "\n(format dumpsys display di HP ini tidak dikenali pola diagnosis — " +
-                    "bukan bukti refresh tidak ada; sumber: dumpsys display, " +
-                    "kepercayaan: rendah untuk merek ini)",
+                L10n.s(R.string.opt_format_dumpsys_display_di_594aef),
             )
         } else {
             sb.append("\n").append(disp.trim())
         }
         OptStore.addLog(context, sb.toString())
         TweakResult(
-            "Diagnosis refresh rate", true,
-            "Ditulis ke tab Log ✓ — buka tab Log, Salin Log, kirim ke Qandy bila refresh masih ditolak",
+            L10n.s(R.string.opt_diagnosis_refresh_rate_b61bd0), true,
+            L10n.s(R.string.opt_ditulis_ke_tab_log_25a7bf),
         )
     } }
 
@@ -1520,22 +1486,22 @@ object Optimizer {
             withContext(Dispatchers.IO) {
                 if (!on) {
                     return@withContext deleteSettingVerified(
-                        context, MIN_HZ_KEY, "Paksa refresh tetap",
+                        context, MIN_HZ_KEY, L10n.s(R.string.opt_paksa_refresh_tetap_27f34d),
                     ).let {
-                        if (it.success) it.copy(detail = "Dimatikan ✓") else it
+                        if (it.success) it.copy(detail = L10n.s(R.string.opt_dimatikan_7ddaa1)) else it
                     }
                 }
                 if (!snapshotKey(context, MIN_HZ_KEY)) {
-                    return@withContext snapshotFailedResult("Paksa refresh tetap")
+                    return@withContext snapshotFailedResult(L10n.s(R.string.opt_paksa_refresh_tetap_27f34d))
                 }
                 val peak = readSetting("system", "peak_refresh_rate")
                 if (peak !is SettingRead.Present) {
                     return@withContext TweakResult(
-                        "Paksa refresh tetap", false,
-                        "Atur dulu refresh rate puncak di atas — nilai min diambil darinya",
+                        L10n.s(R.string.opt_paksa_refresh_tetap_27f34d), false,
+                        L10n.s(R.string.opt_atur_dulu_refresh_rate_d263a3),
                     )
                 }
-                writeSettingVerified(context, MIN_HZ_KEY, peak.value, "Refresh rate minimum ${peak.value} Hz")
+                writeSettingVerified(context, MIN_HZ_KEY, peak.value, L10n.s(R.string.opt_refresh_rate_minimum_hz_7f74be, peak.value))
             }
         }
 
@@ -1584,7 +1550,7 @@ object Optimizer {
         withContext(Dispatchers.IO) {
             if (dpi !in 100..1200) {
                 return@withContext TweakResult(
-                    "Kepadatan layar", false, "Nilai dpi di luar rentang aman 100–1200: $dpi",
+                    L10n.s(R.string.opt_kepadatan_layar_699ba6), false, L10n.s(R.string.opt_nilai_dpi_di_luar_0a5df4, dpi),
                 )
             }
             val before = readWmDensityState()
@@ -1594,38 +1560,35 @@ object Optimizer {
             val physical = before.physical?.toIntOrNull()
             if (physical == null) {
                 return@withContext TweakResult(
-                    "Kepadatan layar", false,
-                    "Dibatalkan: kepadatan fisik tidak terbaca, jadi jepitan aman " +
-                        "tidak bisa dihitung — tidak ada yang diubah (dibatalkan demi keamanan)",
+                    L10n.s(R.string.opt_kepadatan_layar_699ba6), false,
+                    L10n.s(R.string.opt_dibatalkan_kepadatan_fisik_tidak_34d659),
                 )
             }
             if (dpi < physical * 75 / 100 || dpi > physical * 125 / 100) {
                 return@withContext TweakResult(
-                    "Kepadatan layar", false,
-                    "Nilai $dpi dpi di luar jepitan aman 75–125% dari fisik " +
-                        "$physical dpi (${physical * 75 / 100}–${physical * 125 / 100}) — ditolak",
+                    L10n.s(R.string.opt_kepadatan_layar_699ba6), false,
+                    L10n.s(R.string.opt_nilai_dpi_di_luar_b8b5ba, dpi, physical, physical * 75 / 100, physical * 125 / 100),
                 )
             }
             if (!snapshotWm(context, SNAP_WM_DENSITY, before)) {
-                return@withContext snapshotFailedResult("Kepadatan layar")
+                return@withContext snapshotFailedResult(L10n.s(R.string.opt_kepadatan_layar_699ba6))
             }
             val r = shellArgv("wm", "density", dpi.toString())
-                ?: return@withContext TweakResult("Kepadatan layar", false, "Shizuku belum siap/terputus")
+                ?: return@withContext TweakResult(L10n.s(R.string.opt_kepadatan_layar_699ba6), false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
             val back = readWmDensityState()
             val ok = r.ok && back.readable && back.override == dpi.toString()
-            OptStore.addLog(context, "Kepadatan layar → $dpi ${if (ok) "✓" else "DITOLAK (override=${back.override})"}")
+            OptStore.addLog(context, L10n.s(R.string.opt_kepadatan_layar_03a5d4, dpi, if (ok) "✓" else L10n.s(R.string.misc_ditolak_override_7d8100, back.override)))
             if (ok) {
                 ChangeJournal.record(
                     context, FeatureLogic.JournalKind.WM_DENSITY,
-                    "Kepadatan layar $dpi dpi", SNAP_WM_DENSITY,
+                    L10n.s(R.string.opt_kepadatan_layar_dpi_6aa2e8, dpi), SNAP_WM_DENSITY,
                     before.override, before.readable, dpi.toString(),
                 )
             }
             TweakResult(
-                "Kepadatan layar", ok,
-                if (ok) "Diterapkan ✓ (override $dpi dpi)"
-                else "Terverifikasi: override=${back.override ?: "tidak ada"}" +
-                    if (back.readable) "" else " (bacaan wm gagal — belum terverifikasi)",
+                L10n.s(R.string.opt_kepadatan_layar_699ba6), ok,
+                if (ok) L10n.s(R.string.opt_diterapkan_override_dpi_971a48, dpi)
+                else L10n.s(R.string.opt_terverifikasi_override_f97126, back.override ?: L10n.s(R.string.misc_tidak_ada_368ab0), if (back.readable) "" else L10n.s(R.string.misc_bacaan_wm_gagal_belum_242bac)),
             )
         }
     }
@@ -1634,25 +1597,24 @@ object Optimizer {
         withContext(Dispatchers.IO) {
             val beforeReset = readWmDensityState()
             if (!snapshotWm(context, SNAP_WM_DENSITY, beforeReset)) {
-                return@withContext snapshotFailedResult("Kepadatan layar")
+                return@withContext snapshotFailedResult(L10n.s(R.string.opt_kepadatan_layar_699ba6))
             }
             val r = shellArgv("wm", "density", "reset")
-                ?: return@withContext TweakResult("Kepadatan layar", false, "Shizuku belum siap/terputus")
+                ?: return@withContext TweakResult(L10n.s(R.string.opt_kepadatan_layar_699ba6), false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
             val back = readWmDensityState()
             val ok = r.ok && back.readable && back.override == null
-            OptStore.addLog(context, "Kepadatan layar direset ${if (ok) "✓" else "(override masih ${back.override})"}")
+            OptStore.addLog(context, L10n.s(R.string.opt_kepadatan_layar_direset_2a348d, if (ok) "✓" else L10n.s(R.string.misc_override_masih_252234, back.override)))
             if (ok) {
                 ChangeJournal.record(
                     context, FeatureLogic.JournalKind.WM_DENSITY,
-                    "Kepadatan layar direset", SNAP_WM_DENSITY,
+                    L10n.s(R.string.opt_kepadatan_layar_direset_27abc4), SNAP_WM_DENSITY,
                     beforeReset.override, beforeReset.readable, null,
                 )
             }
             TweakResult(
-                "Kepadatan layar", ok,
-                if (ok) "Kembali ke bawaan ✓"
-                else "Override masih terbaca: ${back.override}" +
-                    if (back.readable) "" else " (bacaan wm gagal — belum terverifikasi)",
+                L10n.s(R.string.opt_kepadatan_layar_699ba6), ok,
+                if (ok) L10n.s(R.string.opt_kembali_ke_bawaan_9fac9e)
+                else L10n.s(R.string.opt_override_masih_terbaca_4e544e, back.override, if (back.readable) "" else L10n.s(R.string.misc_bacaan_wm_gagal_belum_242bac)),
             )
         }
     }
@@ -1661,39 +1623,37 @@ object Optimizer {
         withContext(Dispatchers.IO) {
             if (percent !in 70..100) {
                 return@withContext TweakResult(
-                    "Ukuran layar", false,
-                    "Persen ukuran di luar rentang aman 70–100: $percent " +
-                        "(di bawah 70% UI bisa tidak terketuk)",
+                    L10n.s(R.string.opt_ukuran_layar_e937c4), false,
+                    L10n.s(R.string.opt_persen_ukuran_di_luar_192233, percent),
                 )
             }
             val before = readWmSizeState()
             if (!snapshotWm(context, SNAP_WM_SIZE, before)) {
-                return@withContext snapshotFailedResult("Ukuran layar")
+                return@withContext snapshotFailedResult(L10n.s(R.string.opt_ukuran_layar_e937c4))
             }
             val parts = before.physical?.split("x")?.map { it.trim().toIntOrNull() }
             if (parts == null || parts.size != 2 || parts.any { it == null }) {
-                return@withContext TweakResult("Ukuran layar", false, "Ukuran fisik layar tidak terbaca di HP ini")
+                return@withContext TweakResult(L10n.s(R.string.opt_ukuran_layar_e937c4), false, L10n.s(R.string.opt_ukuran_fisik_layar_tidak_7739f6))
             }
             val w = parts[0]!! * percent / 100
             val h = parts[1]!! * percent / 100
             val target = "${w}x${h}"
             val r = shellArgv("wm", "size", target)
-                ?: return@withContext TweakResult("Ukuran layar", false, "Shizuku belum siap/terputus")
+                ?: return@withContext TweakResult(L10n.s(R.string.opt_ukuran_layar_e937c4), false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
             val back = readWmSizeState()
             val ok = r.ok && back.readable && back.override == target
-            OptStore.addLog(context, "Ukuran layar → $target ($percent%) ${if (ok) "✓" else "DITOLAK (override=${back.override})"}")
+            OptStore.addLog(context, L10n.s(R.string.opt_ukuran_layar_eb5ec3, target, percent, if (ok) "✓" else L10n.s(R.string.misc_ditolak_override_7d8100, back.override)))
             if (ok) {
                 ChangeJournal.record(
                     context, FeatureLogic.JournalKind.WM_SIZE,
-                    "Ukuran layar $target", SNAP_WM_SIZE,
+                    L10n.s(R.string.opt_ukuran_layar_036081, target), SNAP_WM_SIZE,
                     before.override, before.readable, target,
                 )
             }
             TweakResult(
-                "Ukuran layar", ok,
-                if (ok) "Diterapkan ✓ ($target)"
-                else "Terverifikasi: override=${back.override ?: "tidak ada"}" +
-                    if (back.readable) "" else " (bacaan wm gagal — belum terverifikasi)",
+                L10n.s(R.string.opt_ukuran_layar_e937c4), ok,
+                if (ok) L10n.s(R.string.opt_diterapkan_a2b774, target)
+                else L10n.s(R.string.opt_terverifikasi_override_f97126, back.override ?: L10n.s(R.string.misc_tidak_ada_368ab0), if (back.readable) "" else L10n.s(R.string.misc_bacaan_wm_gagal_belum_242bac)),
             )
         }
     }
@@ -1721,25 +1681,24 @@ object Optimizer {
         withContext(Dispatchers.IO) {
             val beforeReset = readWmSizeState()
             if (!snapshotWm(context, SNAP_WM_SIZE, beforeReset)) {
-                return@withContext snapshotFailedResult("Ukuran layar")
+                return@withContext snapshotFailedResult(L10n.s(R.string.opt_ukuran_layar_e937c4))
             }
             val r = shellArgv("wm", "size", "reset")
-                ?: return@withContext TweakResult("Ukuran layar", false, "Shizuku belum siap/terputus")
+                ?: return@withContext TweakResult(L10n.s(R.string.opt_ukuran_layar_e937c4), false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
             val back = readWmSizeState()
             val ok = r.ok && back.readable && back.override == null
-            OptStore.addLog(context, "Ukuran layar direset ${if (ok) "✓" else "(override masih ${back.override})"}")
+            OptStore.addLog(context, L10n.s(R.string.opt_ukuran_layar_direset_66486e, if (ok) "✓" else L10n.s(R.string.misc_override_masih_252234, back.override)))
             if (ok) {
                 ChangeJournal.record(
                     context, FeatureLogic.JournalKind.WM_SIZE,
-                    "Ukuran layar direset", SNAP_WM_SIZE,
+                    L10n.s(R.string.opt_ukuran_layar_direset_5111b7), SNAP_WM_SIZE,
                     beforeReset.override, beforeReset.readable, null,
                 )
             }
             TweakResult(
-                "Ukuran layar", ok,
-                if (ok) "Kembali ke bawaan ✓"
-                else "Override masih terbaca: ${back.override}" +
-                    if (back.readable) "" else " (bacaan wm gagal — belum terverifikasi)",
+                L10n.s(R.string.opt_ukuran_layar_e937c4), ok,
+                if (ok) L10n.s(R.string.opt_kembali_ke_bawaan_9fac9e)
+                else L10n.s(R.string.opt_override_masih_terbaca_4e544e, back.override, if (back.readable) "" else L10n.s(R.string.misc_bacaan_wm_gagal_belum_242bac)),
             )
         }
     }
@@ -1785,16 +1744,16 @@ object Optimizer {
             ) {
                 return@withContext TweakResult(
                     key.label, false,
-                    "Nilai '$value' di luar rentang aman kunci ini — ditolak, tidak ada yang diubah",
+                    L10n.s(R.string.opt_nilai_di_luar_rentang_fb0d53, value),
                 )
             }
             val tracked = TrackedKey(key.namespace, key.key)
             val display = when (key) {
                 FeatureLogic.COMFORT_SCREEN_OFF ->
-                    "Batas waktu layar ${FeatureLogic.screenOffLabel(value)}"
+                    L10n.s(R.string.opt_batas_waktu_layar_714f23, FeatureLogic.screenOffLabel(value))
                 FeatureLogic.COMFORT_STAY_ON ->
-                    "Tetap menyala saat dicas ${if (value == "0") "Mati" else "Aktif"}"
-                else -> "${key.label} ${if (value == "1") "Aktif" else "Mati"}"
+                    L10n.s(R.string.opt_tetap_menyala_saat_dicas_916cae, if (value == "0") L10n.s(R.string.app_mati_8dfba9) else L10n.s(R.string.appmgr_aktif_81c335))
+                else -> L10n.s(R.string.opt_comfort_display, key.label, if (value == "1") L10n.s(R.string.appmgr_aktif_81c335) else L10n.s(R.string.app_mati_8dfba9))
             }
             writeSettingVerified(context, tracked, value, display)
         }
@@ -1818,9 +1777,7 @@ object Optimizer {
             if (host == null || !isValidDnsHostname(host)) {
                 return TweakResult(
                     displayName, false,
-                    "Mode Hostname tidak dikembalikan karena hostname saat ini " +
-                        "tidak ada/tidak sah — internet bisa tampak mati. " +
-                        "Atur hostname dulu di seksi Jaringan.",
+                    L10n.s(R.string.opt_mode_hostname_tidak_dikembalikan_aa7207),
                 )
             }
         }
@@ -1858,8 +1815,8 @@ object Optimizer {
                 results += applyPreset(context, preset)
             } else {
                 results += TweakResult(
-                    "Preset terakhir", true,
-                    "Belum ada preset tercatat untuk diterapkan ulang",
+                    L10n.s(R.string.opt_preset_terakhir_cfd290), true,
+                    L10n.s(R.string.opt_belum_ada_preset_tercatat_866dff),
                     info = true,
                 )
             }
@@ -1868,17 +1825,15 @@ object Optimizer {
                 results += AppManager.applyAllProfiles(context)
             } else {
                 results += TweakResult(
-                    "Profil aplikasi", true,
-                    "Belum ada profil aplikasi tersimpan",
+                    L10n.s(R.string.opt_profil_aplikasi_f6a37b), true,
+                    L10n.s(R.string.opt_belum_ada_profil_aplikasi_2ab9be),
                     info = true,
                 )
             }
             OptStore.setBootPending(context, false)
             OptStore.addLog(
                 context,
-                "Terapkan ulang sesudah restart: " +
-                    "${results.count { it.success && !it.info }}/" +
-                    "${results.count { !it.info }} butir berhasil",
+                L10n.s(R.string.opt_terapkan_ulang_sesudah_restart_83e6cd, results.count { it.success && !it.info }, results.count { !it.info }),
             )
             results
         }

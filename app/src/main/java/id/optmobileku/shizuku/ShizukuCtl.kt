@@ -1,5 +1,8 @@
 package id.optmobileku.shizuku
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -220,12 +223,12 @@ object ShizukuCtl {
             var failure: String? = null
             try {
                 if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
-                    failure = "Service Shizuku belum jalan"
+                    failure = L10n.s(R.string.shizuku_service_shizuku_belum_jalan_e5a1a9)
                 } else {
                     val perm = runCatching { Shizuku.checkSelfPermission() }
                         .getOrDefault(PackageManager.PERMISSION_DENIED)
                     if (perm != PackageManager.PERMISSION_GRANTED) {
-                        failure = "Izin Shizuku belum diberikan"
+                        failure = L10n.s(R.string.shizuku_izin_shizuku_belum_diberikan_204b82)
                     } else if (isReady()) {
                         finishBind(generation, true, null)
                         return@execute
@@ -237,7 +240,7 @@ object ShizukuCtl {
             } catch (e: Exception) {
                 failure = e.message ?: e.toString()
             }
-            finishBind(generation, false, failure ?: "Gagal menghubungkan service Shizuku")
+            finishBind(generation, false, failure ?: L10n.s(R.string.shizuku_gagal_menghubungkan_service_shizuku_711f9b))
         }
     }
 
@@ -302,10 +305,10 @@ object ShizukuCtl {
                 }
             }
             runCatching { Shizuku.unbindUserService(args, conn, false) }
-            return "Timeout menghubungkan service Shizuku"
+            return L10n.s(R.string.shizuku_timeout_menghubungkan_service_shizuku_30fb88)
         }
-        val binder = ref.get() ?: return "Binder Shizuku null"
-        val svc = IShellService.Stub.asInterface(binder) ?: return "Binder Shizuku null"
+        val binder = ref.get() ?: return L10n.s(R.string.shizuku_binder_shizuku_null_b55969)
+        val svc = IShellService.Stub.asInterface(binder) ?: return L10n.s(R.string.shizuku_binder_shizuku_null_b55969)
         // Patok UID aplikasi ini sebagai pemilik binder ShellService
         // sebelum service dinyatakan siap (lihat IShellService.Stub).
         runCatching { svc.execArgv(arrayOf("true"), 5_000) }
@@ -314,7 +317,7 @@ object ShizukuCtl {
         }
         val linked = runCatching { binder.linkToDeath(recipient, 0); true }.getOrDefault(false)
         if (!linked || !binder.isBinderAlive) {
-            return "Binder Shizuku mati sebelum siap"
+            return L10n.s(R.string.shizuku_binder_shizuku_mati_sebelum_c03c65)
         }
         bindLock.withReentrantLock {
             service = svc
@@ -539,7 +542,7 @@ object ShizukuCtl {
         // hasil tidak pasti — perintah mungkin sempat jalan.
         clearService(runCatching { svc.asBinder() }.getOrNull(), unbindOld = false)
         val res = ShellResult(
-            "ERROR: Shizuku terputus di tengah perintah (${e.message})",
+            L10n.s(R.string.shizuku_error_shizuku_terputus_di_f4fb54, e.message),
             -2,
             binderDead = true,
         )

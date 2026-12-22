@@ -1,5 +1,8 @@
 package id.optmobileku.core
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 /**
  * Klasifikator perintah Terminal berbasis token (bukan substring).
  *
@@ -44,7 +47,7 @@ object CommandGuard {
             }
         }
         if (hasSubstitution) {
-            raise(1, "Mengandung substitusi perintah \$()/backtick yang tidak bisa dinilai pasti")
+            raise(1, L10n.s(R.string.guard_mengandung_substitusi_perintah_backtick_69e5b8))
         }
 
         // Normalisasi akalan pemisah: rm${IFS}-rf / rm$IFS-rf harus
@@ -64,9 +67,9 @@ object CommandGuard {
                     val target = tokens.getOrNull(i + 1)
                     if (target != null && target != "/dev/null" && !target.startsWith("&")) {
                         if (tok == ">") {
-                            raise(1, "Menimpa/memotong berkas: $target")
+                            raise(1, L10n.s(R.string.guard_menimpa_memotong_berkas_9aa1c5, target))
                         } else {
-                            raise(1, "Menambah isi berkas: $target")
+                            raise(1, L10n.s(R.string.guard_menambah_isi_berkas_c60403, target))
                         }
                     }
                 }
@@ -96,7 +99,7 @@ object CommandGuard {
                             }
                         }
                         if (j < tokens.size) {
-                            raise(1, "Menjalankan perintah lewat pembungkus env")
+                            raise(1, L10n.s(R.string.guard_menjalankan_perintah_lewat_pembungkus_396590))
                             idx = j
                         } else {
                             break // env tanpa perintah: baca-saja
@@ -121,7 +124,7 @@ object CommandGuard {
             if (segment.operatorBefore == "|" && verb in setOf("sh", "bash", "ash", "zsh") &&
                 previousVerb in setOf("curl", "wget")
             ) {
-                raise(2, "Mengunduh lalu langsung menjalankan skrip dari jaringan")
+                raise(2, L10n.s(R.string.guard_mengunduh_lalu_langsung_menjalankan_6af3ee))
             }
             previousVerb = verb
 
@@ -129,7 +132,7 @@ object CommandGuard {
                 val recursiveForce = ('r' in flagLetters && 'f' in flagLetters)
                 raise(
                     if (recursiveForce) 2 else 1,
-                    "Kata kerja berasal dari variabel ($rawVerb) — tidak bisa dinilai pasti",
+                    L10n.s(R.string.guard_kata_kerja_berasal_dari_60dcfe, rawVerb),
                 )
                 continue
             }
@@ -154,33 +157,33 @@ object CommandGuard {
                         it in setOf("/", "/sdcard", "/sdcard/", "~", ".", "..", "*") ||
                             it.endsWith("/*") || it == "/data" || it == "/system"
                     }
-                    val targetText = targets.joinToString(" ").ifEmpty { "(tanpa target terbaca)" }
+                    val targetText = targets.joinToString(" ").ifEmpty { L10n.s(R.string.guard_tanpa_target_terbaca_4bae9c) }
                     if (recursive || wideTarget) {
-                        raise(2, "Menghapus rekursif${if (force) " paksa" else ""}: $targetText")
+                        raise(2, L10n.s(R.string.guard_menghapus_rekursif_ed3637, if (force) L10n.s(R.string.misc_paksa_b8d655) else "", targetText))
                     } else {
-                        raise(1, "Menghapus berkas permanen: $targetText")
+                        raise(1, L10n.s(R.string.guard_menghapus_berkas_permanen_7f35e6, targetText))
                     }
                 }
                 "rmdir", "unlink", "shred", "truncate" ->
                     raise(1, "Menghapus/memotong: ${targets.joinToString(" ")}")
-                "dd" -> raise(2, "Menulis mentah ke perangkat/berkas (dd): ${args.joinToString(" ")}")
+                "dd" -> raise(2, L10n.s(R.string.guard_menulis_mentah_ke_perangkat_718975, args.joinToString(" ")))
                 "mkfs", "mke2fs", "mkfs.ext4", "mkfs.f2fs", "mkfs.vfat", "format",
                 "fdisk", "parted", "tune2fs", "resize2fs", "flash_image",
                 "wipe", "blkdiscard",
-                -> raise(2, "Memformat/menghapus partisi atau penyimpanan ($verb)")
+                -> raise(2, L10n.s(R.string.guard_memformat_menghapus_partisi_atau_20db4c, verb))
                 "reboot", "shutdown", "poweroff", "halt" ->
-                    raise(2, "HP akan ${if (verb == "reboot") "restart" else "mati"} sekarang")
+                    raise(2, L10n.s(R.string.guard_hp_akan_sekarang_d2b923, if (verb == "reboot") "restart" else L10n.s(R.string.misc_mati_b31b9b)))
                 "setprop", "resetprop" -> {
                     val key = targets.firstOrNull().orEmpty()
                     val dangerous = key.startsWith("persist.") || key.startsWith("ro.") ||
                         key in setOf("sys.powerctl", "ctl.stop", "ctl.restart") ||
                         key.startsWith("dalvik.vm") || key.startsWith("debug.")
                     if (key == "sys.powerctl") {
-                        raise(2, "Memerintahkan power/restart lewat setprop sys.powerctl")
+                        raise(2, L10n.s(R.string.guard_memerintahkan_power_restart_lewat_f4ed0a))
                     } else if (dangerous) {
-                        raise(2, "Mengubah properti sistem sensitif: $key")
+                        raise(2, L10n.s(R.string.guard_mengubah_properti_sistem_sensitif_665dfe, key))
                     } else {
-                        raise(1, "Mengubah properti sistem: $key")
+                        raise(1, L10n.s(R.string.guard_mengubah_properti_sistem_943e20, key))
                     }
                 }
                 "pm" -> classifyPm(args, "pm") { l, r -> raise(l, r) }
@@ -188,9 +191,9 @@ object CommandGuard {
                 "am" -> {
                     when (targets.firstOrNull()?.lowercase()) {
                         "force-stop", "kill", "kill-all" ->
-                            raise(1, "Menghentikan paksa aplikasi: ${targets.getOrNull(1) ?: ""}")
+                            raise(1, L10n.s(R.string.guard_menghentikan_paksa_aplikasi_162b82, targets.getOrNull(1) ?: ""))
                         "broadcast", "start", "startservice", "start-activity" ->
-                            raise(1, "Memulai komponen/broadcast: ${args.joinToString(" ")}")
+                            raise(1, L10n.s(R.string.guard_memulai_komponen_broadcast_561348, args.joinToString(" ")))
                         else -> Unit
                     }
                 }
@@ -203,9 +206,9 @@ object CommandGuard {
                                     "default_input_method", "device_provisioned",
                                 )
                             ) {
-                                raise(2, "Mengubah kunci pengaturan sensitif: $nsKey")
+                                raise(2, L10n.s(R.string.guard_mengubah_kunci_pengaturan_sensitif_7af5a7, nsKey))
                             } else {
-                                raise(1, "Mengubah pengaturan: $nsKey")
+                                raise(1, L10n.s(R.string.guard_mengubah_pengaturan_7b0162, nsKey))
                             }
                         }
                         else -> Unit // get/list baca-saja
@@ -216,37 +219,37 @@ object CommandGuard {
                     when {
                         what.contains("power") &&
                             (what.contains("shutdown") || what.contains("reboot")) ->
-                            raise(2, "HP akan mati/restart lewat svc power")
+                            raise(2, L10n.s(R.string.guard_hp_akan_mati_restart_6681cb))
                         targets.any { it.lowercase() in setOf("disable", "enable") } ->
-                            raise(1, "Mengubah layanan: svc $what")
+                            raise(1, L10n.s(R.string.guard_mengubah_layanan_svc_f05229, what))
                         else -> Unit
                     }
                 }
                 "chmod", "chown", "chgrp" -> {
                     val recursive = 'r' in flagLetters || "--recursive" in longFlags
                     if (recursive) {
-                        raise(2, "Mengubah izin/kepemilikan rekursif: ${targets.joinToString(" ")}")
+                        raise(2, L10n.s(R.string.guard_mengubah_izin_kepemilikan_rekursif_093bcb, targets.joinToString(" ")))
                     } else {
-                        raise(1, "Mengubah izin/kepemilikan: ${targets.joinToString(" ")}")
+                        raise(1, L10n.s(R.string.guard_mengubah_izin_kepemilikan_22fb32, targets.joinToString(" ")))
                     }
                 }
                 "mv" -> raise(1, "Memindah/menimpa: ${targets.joinToString(" → ")}")
                 "tee" -> {
                     val files = targets.filter { it != "/dev/null" }
                     if (files.isNotEmpty()) {
-                        raise(1, "Menulis/menimpa berkas lewat tee: ${files.joinToString(" ")}")
+                        raise(1, L10n.s(R.string.guard_menulis_menimpa_berkas_lewat_1202a1, files.joinToString(" ")))
                     }
                 }
                 "cp", "install", "ln" -> {
                     if (targets.firstOrNull() == "/dev/null" && targets.size > 1) {
-                        raise(1, "Menimpa berkas dengan isi kosong (cp /dev/null): ${targets.drop(1).joinToString(" ")}")
+                        raise(1, L10n.s(R.string.guard_menimpa_berkas_dengan_isi_b53f0d, targets.drop(1).joinToString(" ")))
                     } else if (targets.any { it.startsWith("/system") || it.startsWith("/data/") }) {
-                        raise(1, "Menyalin ke lokasi sistem/data: ${targets.joinToString(" ")}")
+                        raise(1, L10n.s(R.string.guard_menyalin_ke_lokasi_sistem_bdaef5, targets.joinToString(" ")))
                     }
                 }
                 "find" -> {
                     when {
-                        "-delete" in args -> raise(2, "Menghapus semua hasil find: ${targets.firstOrNull() ?: ""}")
+                        "-delete" in args -> raise(2, L10n.s(R.string.guard_menghapus_semua_hasil_find_e169b9, targets.firstOrNull() ?: ""))
                         args.any { it in setOf("-exec", "-execdir", "-ok", "-okdir") } -> {
                             val at = args.indexOfFirst {
                                 it in setOf("-exec", "-execdir", "-ok", "-okdir")
@@ -260,36 +263,36 @@ object CommandGuard {
                             if (execVerb == "rm") {
                                 raise(
                                     if (recursiveForce) 2 else 2,
-                                    "Menghapus lewat find ${args[at]} rm",
+                                    L10n.s(R.string.guard_menghapus_lewat_find_rm_2beaab, args[at]),
                                 )
                             } else {
-                                raise(1, "Menjalankan perintah per hasil find (${args[at]})")
+                                raise(1, L10n.s(R.string.guard_menjalankan_perintah_per_hasil_91ac32, args[at]))
                             }
                         }
                         else -> Unit
                     }
                 }
-                "curl", "wget" -> raise(1, "Mengunduh dari jaringan ($verb) — periksa alamat tujuannya")
+                "curl", "wget" -> raise(1, L10n.s(R.string.guard_mengunduh_dari_jaringan_periksa_dc2de5, verb))
                 "sh", "bash", "ash", "zsh", "source", "." -> {
                     val cIdx = args.indexOf("-c")
                     if (cIdx >= 0 && args.getOrNull(cIdx + 1) != null) {
                         val inner = classify(args[cIdx + 1])
                         inner.reasons.forEach { raise(inner.level, it) }
-                        raise(1, "Menjalankan shell bersarang ($verb -c)")
+                        raise(1, L10n.s(R.string.guard_menjalankan_shell_bersarang_c_29b94a, verb))
                     } else if (targets.isNotEmpty()) {
-                        raise(1, "Menjalankan skrip: ${targets.joinToString(" ")}")
+                        raise(1, L10n.s(R.string.guard_menjalankan_skrip_d218f9, targets.joinToString(" ")))
                     } else {
-                        raise(1, "Membuka shell interaktif ($verb) — bisa menggantung sampai timeout")
+                        raise(1, L10n.s(R.string.guard_membuka_shell_interaktif_bisa_396c00, verb))
                     }
                 }
                 "eval" -> {
                     val inner = classify(args.joinToString(" "))
                     inner.reasons.forEach { raise(inner.level, it) }
-                    raise(1, "eval menjalankan teks sebagai perintah — tidak bisa dinilai pasti")
+                    raise(1, L10n.s(R.string.guard_eval_menjalankan_teks_sebagai_f01525))
                 }
                 "sed" -> {
                     if ('i' in flagLetters) {
-                        raise(1, "Mengubah berkas di tempat (sed -i): ${targets.joinToString(" ")}")
+                        raise(1, L10n.s(R.string.guard_mengubah_berkas_di_tempat_5c48b9, targets.joinToString(" ")))
                     }
                 }
                 "awk", "gawk", "mawk" -> {
@@ -306,43 +309,43 @@ object CommandGuard {
                     }
                     val inner = args.drop(j)
                     if (inner.isEmpty()) {
-                        raise(1, "xargs menjalankan perintah dari input — periksa perintah tujuannya")
+                        raise(1, L10n.s(R.string.guard_xargs_input))
                     } else {
                         val innerVerdict = classify(inner.joinToString(" "))
                         innerVerdict.reasons.forEach { raise(innerVerdict.level, it) }
-                        raise(1, "xargs menjalankan perintah dari input: ${inner.joinToString(" ")}")
+                        raise(1, L10n.s(R.string.guard_xargs_input_cmd, inner.joinToString(" ")))
                     }
                 }
                 "kill", "killall", "pkill" ->
-                    raise(1, "Membunuh proses: ${targets.joinToString(" ")}")
+                    raise(1, L10n.s(R.string.guard_membunuh_proses_e52f74, targets.joinToString(" ")))
                 "stop", "start", "restart" ->
-                    raise(1, "Mengubah layanan init: $verb ${targets.joinToString(" ")}")
+                    raise(1, L10n.s(R.string.guard_mengubah_layanan_init_ffabc0, verb, targets.joinToString(" ")))
                 "mount", "umount", "insmod", "rmmod", "losetup", "iptables",
                 "ip6tables", "setenforce", "load_policy",
-                -> raise(2, "Mengubah keadaan sistem tingkat rendah ($verb)")
+                -> raise(2, L10n.s(R.string.guard_mengubah_keadaan_sistem_tingkat_0ec70e, verb))
                 "wm" -> {
                     val sub = targets.firstOrNull()?.lowercase()
                     if (sub in setOf("size", "density", "overscan") &&
                         targets.getOrNull(1)?.lowercase() != "reset"
                     ) {
-                        raise(1, "Mengubah ukuran/kepadatan layar (wm $sub) — tampilan bisa kacau")
+                        raise(1, L10n.s(R.string.guard_mengubah_ukuran_kepadatan_layar_26c8aa, sub))
                     }
                 }
                 "locksettings", "dpm" ->
-                    raise(2, "Mengubah kunci layar/admin perangkat ($verb)")
+                    raise(2, L10n.s(R.string.guard_mengubah_kunci_layar_admin_72d44d, verb))
                 "service" -> {
                     if (targets.firstOrNull()?.lowercase() == "call") {
-                        raise(1, "Memanggil layanan sistem mentah (service call)")
+                        raise(1, L10n.s(R.string.guard_memanggil_layanan_sistem_mentah_3c3397))
                     }
                 }
-                "monkey" -> raise(1, "Mengirim input acak ke aplikasi (monkey)")
+                "monkey" -> raise(1, L10n.s(R.string.guard_mengirim_input_acak_ke_2aa898))
                 "input" -> Unit
                 "appops" -> {
                     if (targets.firstOrNull()?.lowercase() == "set") {
-                        raise(1, "Mengubah AppOps: ${targets.drop(1).joinToString(" ")}")
+                        raise(1, L10n.s(R.string.guard_mengubah_appops_43fcc8, targets.drop(1).joinToString(" ")))
                     }
                 }
-                "su" -> raise(1, "Mencoba beralih pengguna (su) — shell Shizuku bukan root")
+                "su" -> raise(1, L10n.s(R.string.guard_mencoba_beralih_pengguna_su_7d95ea))
                 else -> Unit
             }
         }
@@ -354,15 +357,15 @@ object CommandGuard {
         val sub = targets.firstOrNull()?.lowercase() ?: return
         val pkg = targets.lastOrNull()?.takeIf { it != sub } ?: ""
         when (sub) {
-            "uninstall" -> raise(2, "Mencopot aplikasi ($label uninstall): $pkg")
-            "clear" -> raise(2, "Menghapus semua data aplikasi ($label clear): $pkg")
+            "uninstall" -> raise(2, L10n.s(R.string.guard_mencopot_aplikasi_uninstall_677455, label, pkg))
+            "clear" -> raise(2, L10n.s(R.string.guard_menghapus_semua_data_aplikasi_f3038c, label, pkg))
             "disable", "disable-user", "disable-until-used", "suspend", "hide" ->
-                raise(1, "Menonaktifkan/membekukan aplikasi ($label $sub): $pkg")
+                raise(1, L10n.s(R.string.guard_menonaktifkan_membekukan_aplikasi_8bb46d, label, sub, pkg))
             "revoke", "grant", "set-permission-flags" ->
-                raise(1, "Mengubah izin aplikasi ($label $sub): $pkg")
-            "trim-caches" -> raise(1, "Memangkas cache semua aplikasi")
+                raise(1, L10n.s(R.string.guard_mengubah_izin_aplikasi_51d847, label, sub, pkg))
+            "trim-caches" -> raise(1, L10n.s(R.string.guard_memangkas_cache_semua_aplikasi_c82c48))
             "install", "install-existing", "enable", "unsuspend", "unhide" ->
-                raise(1, "Mengubah keadaan aplikasi ($label $sub): $pkg")
+                raise(1, L10n.s(R.string.guard_mengubah_keadaan_aplikasi_ad947d, label, sub, pkg))
             else -> Unit // list/path/dump/get-* baca-saja
         }
     }
@@ -375,12 +378,12 @@ object CommandGuard {
             "package" -> classifyPm(targets.drop(1), "cmd package", raise)
             "appops" -> {
                 if (sub == "set" || sub == "reset") {
-                    raise(1, "Mengubah AppOps: ${targets.drop(2).joinToString(" ")}")
+                    raise(1, L10n.s(R.string.guard_mengubah_appops_ed353e, targets.drop(2).joinToString(" ")))
                 }
             }
             "deviceidle" -> {
                 if (args.any { it.startsWith("+") || it.startsWith("-") }) {
-                    raise(1, "Mengubah pengecualian Doze: ${args.joinToString(" ")}")
+                    raise(1, L10n.s(R.string.guard_mengubah_pengecualian_doze_05bdfb, args.joinToString(" ")))
                 }
             }
             "netpolicy", "wifi", "data", "bluetooth", "nfc", "location",
@@ -391,7 +394,7 @@ object CommandGuard {
                     "list", "get", "dump", "show", "status", "help", null,
                 )
                 if (!readOnly) {
-                    raise(1, "Mengubah layanan sistem: cmd ${targets.joinToString(" ")}")
+                    raise(1, L10n.s(R.string.guard_mengubah_layanan_sistem_cmd_71e6a3, targets.joinToString(" ")))
                 }
             }
             else -> Unit

@@ -1,5 +1,8 @@
 package id.optmobileku.ui
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -642,9 +645,9 @@ fun NeoSwitchPill(
 ) {
     val p = LocalOptPalette.current
     val stateText = when (on) {
-        true -> "aktif"
+        true -> L10n.s(R.string.theme_aktif_6d4412)
         false -> "nonaktif"
-        null -> "belum terbaca"
+        null -> L10n.s(R.string.app_belum_terbaca_475067)
     }
     val fill by animateColorAsState(
         targetValue = when (on) {
@@ -676,8 +679,8 @@ fun NeoSwitchPill(
     ) {
         Text(
             when (on) {
-                true -> "Aktif"
-                false -> "Mati"
+                true -> L10n.s(R.string.appmgr_aktif_81c335)
+                false -> L10n.s(R.string.app_mati_8dfba9)
                 null -> "?"
             },
             fontWeight = FontWeight.ExtraBold,
@@ -719,14 +722,14 @@ fun Modifier.liveResults(): Modifier = semantics { liveRegion = LiveRegionMode.P
 
 fun formatBytes(bytes: Long): String {
     if (bytes < 0) return "-"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    val units = arrayOf(L10n.s(R.string.theme_b_9d5ed6), L10n.s(R.string.theme_kb_ab57fd), L10n.s(R.string.theme_mb_8d8fcc), L10n.s(R.string.theme_gb_79cba1), L10n.s(R.string.theme_tb_ff8844))
     var v = bytes.toDouble()
     var i = 0
     while (v >= 1024 && i < units.lastIndex) {
         v /= 1024
         i++
     }
-    return if (i == 0) "$bytes B" else String.format("%.1f %s", v, units[i])
+    return if (i == 0) L10n.s(R.string.appmgr_b_6bce04, bytes) else String.format(L10n.locale(), "%.1f %s", v, units[i])
 }
 
 /** Garis pemisah antar-baris di dalam satu kartu kelompok. */
@@ -863,8 +866,8 @@ fun NeoAccordion(
                 .optCardSurface(CardSurface)
                 .semantics(mergeDescendants = true) {
                     contentDescription = title +
-                        if (expanded) ", terbuka. Ketuk untuk menutup"
-                        else ", tertutup. Ketuk untuk membuka"
+                        if (expanded) L10n.s(R.string.theme_terbuka_ketuk_untuk_menutup_18ad17)
+                        else L10n.s(R.string.theme_tertutup_ketuk_untuk_membuka_07846c)
                 }
                 .clickable(role = Role.Button) { onToggle() }
                 .padding(horizontal = 16.dp, vertical = 12.dp),

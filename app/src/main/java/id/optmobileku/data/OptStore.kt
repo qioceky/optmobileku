@@ -1,5 +1,8 @@
 package id.optmobileku.data
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import android.os.Build
 import id.optmobileku.BuildConfig
@@ -138,7 +141,7 @@ object OptStore {
         if (blocked.exists()) {
             val reason = runCatching { blocked.readText().trim() }.getOrDefault("")
             return SnapshotLoad.Blocked(
-                reason.ifBlank { "Snapshot rusak dan terkarantina; Pulihkan Semua tidak tersedia." },
+                reason.ifBlank { L10n.s(R.string.store_snapshot_rusak_dan_terkarantina_ddeb93) },
             )
         }
         val main = snapshotFile(context)
@@ -152,15 +155,12 @@ object OptStore {
                     writeSnapshotAtomic(context, bakJson, keepBak = true)
                     setNotice(
                         context,
-                        "File snapshot utama hilang; snapshot dipulihkan dari cadangan (.bak). " +
-                            "Periksa Pulihkan Semua bila ragu.",
+                        L10n.s(R.string.store_file_snapshot_utama_hilang_65b863),
                     )
                     return SnapshotLoad.Ok(bakJson)
                 }
                 // Cadangan ada tapi korup: ini bukan "belum ada snapshot".
-                val reason = "Snapshot utama hilang dan cadangan (.bak) rusak. " +
-                    "Pulihkan Semua tidak tersedia dan perubahan baru diblokir. " +
-                    "Pilih \"Mulai Snapshot Baru\" di Beranda bila sadar jalan pulang lama hilang."
+                val reason = L10n.s(R.string.store_snapshot_utama_hilang_dan_bb7fd8)
                 runCatching { blocked.writeText(reason) }
                 return SnapshotLoad.Blocked(reason)
             }
@@ -181,19 +181,12 @@ object OptStore {
             if (writeSnapshotAtomic(context, bakJson, keepBak = true)) {
                 setNotice(
                     context,
-                    "Snapshot rusak terdeteksi dan dikarantina" +
-                        (quarantined?.let { " sebagai $it" } ?: "") +
-                        "; snapshot dipulihkan dari cadangan (.bak) generasi sebelumnya. " +
-                        "Nilai asal paling baru mungkin tidak ikut — periksa sebelum Pulihkan Semua.",
+                    L10n.s(R.string.store_snapshot_rusak_terdeteksi_dan_8d18a8, (quarantined?.let { " sebagai $it" } ?: "")),
                 )
                 return SnapshotLoad.Ok(bakJson)
             }
         }
-        val reason = "Snapshot rusak" +
-            (quarantined?.let { " (dikarantina sebagai $it)" } ?: "") +
-            " dan tidak ada cadangan yang sah. Pulihkan Semua tidak tersedia dan " +
-            "perubahan baru diblokir agar nilai asal tidak tertimpa. " +
-            "Pilih \"Mulai Snapshot Baru\" di Beranda bila sadar jalan pulang lama hilang."
+        val reason = L10n.s(R.string.store_snapshot_rusak_dan_tidak_b9bb59, (quarantined?.let { L10n.s(R.string.misc_dikarantina_sebagai_0a5254, it) } ?: ""))
         runCatching { blocked.writeText(reason) }
         return SnapshotLoad.Blocked(reason)
     }
@@ -268,7 +261,7 @@ object OptStore {
         }
         runCatching { snapshotBlockedFile(context).delete() }
         runCatching { snapshotNoticeFile(context).delete() }
-        addLog(context, "Snapshot korup: user memilih mulai snapshot baru (file rusak tetap terkarantina)")
+        addLog(context, L10n.s(R.string.store_snapshot_korup_user_memilih_35bdde))
     }
 
     /**
@@ -495,20 +488,20 @@ object OptStore {
     /** Ganti pola rahasia umum dengan [tersamar]. Aman dipanggil berulang. */
     fun redactSecrets(text: String): String {
         var out = text
-        out = PEM_BLOCK.replace(out, "[tersamar: blok kunci privat]")
-        out = PEM_UNTERMINATED.replace(out, "[tersamar: blok kunci privat]")
-        out = COOKIE_HEADER.replace(out) { it.groupValues[1] + " [tersamar]" }
+        out = PEM_BLOCK.replace(out, L10n.s(R.string.store_redacted_private_key))
+        out = PEM_UNTERMINATED.replace(out, L10n.s(R.string.store_redacted_private_key))
+        out = COOKIE_HEADER.replace(out) { it.groupValues[1] + " " + L10n.s(R.string.store_redacted) }
         out = SECRET_QUOTED.replace(out) {
-            it.groupValues[1] + it.groupValues[2] + "[tersamar]"
+            it.groupValues[1] + it.groupValues[2] + L10n.s(R.string.store_redacted)
         }
-        out = URL_CREDENTIALS.replace(out) { it.groupValues[1] + "[tersamar]@" }
-        out = AUTH_HEADER.replace(out) { it.groupValues[1] + " [tersamar]" }
-        out = SECRET_FLAG.replace(out) { it.groupValues[1] + "[tersamar]" }
+        out = URL_CREDENTIALS.replace(out) { it.groupValues[1] + L10n.s(R.string.store_redacted) + "@" }
+        out = AUTH_HEADER.replace(out) { it.groupValues[1] + " " + L10n.s(R.string.store_redacted) }
+        out = SECRET_FLAG.replace(out) { it.groupValues[1] + L10n.s(R.string.store_redacted) }
         out = SECRET_KEY_VALUE.replace(out) {
-            it.groupValues[1] + it.groupValues[2] + "[tersamar]"
+            it.groupValues[1] + it.groupValues[2] + L10n.s(R.string.store_redacted)
         }
-        out = MAC_ADDRESS.replace(out, "[tersamar]")
-        out = LONG_TOKEN.replace(out, "[tersamar]")
+        out = MAC_ADDRESS.replace(out, L10n.s(R.string.store_redacted))
+        out = LONG_TOKEN.replace(out, L10n.s(R.string.store_redacted))
         return out
     }
 
@@ -520,7 +513,7 @@ object OptStore {
     private const val EXEC_OUTPUT_CAP = 1000
 
     private fun nowStamp(): String =
-        SimpleDateFormat("dd-MM HH:mm", Locale.US).format(Date())
+        SimpleDateFormat("dd-MM HH:mm", L10n.locale()).format(Date())
 
     /**
      * Tambah teks ke berkas log lalu pangkas HANYA bila ukuran berkas
@@ -591,14 +584,14 @@ object OptStore {
         runCatching {
             val sb = StringBuilder()
             sb.append("[${nowStamp()}] \$ ").append(redactSecrets(cmd)).append('\n')
-            sb.append("  exit=").append(exitCode?.toString() ?: "TIDAK-JALAN (Shizuku belum siap)")
+            sb.append("  exit=").append(exitCode?.toString() ?: L10n.s(R.string.store_tidak_jalan_shizuku_belum_686ce3))
                 .append(" • ").append(durationMs).append("ms\n")
             val out = redactSecrets(output).trim()
             if (out.isEmpty()) {
-                sb.append("  out> (kosong)\n")
+                sb.append(L10n.s(R.string.store_out_kosong_c88124))
             } else {
                 val shown = if (out.length > EXEC_OUTPUT_CAP) {
-                    out.take(EXEC_OUTPUT_CAP) + "\n  …(output dipotong; total ${out.length} karakter)"
+                    out.take(EXEC_OUTPUT_CAP) + L10n.s(R.string.store_output_dipotong_total_karakter_fa7682, out.length)
                 } else {
                     out
                 }
@@ -661,15 +654,14 @@ object OptStore {
             if (bakJson != null && writeJsonAtomic(context, name, bakJson, keepBak = true)) {
                 setNotice(
                     context,
-                    "Data $name rusak terdeteksi, dikarantina, dan dipulihkan dari cadangan (.bak).",
+                    L10n.s(R.string.store_data_rusak_terdeteksi_dikarantina_e4aa68, name),
                 )
                 return JsonLoad.Ok(bakJson)
             }
         }
         setNotice(
             context,
-            "Data $name rusak dan dikarantina tanpa cadangan sah. " +
-                "Profil aplikasi tidak bisa dipulihkan otomatis dari data itu.",
+            L10n.s(R.string.store_data_rusak_dan_dikarantina_606969, name),
         )
         return JsonLoad.Corrupt
     }
@@ -806,19 +798,19 @@ object OptStore {
      * dipilih karena log yang ditempel ke chat rawan terpotong.
      */
     fun buildExportText(context: Context): String {
-        val stamp = SimpleDateFormat("dd-MM-yyyy HH:mm:ss", Locale.US).format(Date())
+        val stamp = SimpleDateFormat("dd-MM-yyyy HH:mm:ss", L10n.locale()).format(Date())
         return buildString {
-            appendLine("Opt Mobileku — Ekspor Log")
+            appendLine(L10n.s(R.string.store_opt_mobileku_ekspor_log_25e7f5))
             appendLine("Diekspor: $stamp")
-            appendLine("Aplikasi: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})")
-            appendLine("Perangkat: ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-            appendLine("Preset aktif: ${getPreset(context)}")
+            appendLine(L10n.s(R.string.store_aplikasi_v_code_5b849b, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
+            appendLine(L10n.s(R.string.store_perangkat_29c882, Build.MANUFACTURER, Build.MODEL))
+            appendLine(L10n.s(R.string.store_android_sdk_e16460, Build.VERSION.RELEASE, Build.VERSION.SDK_INT))
+            appendLine(L10n.s(R.string.store_preset_aktif_7a66cc, getPreset(context)))
             appendLine()
-            appendLine("=== LOG PERUBAHAN ===")
+            appendLine(L10n.s(R.string.store_log_perubahan_0eb02b))
             appendLine(redactSecrets(readLog(context).joinToString("\n")))
             appendLine()
-            appendLine("=== LOG EKSEKUSI (perintah + exit + output, rahasia tersamar) ===")
+            appendLine(L10n.s(R.string.store_log_eksekusi_perintah_exit_ac606f))
             appendLine(redactSecrets(readExecLog(context).joinToString("\n")))
         }
     }
@@ -828,8 +820,7 @@ object OptStore {
         return when (val load = loadSnapshot(context)) {
             is SnapshotLoad.Ok -> runCatching { load.json.toString(2) }.getOrDefault("{}")
             is SnapshotLoad.Blocked ->
-                "{\n  \"peringatan\": \"Snapshot rusak/terkarantina — isi asal tidak tersedia. " +
-                    "Lihat pemberitahuan di Beranda.\"\n}"
+                L10n.s(R.string.store_snapshot_warning_json)
             SnapshotLoad.Missing -> "{}"
         }
     }
@@ -865,29 +856,26 @@ object OptStore {
             is SnapshotLoad.Ok -> load.json
             SnapshotLoad.Missing -> JSONObject()
             is SnapshotLoad.Blocked -> return null to
-                "Snapshot rusak/terkarantina — ekspor dibatalkan agar cadangan " +
-                    "tidak berisi data kosong yang menyesatkan. ${load.reason}"
+                L10n.s(R.string.store_snapshot_rusak_terkarantina_ekspor_d4be0f, load.reason)
         }
         val profiles = when (val load = loadJsonFile(context, PROFILES_FILE)) {
             is JsonLoad.Ok -> load.json
             JsonLoad.Missing -> JSONObject()
             JsonLoad.Corrupt -> return null to
-                "Data profil aplikasi rusak/terkarantina — ekspor dibatalkan."
+                L10n.s(R.string.store_data_profil_aplikasi_rusak_02e509)
         }
         val trio = when (val load = loadJsonFile(context, PROFILE_SNAP_FILE)) {
             is JsonLoad.Ok -> load.json
             JsonLoad.Missing -> JSONObject()
             JsonLoad.Corrupt -> return null to
-                "Data keadaan asal profil profil rusak/terkarantina — ekspor dibatalkan."
+                L10n.s(R.string.store_data_keadaan_asal_profil_5ea38f)
         }
         val journal = JournalStore.rawForExport(context)
             ?: return null to
-                "Jurnal perubahan rusak/terkarantina — ekspor dibatalkan agar " +
-                "cadangan tidak kehilangan riwayat urungkan diam-diam."
+                L10n.s(R.string.store_jurnal_perubahan_rusak_terkarantina_90a125)
         val restrictions = RestrictionStore.rawForExport(context)
             ?: return null to
-                "Data keadaan asal pembatasan per aplikasi rusak/terkarantina — " +
-                "ekspor dibatalkan."
+                L10n.s(R.string.store_data_keadaan_asal_pembatasan_0eeee2)
         // Salinan dalam: pemanggil boleh menyaring tanpa mengubah cache load.
         return LocalBackupData(
             JSONObject(snapshot.toString()),
@@ -949,7 +937,7 @@ object OptStore {
         // Pagar terakhir di lapisan penyimpanan, walau envelope sudah
         // memvalidasi: bentuk snapshot harus string/null per entri.
         if (parseSnapshot(snapshot.toString()) == null) {
-            return "Isi snapshot impor tidak sah — tidak ada data yang diubah."
+            return L10n.s(R.string.store_isi_snapshot_impor_tidak_0f0113)
         }
         // Berkas .bak ikut transaksi: sesudah impor sukses, .bak harus
         // berisi generasi IMPOR (bukan generasi pra-impor yang bisa
@@ -977,10 +965,9 @@ object OptStore {
         fun failImport(): String {
             val restored = rollback()
             return if (restored) {
-                "Impor gagal saat menulis data — data lama dikembalikan utuh, tidak ada yang berubah."
+                L10n.s(R.string.store_impor_gagal_saat_menulis_41b6a6)
             } else {
-                "Impor gagal saat menulis data dan pengembalian data lama tidak " +
-                    "terverifikasi penuh — periksa pemberitahuan snapshot di Beranda."
+                L10n.s(R.string.store_impor_gagal_saat_menulis_a20a47)
             }
         }
 
@@ -1016,13 +1003,9 @@ object OptStore {
         if (!bakOk) return failImport()
         addLog(
             context,
-            "Impor cadangan berkas: ${snapshot.length()} entri snapshot, " +
-                "${profiles.length()} profil, ${profileSnapshots.length()} keadaan asal profil" +
-                (journal?.let {
-                    ", ${it.optJSONArray("entries")?.length() ?: 0} entri jurnal"
-                } ?: " (jurnal lokal dipertahankan, berkas format lama)") +
-                (appRestrictions?.let { ", ${it.length()} pembatasan per aplikasi" } ?: "") +
-                " (data saja, pengaturan tidak langsung diterapkan)",
+            L10n.s(R.string.store_impor_cadangan_berkas_entri_af29d0, snapshot.length(), profiles.length(), profileSnapshots.length(), (journal?.let {
+                    L10n.s(R.string.misc_entri_jurnal_927fbc, it.optJSONArray("entries")?.length() ?: 0)
+                } ?: L10n.s(R.string.misc_jurnal_lokal_dipertahankan_berkas_d6a4ee)), (appRestrictions?.let { L10n.s(R.string.misc_pembatasan_per_aplikasi_1e1ece, it.length()) } ?: "")),
         )
         return null
     }
@@ -1054,9 +1037,78 @@ object OptStore {
 
     // ---------- Preset aktif ----------
 
-    fun getPreset(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_PRESET, "Belum ada") ?: "Belum ada"
+    /**
+     * Keadaan preset aktif sebagai KODE enum (v1.0.0), bukan teks
+     * label: label diterjemahkan, kode tidak. Tile dan UI membaca
+     * kode ini; teks hanya untuk tampil lewat [getPreset].
+     */
+    enum class PresetState(val labelRes: Int) {
+        NONE(R.string.store_belum_ada_3ea774),
+        HEMAT(R.string.feat_hemat_baterai_cffeef),
+        SEIMBANG(R.string.opt_seimbang_7ab892),
+        PERFORMA(R.string.opt_performa_game_82a0aa),
+        KUSTOM(R.string.feat_kustom_4aec91),
+        RESTORED(R.string.opt_belum_ada_sudah_dipulihkan_e0be55),
+        PARTLY_RESTORED(R.string.opt_sebagian_dipulihkan_7f8cbe),
+        ;
+
+        val label: String get() = L10n.s(labelRes)
+    }
+
+    private const val KEY_PRESET_CODE = "preset_aktif_kode"
+    private const val KEY_PRESET_PARTIAL = "preset_aktif_sebagian"
+
+    /**
+     * Kode preset aktif + flag sebagian. Nilai lama (label Indonesia
+     * di KEY_PRESET, format sebelum v1.0.0) dimigrasikan sekali baca
+     * ke kode; sesudah itu label lama tidak dibandingkan lagi.
+     */
+    fun getPresetState(context: Context): Pair<PresetState, Boolean> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val code = prefs.getString(KEY_PRESET_CODE, null)
+        if (code != null) {
+            val state = PresetState.entries.firstOrNull { it.name == code }
+                ?: PresetState.NONE
+            return state to prefs.getBoolean(KEY_PRESET_PARTIAL, false)
+        }
+        val legacy = prefs.getString(KEY_PRESET, null) ?: return PresetState.NONE to false
+        val partial = legacy.endsWith(" (sebagian)")
+        val base = legacy.removeSuffix(" (sebagian)")
+        val state = when (base) {
+            "Hemat Baterai" -> PresetState.HEMAT
+            "Seimbang" -> PresetState.SEIMBANG
+            "Performa / Game" -> PresetState.PERFORMA
+            "Kustom" -> PresetState.KUSTOM
+            "Belum ada (sudah dipulihkan)" -> PresetState.RESTORED
+            "Sebagian dipulihkan" -> PresetState.PARTLY_RESTORED
+            else -> PresetState.NONE
+        }
+        setPresetState(context, state, partial && state != PresetState.NONE)
+        return state to (partial && state != PresetState.NONE)
+    }
+
+    fun setPresetState(context: Context, state: PresetState, partial: Boolean = false) {
+        // commit(): kode preset adalah keadaan yang dibaca tile; jangan
+        // hilang hanya karena proses mati sebelum apply() ter-flush.
+        // Pemanggil berada di IO (preset/pulihkan) atau aksi UI singkat.
+        runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_PRESET_CODE, state.name)
+                .putBoolean(KEY_PRESET_PARTIAL, partial)
+                .commit()
+        }
+    }
+
+    /** Label preset aktif dalam bahasa saat ini, hanya untuk tampil. */
+    fun getPreset(context: Context): String {
+        val (state, partial) = getPresetState(context)
+        return if (partial) {
+            state.label + L10n.s(R.string.opt_sebagian_74fdea)
+        } else {
+            state.label
+        }
+    }
 
     // ---------- Preset terakhir + pengingat restart (v1.0.0) ----------
 
@@ -1129,13 +1181,4 @@ object OptStore {
         return last >= 0 && bootCount > last
     }
 
-    fun setPreset(context: Context, name: String) {
-        // commit(): label preset adalah keadaan yang dibaca tile; jangan
-        // hilang hanya karena proses mati sebelum apply() ter-flush.
-        // Pemanggil berada di IO (preset/pulihkan) atau aksi UI singkat.
-        runCatching {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString(KEY_PRESET, name).commit()
-        }
-    }
 }

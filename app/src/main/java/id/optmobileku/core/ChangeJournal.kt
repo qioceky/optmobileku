@@ -1,5 +1,8 @@
 package id.optmobileku.core
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import id.optmobileku.core.FeatureLogic.JournalEntry
 import id.optmobileku.core.FeatureLogic.JournalKind
@@ -139,9 +142,7 @@ object ChangeJournal {
         if (!JournalStore.append(context, entry)) {
             OptStore.addLog(
                 context,
-                "Jurnal perubahan gagal dicatat untuk \"${entry.label}\" — " +
-                    "aksi tetap berlaku, urungkan untuk aksi ini tidak tersedia; " +
-                    "Pulihkan Semua tetap jalan pulang utama",
+                L10n.s(R.string.journal_jurnal_perubahan_gagal_dicatat_285daf, entry.label),
             )
         }
     }
@@ -178,9 +179,8 @@ object ChangeJournal {
                 return@withContext UndoOutcome.Failed(
                     listOf(
                         TweakResult(
-                            "Urungkan", false,
-                            "Jurnal perubahan rusak/terkarantina — urungkan tidak " +
-                                "tersedia. Pulihkan Semua tetap bisa dipakai.",
+                            L10n.s(R.string.journal_urungkan_692062), false,
+                            L10n.s(R.string.journal_jurnal_perubahan_rusak_terkarantina_31788c),
                         ),
                     ),
                 )
@@ -189,24 +189,22 @@ object ChangeJournal {
                 ?: return@withContext UndoOutcome.Failed(
                     listOf(
                         TweakResult(
-                            "Urungkan", false,
-                            "Entri jurnal tidak ditemukan (mungkin sudah terbuang " +
-                                "melewati batas ${JournalStore.MAX_ENTRIES} entri).",
+                            L10n.s(R.string.journal_urungkan_692062), false,
+                            L10n.s(R.string.journal_entri_jurnal_tidak_ditemukan_4aa54b, JournalStore.MAX_ENTRIES),
                         ),
                     ),
                 )
             if (entry.undone) {
                 return@withContext UndoOutcome.Failed(
-                    listOf(TweakResult("Urungkan ${entry.label}", false, "Sudah pernah diurungkan.")),
+                    listOf(TweakResult(L10n.s(R.string.journal_urungkan_dc95e3, entry.label), false, L10n.s(R.string.journal_sudah_pernah_diurungkan_f80357))),
                 )
             }
             if (!entry.undoable) {
                 return@withContext UndoOutcome.Failed(
                     listOf(
                         TweakResult(
-                            "Urungkan ${entry.label}", false,
-                            "Aksi ini tidak bisa diurungkan (cache yang dibersihkan " +
-                                "tidak bisa dikembalikan).",
+                            L10n.s(R.string.journal_urungkan_dc95e3, entry.label), false,
+                            L10n.s(R.string.journal_aksi_ini_tidak_bisa_c17407),
                         ),
                     ),
                 )
@@ -220,22 +218,16 @@ object ChangeJournal {
                 val (known, current) = currentValue(context, leaf)
                 when (val decision = FeatureLogic.undoDecision(leaf, current, known)) {
                     is FeatureLogic.UndoDecision.Conflict -> conflicts +=
-                        "${leaf.label}: nilai sekarang " +
-                        (if (known) (current ?: "(tidak ada)") else "tidak terbaca") +
-                        ", sesudah aksi itu ${leaf.after ?: "(tidak ada)"}"
+                        L10n.s(R.string.journal_nilai_sekarang_sesudah_aksi_281771, leaf.label, (if (known) (current ?: L10n.s(R.string.feat_tidak_ada_92ac0d)) else L10n.s(R.string.misc_tidak_terbaca_5af912)), leaf.after ?: L10n.s(R.string.feat_tidak_ada_92ac0d))
                     FeatureLogic.UndoDecision.BeforeUnknown -> conflicts +=
-                        "${leaf.label}: nilai sebelum aksi tidak tercatat, " +
-                        "jadi urungkan tidak punya tujuan yang pasti"
+                        L10n.s(R.string.journal_nilai_sebelum_aksi_tidak_9b9865, leaf.label)
                     else -> Unit
                 }
             }
             if (conflicts.isNotEmpty() && !force) {
                 return@withContext UndoOutcome.Conflict(
                     entryId,
-                    "Nilai sudah berubah lagi sesudah aksi ini, jadi urungkan " +
-                        "tidak menimpanya diam-diam:\n" +
-                        conflicts.joinToString("\n") { "• $it" } +
-                        "\n\nTetap urungkan ke nilai sebelum aksi itu?",
+                    L10n.s(R.string.journal_nilai_sudah_berubah_lagi_fffda9, conflicts.joinToString("\n") { "• $it" }),
                 )
             }
             val results = mutableListOf<TweakResult>()
@@ -244,31 +236,31 @@ object ChangeJournal {
                 for (leaf in leaves.asReversed()) {
                     if (leaf.undone) {
                         results += TweakResult(
-                            "Urungkan ${leaf.label}", true,
-                            "Sudah diurungkan sebelumnya", info = true,
+                            L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), true,
+                            L10n.s(R.string.journal_sudah_diurungkan_sebelumnya_34808d), info = true,
                         )
                         continue
                     }
                     if (!leaf.undoable) {
                         results += TweakResult(
-                            "Urungkan ${leaf.label}", false,
-                            "Tidak bisa diurungkan", info = true,
+                            L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false,
+                            L10n.s(R.string.journal_tidak_bisa_diurungkan_ba00ae), info = true,
                         )
                         continue
                     }
                     if (!leaf.beforeKnown) {
                         allOk = false
                         results += TweakResult(
-                            "Urungkan ${leaf.label}", false,
-                            "Nilai sebelum aksi tidak tercatat — dilewati, tidak ditebak",
+                            L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false,
+                            L10n.s(R.string.journal_nilai_sebelum_aksi_tidak_af41c5),
                         )
                         continue
                     }
                     if (!ShizukuCtl.isReady()) {
                         allOk = false
                         results += TweakResult(
-                            "Urungkan ${leaf.label}", false,
-                            "Tidak dijalankan — Shizuku belum siap/terputus",
+                            L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false,
+                            L10n.s(R.string.journal_tidak_dijalankan_shizuku_belum_1ee7f0),
                         )
                         continue
                     }
@@ -276,8 +268,8 @@ object ChangeJournal {
                         executeUndoLeaf(context, leaf, confirmedHighRisk)
                     }.getOrElse {
                         TweakResult(
-                            "Urungkan ${leaf.label}", false,
-                            "Gagal tak terduga — tidak terverifikasi; rincian ada di Log",
+                            L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false,
+                            L10n.s(R.string.appmgr_gagal_tak_terduga_tidak_5b50a3),
                         )
                     }
                     results += result
@@ -290,13 +282,12 @@ object ChangeJournal {
             }
             if (allOk) {
                 JournalStore.markUndone(context, entry.id)
-                OptStore.addLog(context, "Urungkan \"${entry.label}\" ✓")
+                OptStore.addLog(context, L10n.s(R.string.journal_urungkan_288e78, entry.label))
                 UndoOutcome.Done(results)
             } else {
                 OptStore.addLog(
                     context,
-                    "Urungkan \"${entry.label}\" SEBAGIAN: " +
-                        "${results.count { it.success }}/${results.size} butir kembali",
+                    L10n.s(R.string.journal_urungkan_sebagian_butir_kembali_f3271f, entry.label, results.count { it.success }, results.size),
                 )
                 UndoOutcome.Failed(results)
             }
@@ -343,14 +334,14 @@ object ChangeJournal {
         JournalKind.SETTING -> {
             val slash = leaf.target.indexOf('/')
             if (slash <= 0) {
-                TweakResult("Urungkan ${leaf.label}", false, "Target jurnal tidak sah")
+                TweakResult(L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false, L10n.s(R.string.journal_target_jurnal_tidak_sah_3d8cb9))
             } else {
                 Optimizer.undoSetting(
                     context,
                     leaf.target.substring(0, slash),
                     leaf.target.substring(slash + 1),
                     leaf.before,
-                    "Urungkan ${leaf.label}",
+                    L10n.s(R.string.appmgr_urungkan_163d47, leaf.label),
                 )
             }
         }

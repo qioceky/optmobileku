@@ -1,5 +1,8 @@
 package id.optmobileku.ui
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -119,9 +122,9 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
 
     if (!TermSession.welcomed) {
         TermSession.welcomed = true
-        lines += "Terminal Opt Mobileku — shell via Shizuku (uid 2000, bukan root)."
-        lines += "Perintah tercatat di Log Eksekusi dengan rahasia tersamar."
-        lines += "Contoh: getprop ro.product.model • dumpsys battery • top -n 1"
+        lines += L10n.s(R.string.term_terminal_opt_mobileku_shell_0eb30e)
+        lines += L10n.s(R.string.term_perintah_tercatat_di_log_dc0b65)
+        lines += L10n.s(R.string.term_contoh_getprop_ro_product_a29b28)
     }
     LaunchedEffect(Unit) {
         history = withContext(Dispatchers.IO) { OptStore.readTermHistory(context) }
@@ -150,7 +153,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
     fun pushOutput(text: String) {
         var t = text
         if (t.length > 20_000) {
-            t = t.take(20_000) + "\n…(output dipotong di tampilan — total ${text.length} karakter)"
+            t = t.take(20_000) + L10n.s(R.string.term_output_dipotong_di_tampilan_6bbfe0, text.length)
         }
         if (t.isNotBlank()) lines.addAll(t.lines())
         trimConsole()
@@ -184,23 +187,23 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                 // Terminal tidak menyela mutasi internal di tengah.
                 val r = ShizukuCtl.execTerminalSerialized(cmd)
                 if (r == null) {
-                    lines += "(Shizuku belum siap — perintah tidak jalan)"
+                    lines += L10n.s(R.string.term_shizuku_belum_siap_perintah_5ab250)
                 } else {
                     pushOutput(r.output)
-                    if (r.truncated) lines += "[output dipotong di batas service 256 KB]"
-                    if (r.cancelled) lines += "[dihentikan user — pohon proses dimatikan service]"
-                    if (r.timedOut) lines += "[timeout 120 detik — proses dan anaknya dimatikan service]"
-                    if (r.binderDead) lines += "[Shizuku terputus di tengah perintah — hasil tidak pasti]"
+                    if (r.truncated) lines += L10n.s(R.string.term_output_truncated)
+                    if (r.cancelled) lines += L10n.s(R.string.term_stopped_user)
+                    if (r.timedOut) lines += L10n.s(R.string.term_timeout)
+                    if (r.binderDead) lines += L10n.s(R.string.term_shizuku_disconnected)
                     lines += when (r.exitCode) {
-                        -996 -> "[exit -996: dihentikan user]"
-                        -998 -> "[exit -998: dipotong timeout]"
-                        -997 -> "[exit -997: ditolak service (kosong/terlalu panjang)]"
-                        -999, -1 -> "[exit ${r.exitCode}: gagal menjalankan]"
+                        -996 -> L10n.s(R.string.term_exit_stopped)
+                        -998 -> L10n.s(R.string.term_exit_timeout)
+                        -997 -> L10n.s(R.string.term_exit_refused)
+                        -999, -1 -> L10n.s(R.string.term_exit_failed, r.exitCode)
                         else -> "[exit ${r.exitCode}]"
                     }
                 }
             } catch (e: CancellationException) {
-                lines += "[dihentikan user]"
+                lines += L10n.s(R.string.term_stopped)
                 throw e
             } finally {
                 running = false
@@ -220,8 +223,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                 // tidak dibatalkan paksa agar output parsial tidak hilang.
                 lines += "[meminta service menghentikan perintah…]"
             } else {
-                lines += "(gagal menghentikan — service tidak menemukan prosesnya; " +
-                    "perintah tetap jalan sampai selesai/timeout 120 detik)"
+                lines += L10n.s(R.string.term_gagal_menghentikan_service_tidak_599065)
             }
         }
     }
@@ -232,15 +234,15 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
         // Kepala ringkas: konsol yang jadi bintang, penjelasan terlipat.
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Terminal Shell", fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp)
+                Text(L10n.s(R.string.term_terminal_shell_865fbd), fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp)
                 Text(
-                    "Shell Shizuku (uid 2000, bukan root) • sekali-jalan, bukan sesi interaktif",
+                    L10n.s(R.string.term_shell_shizuku_uid_2000_027b50),
                     color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
                 )
             }
             Spacer(Modifier.width(12.dp))
             NeoButton(
-                if (showHelp) "Tutup" else "Bantuan",
+                if (showHelp) L10n.s(R.string.app_tutup_348c43) else L10n.s(R.string.term_bantuan_dc20b1),
                 modifier = Modifier.width(104.dp),
                 fill = CardSurface,
             ) { showHelp = !showHelp }
@@ -249,10 +251,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
             Spacer(Modifier.height(12.dp))
             NeoCard {
                 Text(
-                    "Jalankan perintah shell Android lewat Shizuku. Bukan sesi interaktif: perintah " +
-                        "yang menggantung dipotong di 120 detik — pakai bentuk sekali-jalan " +
-                        "(top -n 1, ping -c 3, logcat -d). Perintah destruktif meminta konfirmasi " +
-                        "berisi akibatnya; rahasia di perintah/output tersamar di log & riwayat.",
+                    L10n.s(R.string.term_jalankan_perintah_shell_android_057cda),
                     color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                 )
             }
@@ -260,7 +259,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
         if (!ready) {
             Spacer(Modifier.height(12.dp))
             NeoBanner(
-                "Shizuku belum siap — terminal hanya bisa dipakai setelah Shizuku tersambung (tab Beranda).",
+                L10n.s(R.string.term_shizuku_belum_siap_terminal_96cf27),
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -275,13 +274,13 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
 
         // Baris alat tipis di kepala konsol.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            NeoStatusChip("SHELL", fill = OptYellow)
+            NeoStatusChip(L10n.s(R.string.term_shell_28d568), fill = OptYellow)
             Spacer(Modifier.width(8.dp))
             Text(
                 if (running) {
-                    "Menjalankan: ${TermSession.runningCmd.value?.take(40) ?: "perintah"}…"
+                    L10n.s(R.string.term_menjalankan_cb8290, TermSession.runningCmd.value?.take(40) ?: "perintah")
                 } else {
-                    "${history.size} perintah di riwayat"
+                    L10n.plural(R.plurals.terminal_history_count, history.size, history.size)
                 },
                 color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
@@ -290,11 +289,11 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                 onClick = { onCopyText(lines.joinToString("\n")) },
                 enabled = lines.isNotEmpty(),
                 modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text("Salin Output", fontWeight = FontWeight.SemiBold) }
+            ) { Text(L10n.s(R.string.term_salin_output_29f7ee), fontWeight = FontWeight.SemiBold) }
             TextButton(
                 onClick = { lines.clear() },
                 modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text("Bersihkan", fontWeight = FontWeight.SemiBold) }
+            ) { Text(L10n.s(R.string.term_bersihkan_392de0), fontWeight = FontWeight.SemiBold) }
         }
 
         // Konsol dominan: mengisi sisa layar, menyusut saat keyboard
@@ -357,7 +356,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
         fun HistoryButtons() {
             NeoIconButton(
                 icon = OptIcons.ChevronUp,
-                contentDescription = "Perintah sebelumnya",
+                contentDescription = L10n.s(R.string.term_perintah_sebelumnya_9accf5),
                 enabled = history.isNotEmpty() && !running,
             ) {
                 if (history.isNotEmpty()) {
@@ -367,7 +366,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
             }
             NeoIconButton(
                 icon = OptIcons.ChevronDown,
-                contentDescription = "Perintah berikutnya",
+                contentDescription = L10n.s(R.string.term_perintah_berikutnya_9dfaee),
                 enabled = history.isNotEmpty() && !running,
             ) {
                 if (history.isNotEmpty() && histIdx != -1) {
@@ -389,7 +388,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                         input = new
                     }
                 },
-                placeholder = { Text("Perintah shell…", fontSize = 13.sp) },
+                placeholder = { Text(L10n.s(R.string.term_perintah_shell_98d5de), fontSize = 13.sp) },
                 singleLine = true,
                 enabled = ready && !running,
                 keyboardOptions = KeyboardOptions(
@@ -405,12 +404,12 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
         @Composable
         fun SendButton(modifier: Modifier) {
             if (running) {
-                NeoButton("Berhenti", modifier = modifier, fill = OptRed) {
+                NeoButton(L10n.s(R.string.term_berhenti_87b93e), modifier = modifier, fill = OptRed) {
                     stopRunning()
                 }
             } else {
                 NeoButton(
-                    "Kirim", modifier = modifier,
+                    L10n.s(R.string.term_kirim_fe3191), modifier = modifier,
                     enabled = ready && input.isNotBlank(),
                 ) { execute(input) }
             }
@@ -443,12 +442,12 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
     if (danger != null) {
         val (cmd, verdict) = danger
         var typed by remember(cmd) { mutableStateOf("") }
-        val strongOk = !verdict.strong || typed.trim() == "JALANKAN"
+        val strongOk = !verdict.strong || typed.trim() == L10n.s(R.string.term_jalankan_490da9)
         NeoDialog(
             onDismissRequest = { pendingDanger = null },
             title = {
                 Text(
-                    if (verdict.strong) "Perintah sangat destruktif" else "Perintah berpotensi destruktif",
+                    if (verdict.strong) L10n.s(R.string.term_perintah_sangat_destruktif_0cac3d) else L10n.s(R.string.term_perintah_berpotensi_destruktif_ced1db),
                     fontWeight = FontWeight.Bold,
                 )
             },
@@ -458,12 +457,12 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                         .imePadding()
                         .verticalScroll(rememberScrollState())
                 ) {
-                    Text("Akibat yang terdeteksi:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(L10n.s(R.string.term_akibat_yang_terdeteksi_f9363d), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     verdict.reasons.forEach { reason ->
                         Text("• $reason", fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("Perintah lengkap:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(L10n.s(R.string.term_perintah_lengkap_527554), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -484,14 +483,14 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                     if (verdict.strong) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Ini tidak bisa dibatalkan. Ketik JALANKAN untuk mengaktifkan tombolnya.",
+                            L10n.s(R.string.term_ini_tidak_bisa_dibatalkan_d4459c),
                             fontSize = 12.5.sp, color = Muted,
                         )
                         NeoTextField(
                             value = typed,
                             onValueChange = { typed = it },
                             singleLine = true,
-                            placeholder = { Text("JALANKAN") },
+                            placeholder = { Text(L10n.s(R.string.term_jalankan_490da9)) },
                             keyboardOptions = KeyboardOptions(
                                 capitalization = KeyboardCapitalization.Characters,
                                 autoCorrectEnabled = false,
@@ -508,11 +507,11 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                         pendingDanger = null
                         execute(cmd, confirmed = true)
                     },
-                ) { Text("Ya, Jalankan", fontWeight = FontWeight.Bold) }
+                ) { Text(L10n.s(R.string.app_ya_jalankan_7396ae), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 NeoDialogButton(onClick = { pendingDanger = null }) {
-                    Text("Batal", fontWeight = FontWeight.Bold)
+                    Text(L10n.s(R.string.app_batal_fa7c8f), fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -524,7 +523,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
         val pasteLines = paste.lines().map { it.trim() }.filter { it.isNotEmpty() }
         NeoDialog(
             onDismissRequest = { pendingPaste = null },
-            title = { Text("Tempelan ${pasteLines.size} baris") },
+            title = { Text(L10n.s(R.string.term_tempelan_baris_b7cf62, pasteLines.size)) },
             text = {
                 Column(
                     Modifier
@@ -532,8 +531,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                         .verticalScroll(rememberScrollState())
                 ) {
                     Text(
-                        "Teks yang ditempel berisi beberapa baris perintah. " +
-                            "Tidak ada yang dijalankan sebelum kamu memilih:",
+                        L10n.s(R.string.term_teks_yang_ditempel_berisi_df0d72),
                         fontSize = 13.sp,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -561,27 +559,27 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                     NeoDialogButton(primary = true, onClick = {
                         pendingPaste = null
                         execute(pasteLines.joinToString("; "))
-                    }) { Text("Jalankan Berurutan (;)", fontWeight = FontWeight.Bold) }
+                    }) { Text(L10n.s(R.string.term_jalankan_berurutan_27332e), fontWeight = FontWeight.Bold) }
                     NeoDialogButton(primary = true, onClick = {
                         pendingPaste = null
                         input = pasteLines.joinToString(" && ")
-                    }) { Text("Gabung ke Input (&&)", fontWeight = FontWeight.Bold) }
+                    }) { Text(L10n.s(R.string.term_gabung_ke_input_c5c1f4), fontWeight = FontWeight.Bold) }
                 }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { pendingPaste = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingPaste = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             }
         )
     }
 }
 
 private val QUICK_COMMANDS = listOf(
-    "Info perangkat" to "getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release",
-    "Baterai" to "dumpsys battery",
-    "Proses teratas" to "top -n 1 -m 15",
-    "Penyimpanan" to "df -h /data",
-    "Aplikasi user" to "pm list packages -3",
-    "Refresh rate" to "settings get system peak_refresh_rate; settings get system tran_refresh_mode",
-    "Jaringan" to "ip addr show wlan0",
-    "Log sistem (akhir)" to "logcat -d -t 100",
+    L10n.s(R.string.term_info_perangkat_91ef3f) to "getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release",
+    L10n.s(R.string.batt_baterai_a162f9) to "dumpsys battery",
+    L10n.s(R.string.term_proses_teratas_afbda5) to "top -n 1 -m 15",
+    L10n.s(R.string.term_penyimpanan_9a083a) to "df -h /data",
+    L10n.s(R.string.term_aplikasi_user_148d0e) to "pm list packages -3",
+    L10n.s(R.string.opt_refresh_rate_a91761) to "settings get system peak_refresh_rate; settings get system tran_refresh_mode",
+    L10n.s(R.string.app_jaringan_8bc2eb) to "ip addr show wlan0",
+    L10n.s(R.string.term_log_sistem_akhir_d89410) to "logcat -d -t 100",
 )

@@ -1,5 +1,8 @@
 package id.optmobileku.ui
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -71,8 +74,7 @@ fun ComfortSection(
                 listOf(
                     Optimizer.TweakResult(
                         name, false,
-                        "Gagal tak terduga — tidak ada yang diklaim berhasil. " +
-                            "Coba lagi; rincian teknis ada di Log.",
+                        L10n.s(R.string.app_gagal_tak_terduga_tidak_d1384a),
                     ),
                 )
             }
@@ -86,15 +88,13 @@ fun ComfortSection(
     val s = state
 
     Spacer(Modifier.height(20.dp))
-    NeoSectionTitle("KENYAMANAN LAYAR & NOTIFIKASI", modifier = modifier)
+    NeoSectionTitle(L10n.s(R.string.comfort_kenyamanan_layar_notifikasi_4394e5), modifier = modifier)
     Spacer(Modifier.height(8.dp))
     ResultsCard(busy = busy, results = results)
     NeoCard {
-        Text("Batas Waktu Layar", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L10n.s(R.string.comfort_batas_waktu_layar_ee9e30), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-            "Layar mati sendiri sesudah tidak disentuh selama ini. Saat ini: " +
-                FeatureLogic.screenOffLabel(s?.screenOffTimeout) +
-                if (s == null && !ready) " — aktifkan Shizuku dulu." else "",
+            L10n.s(R.string.comfort_layar_mati_sendiri_sesudah_382507, FeatureLogic.screenOffLabel(s?.screenOffTimeout), if (s == null && !ready) L10n.s(R.string.misc_aktifkan_shizuku_dulu_fac32e) else ""),
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
@@ -109,7 +109,7 @@ fun ComfortSection(
                     selected = s?.screenOffTimeout?.toIntOrNull() == ms,
                     enabled = enabled,
                 ) {
-                    doAction("Batas waktu layar") {
+                    doAction(L10n.s(R.string.feat_batas_waktu_layar_2b2fd0)) {
                         Optimizer.setComfortValue(
                             context, FeatureLogic.COMFORT_SCREEN_OFF, ms.toString(),
                         )
@@ -121,14 +121,12 @@ fun ComfortSection(
         NeoDivider()
         Spacer(Modifier.height(16.dp))
         ComfortToggle(
-            title = "Tetap Menyala Saat Dicas",
-            desc = "Layar tidak mati selama charger terhubung (AC/USB/nirkabel). " +
-                "Berguna saat membaca atau memantau unduhan; layar menyala terus " +
-                "memakai daya dan bisa meninggalkan bayangan di panel OLED.",
+            title = L10n.s(R.string.comfort_tetap_menyala_saat_dicas_f4b9a6),
+            desc = L10n.s(R.string.comfort_layar_tidak_mati_selama_cc186c),
             on = s?.stayOnWhilePlugged,
             enabled = enabled,
         ) { on ->
-            doAction("Tetap menyala saat dicas") {
+            doAction(L10n.s(R.string.feat_tetap_menyala_saat_dicas_bcc05a)) {
                 Optimizer.setComfortValue(
                     context, FeatureLogic.COMFORT_STAY_ON, if (on) "7" else "0",
                 )
@@ -138,14 +136,12 @@ fun ComfortSection(
         NeoDivider()
         Spacer(Modifier.height(16.dp))
         ComfortToggle(
-            title = "Notifikasi Melayang (Heads-Up)",
-            desc = "Notifikasi penting melayang di atas layar. Matikan bila " +
-                "mengganggu saat main game atau menonton; notifikasi tetap " +
-                "masuk panel seperti biasa.",
+            title = L10n.s(R.string.comfort_notifikasi_melayang_heads_up_8c845d),
+            desc = L10n.s(R.string.comfort_notifikasi_penting_melayang_di_283c4e),
             on = s?.headsUpEnabled,
             enabled = enabled,
         ) { on ->
-            doAction("Notifikasi melayang") {
+            doAction(L10n.s(R.string.comfort_notifikasi_melayang_483ba0)) {
                 Optimizer.setComfortValue(
                     context, FeatureLogic.COMFORT_HEADS_UP, if (on) "1" else "0",
                 )
@@ -155,13 +151,12 @@ fun ComfortSection(
         NeoDivider()
         Spacer(Modifier.height(16.dp))
         ComfortToggle(
-            title = "Rotasi Otomatis",
-            desc = "Layar berputar mengikuti arah HP. Sebagian OEM mengabaikan " +
-                "kunci ini — hasil verifikasinya dilaporkan apa adanya.",
+            title = L10n.s(R.string.comfort_rotasi_otomatis_4fe562),
+            desc = L10n.s(R.string.comfort_layar_berputar_mengikuti_arah_05c79b),
             on = s?.rotationEnabled,
             enabled = enabled,
         ) { on ->
-            doAction("Rotasi otomatis") {
+            doAction(L10n.s(R.string.feat_rotasi_otomatis_6973e5)) {
                 Optimizer.setComfortValue(
                     context, FeatureLogic.COMFORT_ROTATION, if (on) "1" else "0",
                 )
@@ -171,21 +166,19 @@ fun ComfortSection(
         NeoDivider()
         Spacer(Modifier.height(16.dp))
         ComfortToggle(
-            title = "Kecerahan Adaptif",
-            desc = "Kecerahan layar menyesuaikan cahaya sekitar secara otomatis. " +
-                "Matikan bila kecerahan suka naik-turun sendiri.",
+            title = L10n.s(R.string.comfort_kecerahan_adaptif_7aae74),
+            desc = L10n.s(R.string.comfort_kecerahan_layar_menyesuaikan_cahaya_c213ff),
             on = s?.adaptiveBrightness,
             enabled = enabled,
         ) { on ->
-            doAction("Kecerahan adaptif") {
+            doAction(L10n.s(R.string.feat_kecerahan_adaptif_32c034)) {
                 Optimizer.setComfortValue(
                     context, FeatureLogic.COMFORT_BRIGHTNESS_MODE, if (on) "1" else "0",
                 )
             }
         }
         Text(
-            "Semua saklar di seksi ini dicatat nilai asalnya dan ikut " +
-                "Pulihkan Semua serta Urungkan di tab Log.",
+            L10n.s(R.string.comfort_semua_saklar_di_seksi_687806),
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 16.dp),
         )
@@ -209,9 +202,9 @@ private fun ComfortToggle(
             )
             Text(
                 when (on) {
-                    true -> "Status: Aktif ✓"
-                    false -> "Status: Mati"
-                    null -> "Status: belum terbaca"
+                    true -> L10n.s(R.string.app_status_aktif_b4f016)
+                    false -> L10n.s(R.string.app_status_mati_2f99c0)
+                    null -> L10n.s(R.string.app_status_belum_terbaca_8df63f)
                 },
                 fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 4.dp),

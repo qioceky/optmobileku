@@ -1,5 +1,8 @@
 package id.optmobileku.data
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import id.optmobileku.core.FeatureLogic
 import org.json.JSONArray
@@ -211,11 +214,10 @@ object JournalStore {
         val arr = raw.optJSONArray("entries")
         if (arr == null) {
             return JSONObject().put("entries", JSONArray()) to
-                listOf("jurnal: bagian entries hilang/bukan daftar")
+                listOf(L10n.s(R.string.journal_jurnal_bagian_entries_hilang_439aca))
         }
         if (arr.length() > MAX_ENTRIES) {
-            rejected += "jurnal: ${arr.length()} entri melewati batas $MAX_ENTRIES, " +
-                "hanya $MAX_ENTRIES terakhir yang diimpor"
+            rejected += L10n.s(R.string.journal_jurnal_entri_melewati_batas_b0c75d, arr.length(), MAX_ENTRIES, MAX_ENTRIES)
         }
         val out = JSONArray()
         val start = maxOf(0, arr.length() - MAX_ENTRIES)
@@ -223,7 +225,7 @@ object JournalStore {
             val obj = arr.optJSONObject(i)
             val entry = obj?.let { entryFromJson(it) }
             if (entry == null) {
-                rejected += "jurnal entri ke-${i + 1}: tidak sah, dilewati"
+                rejected += L10n.s(R.string.journal_jurnal_entri_ke_tidak_6c0746, i + 1)
             } else {
                 out.put(entryToJson(entry))
             }

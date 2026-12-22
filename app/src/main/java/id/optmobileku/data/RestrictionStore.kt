@@ -1,5 +1,8 @@
 package id.optmobileku.data
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import org.json.JSONObject
 
@@ -171,39 +174,39 @@ object RestrictionStore {
         val cleaned = mutableMapOf<String, Original>()
         if (raw.length() > 1_000) {
             return JSONObject() to listOf(
-                "pembatasan per aplikasi: entri melewati batas wajar, seluruh bagian dilewati",
+                L10n.s(R.string.restrict_pembatasan_per_aplikasi_entri_b22cb2),
             )
         }
         for (pkg in raw.keys().asSequence().sorted()) {
             if (!isValidPackage(pkg)) {
-                rejected += "pembatasan $pkg: nama paket tidak sah"
+                rejected += L10n.s(R.string.restrict_pembatasan_nama_paket_tidak_0a4264, pkg)
                 continue
             }
             val e = raw.optJSONObject(pkg)
             if (e == null) {
-                rejected += "pembatasan $pkg: bukan objek"
+                rejected += L10n.s(R.string.restrict_pembatasan_bukan_objek_36f1f6, pkg)
                 continue
             }
             val unknown = e.keys().asSequence()
                 .filter { it !in setOf("netpolicy", "wakelock", "gameMode", "permissions") }
                 .toList()
             if (unknown.isNotEmpty()) {
-                rejected += "pembatasan $pkg: field tak dikenal (${unknown.joinToString(", ")})"
+                rejected += L10n.s(R.string.restrict_pembatasan_field_tak_dikenal_68e255, pkg, unknown.joinToString(", "))
                 continue
             }
             val netpolicy = e.opt("netpolicy")
             if (netpolicy != null && netpolicy !is Boolean) {
-                rejected += "pembatasan $pkg: netpolicy bukan boolean"
+                rejected += L10n.s(R.string.restrict_pembatasan_netpolicy_bukan_boolean_d85567, pkg)
                 continue
             }
             val wakelock = e.opt("wakelock")
             if (wakelock != null && (wakelock !is String || wakelock !in WAKELOCK_MODES)) {
-                rejected += "pembatasan $pkg: mode WAKE_LOCK tidak dikenal"
+                rejected += L10n.s(R.string.restrict_pembatasan_mode_wake_lock_b1ade0, pkg)
                 continue
             }
             val gameMode = e.opt("gameMode")
             if (gameMode != null && (gameMode !is String || gameMode !in GAME_MODES)) {
-                rejected += "pembatasan $pkg: Game Mode tidak dikenal"
+                rejected += L10n.s(R.string.restrict_pembatasan_game_mode_tidak_c73b99, pkg)
                 continue
             }
             val perms = mutableMapOf<String, Boolean>()
@@ -212,7 +215,7 @@ object RestrictionStore {
                 for (perm in p.keys()) {
                     val v = p.opt(perm)
                     if (!isPrivacyPermission(perm) || v !is Boolean) {
-                        rejected += "pembatasan $pkg: izin $perm tidak dikenal/nilai tidak sah"
+                        rejected += L10n.s(R.string.restrict_pembatasan_izin_tidak_dikenal_211b0b, pkg, perm)
                         permBad = true
                     } else {
                         perms[perm] = v

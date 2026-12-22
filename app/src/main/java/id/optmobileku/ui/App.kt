@@ -1,5 +1,10 @@
 package id.optmobileku.ui
 
+import id.optmobileku.AppLanguage
+import id.optmobileku.L10n
+import id.optmobileku.LanguagePref
+import id.optmobileku.R
+
 import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipDescription
@@ -127,19 +132,23 @@ import rikka.shizuku.Shizuku
  * Tujuan navigasi utama. Enum (bukan indeks Int) agar tombol seperti
  * "Lihat Panduan" tidak bisa lagi salah membuka tab lain.
  */
-private enum class Tab(val label: String) {
-    Beranda("Beranda"),
-    Optimasi("Optimasi"),
-    Aplikasi("Aplikasi"),
-    Rahasia("Rahasia"),
-    Terminal("Terminal"),
-    Log("Log"),
-    Info("Info"),
+private enum class Tab(val labelRes: Int) {
+    Beranda(R.string.app_beranda_8dd37c),
+    Optimasi(R.string.app_optimasi_8da82b),
+    Aplikasi(R.string.app_aplikasi_3e301f),
+    Rahasia(R.string.app_rahasia_a2b195),
+    Terminal(R.string.app_terminal_514d8a),
+    Log(R.string.app_log_ce0be7),
+    Info(R.string.app_info_4059b0),
+    ;
+
+    val label: String get() = L10n.s(labelRes)
 }
 
 /** Hasil muat keadaan lokal dari IO, diterapkan ke state di main. */
 private data class LocalState(
     val preset: String,
+    val presetState: OptStore.PresetState,
     val hasSnapshot: Boolean,
     val notice: OptStore.SnapshotNotice?,
     val hasCrash: Boolean,
@@ -179,7 +188,8 @@ fun OptMobilekuApp() {
         var current by remember { mutableStateOf<Optimizer.CurrentState?>(null) }
         // Keadaan lokal mulai kosong dan dimuat async di IO (reloadLocal):
         // frame pertama tidak menunggu baca berkas + parse snapshot/log.
-        var presetLabel by remember { mutableStateOf("Belum ada") }
+        var presetLabel by remember { mutableStateOf(L10n.s(R.string.store_belum_ada_3ea774)) }
+        var presetState by remember { mutableStateOf(OptStore.PresetState.NONE) }
         var hasSnapshot by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf<String?>(null) }
         var results by remember { mutableStateOf<List<Optimizer.TweakResult>>(emptyList()) }
@@ -219,6 +229,7 @@ fun OptMobilekuApp() {
                     val snapshot = OptStore.snapshotState(context)
                     LocalState(
                         preset = OptStore.getPreset(context),
+                        presetState = OptStore.getPresetState(context).first,
                         hasSnapshot = snapshot.hasSnapshot,
                         notice = snapshot.notice,
                         hasCrash = CrashLogger.exists(context),
@@ -230,6 +241,7 @@ fun OptMobilekuApp() {
                 }
                 if (generation != reloadGeneration[0]) return@launch
                 presetLabel = loaded.preset
+                presetState = loaded.presetState
                 hasSnapshot = loaded.hasSnapshot
                 snapshotNotice = loaded.notice
                 hasCrash = loaded.hasCrash
@@ -312,13 +324,12 @@ fun OptMobilekuApp() {
                     throw e
                 } catch (e: Exception) {
                     withContext(Dispatchers.IO) {
-                        OptStore.addLog(context, "$name GAGAL tak terduga: ${e.message}")
+                        OptStore.addLog(context, L10n.s(R.string.app_gagal_tak_terduga_a20997, name, e.message))
                     }
                     listOf(
                         Optimizer.TweakResult(
                             name, false,
-                            "Gagal tak terduga — tidak ada yang diklaim berhasil. " +
-                                "Coba lagi; rincian teknis ada di Log.",
+                            L10n.s(R.string.app_gagal_tak_terduga_tidak_d1384a),
                         ),
                     )
                 }
@@ -396,7 +407,7 @@ fun OptMobilekuApp() {
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "Opt Mobileku",
+                    L10n.s(R.string.app_opt_mobileku_b66504),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.2).sp,
@@ -414,9 +425,9 @@ fun OptMobilekuApp() {
                         .border(1.5.dp, LineStrong, RoundedCornerShape(99.dp))
                         .semantics(mergeDescendants = true) {
                             contentDescription = if (shizukuReady) {
-                                "Status Shizuku: siap. Ketuk untuk ke Beranda"
+                                L10n.s(R.string.app_status_shizuku_siap_ketuk_305fd7)
                             } else {
-                                "Status Shizuku: belum jalan. Ketuk untuk ke Beranda"
+                                L10n.s(R.string.app_status_shizuku_belum_jalan_d07252)
                             }
                         }
                         .clickable(role = Role.Button) { tab = Tab.Beranda }
@@ -426,7 +437,7 @@ fun OptMobilekuApp() {
                     StatusDot(shizukuReady, size = 10.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (shizukuReady) "Siap" else "Belum jalan",
+                        if (shizukuReady) L10n.s(R.string.app_siap_2aa0db) else L10n.s(R.string.app_belum_jalan_748b69),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -467,6 +478,7 @@ fun OptMobilekuApp() {
                             shizukuState = shizukuState,
                             current = current,
                             presetLabel = presetLabel,
+                            presetState = presetState,
                             hasSnapshot = hasSnapshot,
                             snapshotNotice = snapshotNotice,
                             onDismissSnapshotNotice = {
@@ -486,14 +498,14 @@ fun OptMobilekuApp() {
                             onOpenShizuku = { ShizukuCtl.openShizukuApp(context) },
                             onGoInfo = { tab = Tab.Info },
                             onPreset = { preset ->
-                                doAction("Preset ${preset.label}") {
+                                doAction(L10n.s(R.string.opt_preset_0f7267, preset.label)) {
                                     Optimizer.applyPreset(context, preset)
                                 }
                             },
                             onRestore = { showRestoreConfirm = true },
                             bootPending = bootPending,
                             onReapplyBoot = {
-                                doAction("Terapkan ulang sesudah restart") {
+                                doAction(L10n.s(R.string.app_terapkan_ulang_sesudah_restart_809b7b)) {
                                     Optimizer.reapplyAfterBoot(context)
                                 }
                             },
@@ -514,34 +526,34 @@ fun OptMobilekuApp() {
                             busy = busy,
                             results = results,
                             onAnim = { scale ->
-                                doAction("Skala animasi") {
+                                doAction(L10n.s(R.string.opt_skala_animasi_b8cea8)) {
                                     Optimizer.setAnimationScale(context, scale).also {
                                         if (it.all { r -> r.success }) {
-                                            OptStore.setPreset(context, "Kustom")
+                                            OptStore.setPresetState(context, OptStore.PresetState.KUSTOM)
                                         }
                                     }
                                 }
                             },
                             onPowerSaver = { on ->
-                                doAction("Penghemat baterai") {
+                                doAction(L10n.s(R.string.opt_penghemat_baterai_7de334)) {
                                     listOf(Optimizer.setPowerSaver(context, on)).also {
                                         if (it.all { r -> r.success }) {
-                                            OptStore.setPreset(context, "Kustom")
+                                            OptStore.setPresetState(context, OptStore.PresetState.KUSTOM)
                                         }
                                     }
                                 }
                             },
                             onAdaptive = { on ->
-                                doAction("Baterai adaptif") {
+                                doAction(L10n.s(R.string.opt_baterai_adaptif_b770be)) {
                                     listOf(Optimizer.setAdaptiveBattery(context, on)).also {
                                         if (it.all { r -> r.success }) {
-                                            OptStore.setPreset(context, "Kustom")
+                                            OptStore.setPresetState(context, OptStore.PresetState.KUSTOM)
                                         }
                                     }
                                 }
                             },
                             onTrim = {
-                                doAction("Pangkas cache") {
+                                doAction(L10n.s(R.string.opt_pangkas_cache_50d3f4)) {
                                     listOf(Optimizer.trimCaches(context))
                                 }
                             },
@@ -555,7 +567,7 @@ fun OptMobilekuApp() {
                         )
                         Tab.Rahasia -> HiddenTab(
                             ready = shizukuState == ShizukuCtl.State.READY,
-                            onCopyText = { copyWithFeedback("optmobileku-kunci", it, "nama kunci") },
+                            onCopyText = { copyWithFeedback("optmobileku-kunci", it, L10n.s(R.string.app_nama_kunci_2ad925)) },
                             onAfterAction = { reloadLocal() },
                         )
                         Tab.Terminal -> TerminalTab(
@@ -576,9 +588,9 @@ fun OptMobilekuApp() {
                                     val redacted = withContext(Dispatchers.Default) {
                                         OptStore.redactSecrets(
                                             buildString {
-                                                append("=== LOG PERUBAHAN ===\n")
+                                                append(L10n.s(R.string.app_log_perubahan_8174ca))
                                                 append(changes.joinToString("\n"))
-                                                append("\n\n=== LOG EKSEKUSI (perintah + exit + output, rahasia tersamar) ===\n")
+                                                append(L10n.s(R.string.app_log_eksekusi_perintah_exit_92ce23))
                                                 append(exec.joinToString("\n"))
                                             },
                                         )
@@ -618,7 +630,7 @@ fun OptMobilekuApp() {
                                 copyWithFeedback(
                                     "optmobileku-snapshot",
                                     OptStore.exportSnapshotJson(context),
-                                    "snapshot (JSON)",
+                                    L10n.s(R.string.app_snapshot_json_8ce9ac),
                                     sensitive = true,
                                 )
                             },
@@ -670,7 +682,7 @@ fun OptMobilekuApp() {
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Tersalin: $copiedWhat.",
+                        L10n.s(R.string.app_tersalin_c2c5c6, copiedWhat),
                         fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -721,10 +733,9 @@ fun OptMobilekuApp() {
                     }
                     Text(
                         if (stripBusy != null) {
-                            "Sedang menjalankan: $stripBusy…"
+                            L10n.s(R.string.app_sedang_menjalankan_a301dc, stripBusy)
                         } else {
-                            "Hasil terakhir: $okCount berhasil, $failCount gagal. " +
-                                "Ketuk untuk rincian."
+                            L10n.s(R.string.app_hasil_terakhir_berhasil_gagal_656c5d, okCount, failCount)
                         },
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -734,13 +745,13 @@ fun OptMobilekuApp() {
                         TextButton(
                             onClick = { tab = Tab.Log },
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Lihat Log", fontWeight = FontWeight.Bold) }
+                        ) { Text(L10n.s(R.string.app_lihat_log_d9a5a5), fontWeight = FontWeight.Bold) }
                     }
                     if (stripBusy == null) {
                         TextButton(
                             onClick = { results = emptyList() },
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Tutup", fontWeight = FontWeight.Bold) }
+                        ) { Text(L10n.s(R.string.app_tutup_348c43), fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -788,20 +799,20 @@ fun OptMobilekuApp() {
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 16.dp)
                 ) {
-                    NeoSectionTitle("LAINNYA")
+                    NeoSectionTitle(L10n.s(R.string.app_lainnya_adc48f))
                     Spacer(Modifier.height(12.dp))
                     val moreTabs = listOf(
-                        Triple(Tab.Rahasia, OptIcons.EyeOff, "Kunci & menu tersembunyi"),
+                        Triple(Tab.Rahasia, OptIcons.EyeOff, L10n.s(R.string.app_kunci_menu_tersembunyi_9fa46b)),
                         Triple(
                             Tab.Terminal, OptIcons.Terminal,
                             if (terminalRunningState.value) {
-                                "Konsol shell Shizuku — perintah sedang berjalan"
+                                L10n.s(R.string.app_konsol_shell_shizuku_perintah_7674da)
                             } else {
-                                "Konsol shell Shizuku"
+                                L10n.s(R.string.app_konsol_shell_shizuku_5a52ba)
                             },
                         ),
-                        Triple(Tab.Log, OptIcons.Log, "Riwayat perubahan & eksekusi"),
-                        Triple(Tab.Info, OptIcons.Info, "Panduan & tentang aplikasi"),
+                        Triple(Tab.Log, OptIcons.Log, L10n.s(R.string.app_riwayat_perubahan_eksekusi_46988f)),
+                        Triple(Tab.Info, OptIcons.Info, L10n.s(R.string.app_panduan_tentang_aplikasi_25aa6d)),
                     )
                     moreTabs.forEach { (t, icon, desc) ->
                         val active = tab == t
@@ -817,8 +828,7 @@ fun OptMobilekuApp() {
                                     RoundedCornerShape(16.dp),
                                 )
                                 .semantics(mergeDescendants = true) {
-                                    contentDescription = "Tab ${t.label}. $desc" +
-                                        if (active) ". Sedang dibuka" else ""
+                                    contentDescription = L10n.s(R.string.app_tab_56e7b8, t.label, desc, if (active) L10n.s(R.string.misc_sedang_dibuka_a908fe) else "")
                                 }
                                 .selectable(selected = active, role = Role.Tab) {
                                     tab = t
@@ -855,7 +865,7 @@ fun OptMobilekuApp() {
                                 Text(desc, color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp)
                                 if (t == Tab.Log && hasCrash) {
                                     Text(
-                                        "Ada log crash terakhir",
+                                        L10n.s(R.string.app_ada_log_crash_terakhir_39c6f2),
                                         color = ErrorText,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -873,6 +883,36 @@ fun OptMobilekuApp() {
                         }
                         Spacer(Modifier.height(8.dp))
                     }
+                    // Pemilih bahasa (v1.0.0): sistem/Indonesia/English,
+                    // persisten, berlaku lewat recreate() tanpa reinstall.
+                    Spacer(Modifier.height(8.dp))
+                    NeoSectionTitle(L10n.s(R.string.language_title))
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        L10n.s(R.string.language_desc),
+                        color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    val currentLanguage = LanguagePref.get(context)
+                    NeoChipScrollRow(fadeColor = CardSurface) {
+                        listOf(
+                            AppLanguage.SYSTEM to R.string.language_system,
+                            AppLanguage.INDONESIAN to R.string.language_indonesian,
+                            AppLanguage.ENGLISH to R.string.language_english,
+                        ).forEach { (language, labelRes) ->
+                            NeoChip(
+                                label = L10n.s(labelRes),
+                                selected = currentLanguage == language,
+                            ) {
+                                if (currentLanguage != language) {
+                                    LanguagePref.set(context, language)
+                                    L10n.init(context)
+                                    PresetTileService.requestRefresh(context)
+                                    (context as? android.app.Activity)?.recreate()
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -880,28 +920,20 @@ fun OptMobilekuApp() {
         if (showRestoreConfirm) {
             NeoDialog(
                 onDismissRequest = { showRestoreConfirm = false },
-                title = { Text("Pulihkan Semua?") },
+                title = { Text(L10n.s(R.string.app_pulihkan_semua_b2a4b1)) },
                 text = {
                     Text(
-                        "Pengaturan yang nilai asalnya tercatat (animasi, baterai, DNS Pribadi, " +
-                            "pemindaian Wi-Fi, font, refresh, kenyamanan layar, kunci tersembunyi, " +
-                            "penghemat data global + per aplikasi, WAKE_LOCK, Game Mode, izin " +
-                            "privasi, kepadatan/ukuran layar) dikembalikan seperti semula. " +
-                            "Di luar cakupan: profil per aplikasi (lepas lewat tab " +
-                            "Aplikasi), pangkas/bersihkan cache & optimasi ART (tidak bisa " +
-                            "dibatalkan), dan aplikasi yang dibekukan/dinonaktifkan/dicopot " +
-                            "(pulihkan lewat tab Aplikasi atau Urungkan di tab Log). " +
-                            "Hasil per butir ditampilkan apa adanya bila ada yang gagal."
+                        L10n.s(R.string.app_pengaturan_yang_nilai_asalnya_40cbc8)
                     )
                 },
                 confirmButton = {
                     NeoDialogButton(primary = true, danger = true, onClick = {
                         showRestoreConfirm = false
-                        doAction("Pulihkan Semua") { Optimizer.restoreAll(context) }
-                    }) { Text("Ya, Pulihkan", fontWeight = FontWeight.Bold) }
+                        doAction(L10n.s(R.string.opt_pulihkan_semua_80f0aa)) { Optimizer.restoreAll(context) }
+                    }) { Text(L10n.s(R.string.app_ya_pulihkan_cc94c5), fontWeight = FontWeight.Bold) }
                 },
                 dismissButton = {
-                    NeoDialogButton(onClick = { showRestoreConfirm = false }) { Text("Batal") }
+                    NeoDialogButton(onClick = { showRestoreConfirm = false }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
                 }
             )
         }
@@ -909,13 +941,10 @@ fun OptMobilekuApp() {
         if (showNewSnapshotConfirm) {
             NeoDialog(
                 onDismissRequest = { showNewSnapshotConfirm = false },
-                title = { Text("Mulai Snapshot Baru?") },
+                title = { Text(L10n.s(R.string.app_mulai_snapshot_baru_028119)) },
                 text = {
                     Text(
-                        "Snapshot lama rusak dan sudah dikarantina untuk diagnosis; jalan pulang " +
-                            "ke nilai asal lama tidak tersedia lagi. Mulai snapshot baru berarti " +
-                            "keadaan HP saat ini jadi titik asal berikutnya. Lanjutkan hanya bila " +
-                            "kamu sadar konsekuensinya."
+                        L10n.s(R.string.app_snapshot_lama_rusak_dan_3da21d)
                     )
                 },
                 confirmButton = {
@@ -927,10 +956,10 @@ fun OptMobilekuApp() {
                             }
                             reloadLocal()
                         }
-                    }) { Text("Ya, Mulai Baru", fontWeight = FontWeight.Bold) }
+                    }) { Text(L10n.s(R.string.app_ya_mulai_baru_151510), fontWeight = FontWeight.Bold) }
                 },
                 dismissButton = {
-                    NeoDialogButton(onClick = { showNewSnapshotConfirm = false }) { Text("Batal") }
+                    NeoDialogButton(onClick = { showNewSnapshotConfirm = false }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
                 }
             )
         }
@@ -938,18 +967,18 @@ fun OptMobilekuApp() {
         if (showDexoptConfirm) {
             NeoDialog(
                 onDismissRequest = { showDexoptConfirm = false },
-                title = { Text("Optimasi Aplikasi (ART)?") },
+                title = { Text(L10n.s(R.string.app_optimasi_aplikasi_art_eb244e)) },
                 text = {
-                    Text("Android akan mengompilasi ulang aplikasi di latar. HP bisa terasa sibuk/hangat selama beberapa menit — itu normal dan berhenti sendiri. Lanjutkan?")
+                    Text(L10n.s(R.string.app_android_akan_mengompilasi_ulang_ced50f))
                 },
                 confirmButton = {
                     NeoDialogButton(primary = true, onClick = {
                         showDexoptConfirm = false
-                        doAction("Optimasi ART") { listOf(Optimizer.runBgDexopt(context)) }
-                    }) { Text("Ya, Jalankan") }
+                        doAction(L10n.s(R.string.app_optimasi_art_5ef092)) { listOf(Optimizer.runBgDexopt(context)) }
+                    }) { Text(L10n.s(R.string.app_ya_jalankan_7396ae)) }
                 },
                 dismissButton = {
-                    NeoDialogButton(onClick = { showDexoptConfirm = false }) { Text("Batal") }
+                    NeoDialogButton(onClick = { showDexoptConfirm = false }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
                 }
             )
         }
@@ -1065,23 +1094,22 @@ private fun PremiumNavBar(
                         icon = if (tab == tujuan) activeIcon else icon,
                         selected = tab == tujuan,
                         showLabel = fontScale < 1.3f || tab == tujuan,
-                        contentDescription = "Tab ${tujuan.label}",
+                        contentDescription = L10n.s(R.string.app_tab_7ef224, tujuan.label),
                         badge = false,
                         modifier = Modifier.weight(1f),
                     ) { onSelect(tujuan) }
                 }
                 NavCell(
-                    label = if (inMore) tab.label else "Lainnya",
+                    label = if (inMore) tab.label else L10n.s(R.string.app_lainnya_3872e7),
                     icon = OptIcons.More,
                     selected = inMore,
                     showLabel = fontScale < 1.3f || inMore,
                     contentDescription = (if (inMore) {
-                        "Tab Lainnya, saat ini ${tab.label}. Ketuk untuk Rahasia, " +
-                            "Terminal, Log, Info"
+                        L10n.s(R.string.app_tab_lainnya_saat_ini_7a305f, tab.label)
                     } else {
-                        "Tab Lainnya: Rahasia, Terminal, Log, Info"
+                        L10n.s(R.string.app_tab_lainnya_rahasia_terminal_176557)
                     }) + if (terminalRunning && tab != Tab.Terminal) {
-                        ". Perintah Terminal sedang berjalan"
+                        L10n.s(R.string.app_perintah_terminal_sedang_berjalan_ccd718)
                     } else {
                         ""
                     },
@@ -1186,6 +1214,7 @@ private fun BerandaTab(
     shizukuState: ShizukuCtl.State,
     current: Optimizer.CurrentState?,
     presetLabel: String,
+    presetState: OptStore.PresetState,
     hasSnapshot: Boolean,
     snapshotNotice: OptStore.SnapshotNotice?,
     onDismissSnapshotNotice: () -> Unit,
@@ -1206,20 +1235,18 @@ private fun BerandaTab(
 ) {
     // Hero satu-satunya di Beranda: status Shizuku (gerbang segalanya).
     val (dotOn, title, desc) = when (shizukuState) {
-        ShizukuCtl.State.READY -> Triple(true, "Shizuku Siap", "Optimasi bisa dijalankan. Semua penulisan terverifikasi sesudah ditulis.")
-        ShizukuCtl.State.NOT_INSTALLED -> Triple(false, "Shizuku Belum Terpasang", "Opt Mobileku butuh aplikasi Shizuku untuk optimasi tanpa root.")
+        ShizukuCtl.State.READY -> Triple(true, L10n.s(R.string.app_shizuku_siap_c417bb), L10n.s(R.string.app_optimasi_bisa_dijalankan_semua_525527))
+        ShizukuCtl.State.NOT_INSTALLED -> Triple(false, L10n.s(R.string.app_shizuku_belum_terpasang_3d3fbe), L10n.s(R.string.app_opt_mobileku_butuh_aplikasi_09b90c))
         ShizukuCtl.State.NOT_RUNNING -> Triple(
-            false, "Shizuku Belum Jalan",
+            false, L10n.s(R.string.app_shizuku_belum_jalan_ea60ca),
             if (Build.VERSION.SDK_INT < 30) {
-                "HP ini Android ${Build.VERSION.RELEASE}: Wireless Debugging " +
-                    "belum ada (butuh Android 11+), jadi Shizuku hanya bisa " +
-                    "distart lewat PC (ADB) atau root. Lihat tab Info."
+                L10n.s(R.string.app_hp_ini_android_wireless_81de9b, Build.VERSION.RELEASE)
             } else {
-                "Aktifkan Shizuku dulu lewat debugging nirkabel (lihat tab Info), lalu kembali ke sini."
+                L10n.s(R.string.app_aktifkan_shizuku_dulu_lewat_8a01d5)
             },
         )
-        ShizukuCtl.State.DENIED -> Triple(null, "Izin Shizuku Belum Diberikan", "Ketuk tombol di bawah dan setujui dialog izin Shizuku.")
-        ShizukuCtl.State.NOT_BOUND -> Triple(null, "Menghubungkan ke Shizuku…", "Sedang menyambungkan service shell. Bila lama, ketuk Segarkan.")
+        ShizukuCtl.State.DENIED -> Triple(null, L10n.s(R.string.app_izin_shizuku_belum_diberikan_d70a81), L10n.s(R.string.app_ketuk_tombol_di_bawah_68bc11))
+        ShizukuCtl.State.NOT_BOUND -> Triple(null, L10n.s(R.string.app_menghubungkan_ke_shizuku_043d59), L10n.s(R.string.app_sedang_menyambungkan_service_shell_185a7c))
     }
     val ready = shizukuState == ShizukuCtl.State.READY
     var openShizukuFailed by remember { mutableStateOf(false) }
@@ -1255,9 +1282,9 @@ private fun BerandaTab(
             }
             Spacer(Modifier.height(12.dp))
             listOf(
-                "Pasang aplikasi Shizuku",
-                "Jalankan Shizuku (debugging nirkabel)",
-                "Beri izin ke Opt Mobileku",
+                L10n.s(R.string.app_pasang_aplikasi_shizuku_662454),
+                L10n.s(R.string.app_jalankan_shizuku_debugging_nirkabel_091c1b),
+                L10n.s(R.string.app_beri_izin_ke_opt_551499),
             ).forEachIndexed { i, step ->
                 Row(
                     Modifier.padding(vertical = 4.dp),
@@ -1293,8 +1320,8 @@ private fun BerandaTab(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         step + when {
-                            i < stepDone -> " — selesai"
-                            i == stepDone -> " — langkah ini"
+                            i < stepDone -> L10n.s(R.string.app_selesai_dca4ab)
+                            i == stepDone -> L10n.s(R.string.app_langkah_ini_1c822a)
                             else -> ""
                         },
                         fontSize = 13.sp, lineHeight = 18.sp,
@@ -1310,8 +1337,7 @@ private fun BerandaTab(
         }
         if (openShizukuFailed) {
             Text(
-                "Aplikasi Shizuku tidak bisa dibuka dari sini — buka manual " +
-                    "dari layar utama, atau pasang dulu dari Play Store.",
+                L10n.s(R.string.app_aplikasi_shizuku_tidak_bisa_0c2fe0),
                 color = ErrorText, fontSize = 13.sp, lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 8.dp).liveResults(),
@@ -1320,22 +1346,22 @@ private fun BerandaTab(
         Spacer(Modifier.height(12.dp))
         when (shizukuState) {
             ShizukuCtl.State.NOT_INSTALLED ->
-                NeoButton("Pasang Shizuku", fill = OptYellow) { onInstallShizuku() }
+                NeoButton(L10n.s(R.string.app_pasang_shizuku_e15bcc), fill = OptYellow) { onInstallShizuku() }
             ShizukuCtl.State.NOT_RUNNING -> {
-                NeoButton("Buka Shizuku", fill = OptYellow) {
+                NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = OptYellow) {
                     openShizukuFailed = !onOpenShizuku()
                 }
                 Spacer(Modifier.height(8.dp))
-                NeoButton("Lihat Panduan", fill = CardSurface) { onGoInfo() }
+                NeoButton(L10n.s(R.string.app_lihat_panduan_b6ccbd), fill = CardSurface) { onGoInfo() }
             }
             ShizukuCtl.State.DENIED -> {
-                NeoButton("Minta Izin Shizuku", fill = OptYellow) { onRequestPermission() }
+                NeoButton(L10n.s(R.string.app_minta_izin_shizuku_48ce9f), fill = OptYellow) { onRequestPermission() }
                 Spacer(Modifier.height(8.dp))
-                NeoButton("Buka Shizuku", fill = CardSurface) {
+                NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = CardSurface) {
                     openShizukuFailed = !onOpenShizuku()
                 }
             }
-            else -> NeoButton("Segarkan Status", fill = CardSurface) { onRefreshShizuku() }
+            else -> NeoButton(L10n.s(R.string.app_segarkan_status_7ee6d5), fill = CardSurface) { onRefreshShizuku() }
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -1345,8 +1371,8 @@ private fun BerandaTab(
     if (snapshotNotice != null) {
         NeoCard(fill = WarnFill, emphasis = true) {
             Text(
-                if (snapshotNotice.blocked) "Snapshot Rusak — Perubahan Diblokir"
-                else "Snapshot Dipulihkan dari Cadangan",
+                if (snapshotNotice.blocked) L10n.s(R.string.app_snapshot_rusak_perubahan_diblokir_bfb8bb)
+                else L10n.s(R.string.app_snapshot_dipulihkan_dari_cadangan_f28b65),
                 fontWeight = FontWeight.Bold, fontSize = 15.sp,
             )
             Text(
@@ -1356,11 +1382,11 @@ private fun BerandaTab(
             )
             Spacer(Modifier.height(12.dp))
             if (snapshotNotice.blocked) {
-                NeoButton("Mulai Snapshot Baru", fill = OptRed) {
+                NeoButton(L10n.s(R.string.app_mulai_snapshot_baru_3cc6ee), fill = OptRed) {
                     onStartNewSnapshot()
                 }
             } else {
-                NeoButton("Tutup Pemberitahuan", fill = CardSurface) { onDismissSnapshotNotice() }
+                NeoButton(L10n.s(R.string.app_tutup_pemberitahuan_766e0a), fill = CardSurface) { onDismissSnapshotNotice() }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -1372,40 +1398,32 @@ private fun BerandaTab(
     if (bootPending) {
         NeoCard(fill = OptBlue, emphasis = true) {
             Text(
-                "HP Baru Restart",
+                L10n.s(R.string.app_hp_baru_restart_c0fe7f),
                 fontWeight = FontWeight.Bold, fontSize = 15.sp,
             )
             Text(
                 if (ready) {
-                    "Shizuku sudah jalan lagi. Preset dan profil terakhir " +
-                        "bisa diterapkan ulang dengan satu ketuk untuk " +
-                        "memastikan keadaan sesuai catatan terakhir — " +
-                        "snapshot nilai asal tidak ditimpa. Sebagian " +
-                        "pengaturan sistem sebenarnya tersimpan melewati " +
-                        "restart, jadi ini penegasan, bukan perbaikan kerusakan."
+                    L10n.s(R.string.app_shizuku_sudah_jalan_lagi_c06c56)
                 } else {
-                    "Shizuku tanpa root mati tiap restart dan belum jalan " +
-                        "lagi, jadi preset/profil terakhir belum bisa " +
-                        "diterapkan ulang. Jalankan Shizuku dulu (kartu di " +
-                        "atas / tab Info), lalu kembali ke sini."
+                    L10n.s(R.string.app_shizuku_tanpa_root_mati_e31632)
                 },
                 color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
             NeoButton(
-                "Terapkan Ulang Preset & Profil",
+                L10n.s(R.string.app_terapkan_ulang_preset_profil_de8898),
                 fill = OptYellow,
                 enabled = ready && busy == null,
             ) { onReapplyBoot() }
             Spacer(Modifier.height(8.dp))
             NeoButton(
-                "Tutup Pengingat Ini",
+                L10n.s(R.string.app_tutup_pengingat_ini_9b6f16),
                 fill = CardSurface,
                 enabled = busy == null,
             ) { onDismissBoot() }
             Text(
-                "Pengingat sesudah restart bisa dimatikan di tab Info.",
+                L10n.s(R.string.app_pengingat_sesudah_restart_bisa_d59f75),
                 color = Muted, fontSize = 12.5.sp,
                 modifier = Modifier.padding(top = 8.dp),
             )
@@ -1428,35 +1446,35 @@ private fun BerandaTab(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                NeoStatusChip("Animasi ${current.animationScale ?: "bawaan (1.0)"}")
+                NeoStatusChip(L10n.s(R.string.app_animasi_3785ed, current.animationScale ?: L10n.s(R.string.misc_bawaan_1_0_743992)))
                 NeoStatusChip(
-                    "Penghemat ${boolText(current.powerSaverOn)}",
+                    L10n.s(R.string.app_penghemat_19917c, boolText(current.powerSaverOn)),
                     fill = if (current.powerSaverOn == true) SuccessFill else NeutralFill,
                 )
                 NeoStatusChip(
-                    "Adaptif ${boolText(current.adaptiveBatteryOn)}",
+                    L10n.s(R.string.app_adaptif_e5a7ed, boolText(current.adaptiveBatteryOn)),
                     fill = if (current.adaptiveBatteryOn == true) SuccessFill else NeutralFill,
                 )
             }
         } else if (ready) {
             Text(
-                "Membaca pengaturan saat ini…", color = Muted, fontSize = 12.5.sp,
+                L10n.s(R.string.app_membaca_pengaturan_saat_ini_13ee86), color = Muted, fontSize = 12.5.sp,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
     Spacer(Modifier.height(20.dp))
 
-    NeoSectionTitle("PRESET")
+    NeoSectionTitle(L10n.s(R.string.app_preset_e02d65))
     Text(
-        "Preset aktif: $presetLabel",
+        L10n.s(R.string.app_preset_aktif_276e45, presetLabel),
         color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
     )
     // Ketuk preset membuka pratinjau isi perubahan dulu; preset yang
     // sudah aktif tetap satu ketuk untuk menerapkan ulang.
     var pendingPreset by remember { mutableStateOf<Optimizer.Preset?>(null) }
     fun presetClicked(preset: Optimizer.Preset) {
-        if (presetLabel.startsWith(preset.label)) onPreset(preset)
+        if (presetState == preset.state) onPreset(preset)
         else pendingPreset = preset
     }
     // Font-scale besar: 3 kolom preset rawan label terpotong,
@@ -1464,31 +1482,31 @@ private fun BerandaTab(
     if (LocalDensity.current.fontScale >= 1.3f) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PresetButton(
-                "Hemat", OptIcons.Battery, Modifier.fillMaxWidth(), ready && busy == null,
-                active = presetLabel.startsWith(Optimizer.Preset.HEMAT.label),
+                L10n.s(R.string.app_hemat_dad4fb), OptIcons.Battery, Modifier.fillMaxWidth(), ready && busy == null,
+                active = presetState == OptStore.PresetState.HEMAT,
             ) { presetClicked(Optimizer.Preset.HEMAT) }
             PresetButton(
-                "Seimbang", OptIcons.Sliders, Modifier.fillMaxWidth(), ready && busy == null,
-                active = presetLabel.startsWith(Optimizer.Preset.SEIMBANG.label),
+                L10n.s(R.string.opt_seimbang_7ab892), OptIcons.Sliders, Modifier.fillMaxWidth(), ready && busy == null,
+                active = presetState == OptStore.PresetState.SEIMBANG,
             ) { presetClicked(Optimizer.Preset.SEIMBANG) }
             PresetButton(
-                "Performa", OptIcons.BoltFilled, Modifier.fillMaxWidth(), ready && busy == null,
-                active = presetLabel.startsWith(Optimizer.Preset.PERFORMA.label),
+                L10n.s(R.string.feat_performa_9f10aa), OptIcons.BoltFilled, Modifier.fillMaxWidth(), ready && busy == null,
+                active = presetState == OptStore.PresetState.PERFORMA,
             ) { presetClicked(Optimizer.Preset.PERFORMA) }
         }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PresetButton(
-                "Hemat", OptIcons.Battery, Modifier.weight(1f), ready && busy == null,
-                active = presetLabel.startsWith(Optimizer.Preset.HEMAT.label),
+                L10n.s(R.string.app_hemat_dad4fb), OptIcons.Battery, Modifier.weight(1f), ready && busy == null,
+                active = presetState == OptStore.PresetState.HEMAT,
             ) { presetClicked(Optimizer.Preset.HEMAT) }
             PresetButton(
-                "Seimbang", OptIcons.Sliders, Modifier.weight(1f), ready && busy == null,
-                active = presetLabel.startsWith(Optimizer.Preset.SEIMBANG.label),
+                L10n.s(R.string.opt_seimbang_7ab892), OptIcons.Sliders, Modifier.weight(1f), ready && busy == null,
+                active = presetState == OptStore.PresetState.SEIMBANG,
             ) { presetClicked(Optimizer.Preset.SEIMBANG) }
             PresetButton(
-                "Performa", OptIcons.BoltFilled, Modifier.weight(1f), ready && busy == null,
-                active = presetLabel.startsWith(Optimizer.Preset.PERFORMA.label),
+                L10n.s(R.string.feat_performa_9f10aa), OptIcons.BoltFilled, Modifier.weight(1f), ready && busy == null,
+                active = presetState == OptStore.PresetState.PERFORMA,
             ) { presetClicked(Optimizer.Preset.PERFORMA) }
         }
     }
@@ -1498,43 +1516,41 @@ private fun BerandaTab(
         val (animTarget, saverTarget, adaptiveTarget) = when (previewPreset) {
             Optimizer.Preset.HEMAT -> Triple("0.5x", true, true)
             Optimizer.Preset.SEIMBANG -> Triple("0.5x", false, true)
-            Optimizer.Preset.PERFORMA -> Triple("0 (mati)", false, false)
+            Optimizer.Preset.PERFORMA -> Triple(L10n.s(R.string.app_0_mati_d0dc95), false, false)
         }
         NeoDialog(
             onDismissRequest = { pendingPreset = null },
-            title = { Text("Terapkan Preset ${previewPreset.label}?") },
+            title = { Text(L10n.s(R.string.app_terapkan_preset_443025, previewPreset.label)) },
             text = {
                 Column {
-                    Text("Perubahan yang akan diterapkan:")
+                    Text(L10n.s(R.string.app_perubahan_yang_akan_diterapkan_4ecbef))
                     Spacer(Modifier.height(8.dp))
                     PresetPreviewRow(
-                        "Skala animasi",
-                        current?.animationScale?.let { "${it}x" } ?: "belum terbaca",
+                        L10n.s(R.string.opt_skala_animasi_b8cea8),
+                        current?.animationScale?.let { "${it}x" } ?: L10n.s(R.string.app_belum_terbaca_475067),
                         animTarget,
                     )
                     PresetPreviewRow(
-                        "Penghemat baterai",
+                        L10n.s(R.string.opt_penghemat_baterai_7de334),
                         boolText(current?.powerSaverOn),
                         boolText(saverTarget),
                     )
                     if (Build.VERSION.SDK_INT >= Optimizer.MIN_API_ADAPTIVE_BATTERY) {
                         PresetPreviewRow(
-                            "Baterai adaptif",
+                            L10n.s(R.string.opt_baterai_adaptif_b770be),
                             boolText(current?.adaptiveBatteryOn),
                             boolText(adaptiveTarget),
                         )
                     } else {
                         Text(
-                            "Baterai adaptif dilewati: butuh Android 9 ke atas.",
+                            L10n.s(R.string.app_baterai_adaptif_dilewati_butuh_869172),
                             color = Muted, fontSize = 13.sp,
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Nilai asal dicatat otomatis sebelum diubah, dan tiap " +
-                            "penulisan terverifikasi. Jalan pulangnya tombol " +
-                            "Pulihkan Semua di bawah preset.",
+                        L10n.s(R.string.app_nilai_asal_dicatat_otomatis_7f7c4a),
                         color = Muted, fontSize = 13.sp, lineHeight = 18.sp,
                     )
                 }
@@ -1546,16 +1562,16 @@ private fun BerandaTab(
                         pendingPreset = null
                         onPreset(previewPreset)
                     },
-                ) { Text("Terapkan Preset") }
+                ) { Text(L10n.s(R.string.app_terapkan_preset_347ea3)) }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { pendingPreset = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingPreset = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             },
         )
     }
     if (!ready) {
         Text(
-            "Preset bisa dijalankan setelah Shizuku siap. Tanpa Shizuku, aplikasi ini hanya bisa dilihat-lihat.",
+            L10n.s(R.string.app_preset_bisa_dijalankan_setelah_64b0a3),
             color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
@@ -1564,7 +1580,7 @@ private fun BerandaTab(
 
     // Jalan pulang terjangkau: tepat sesudah preset, sebelum rincian hasil.
     NeoButton(
-        text = if (hasSnapshot) "Pulihkan Semua ke Awal" else "Belum Ada yang Diubah",
+        text = if (hasSnapshot) L10n.s(R.string.app_pulihkan_semua_ke_awal_b7779f) else L10n.s(R.string.app_belum_ada_yang_diubah_75f258),
         fill = if (hasSnapshot) OptRed else CardSurface,
         textColor = if (hasSnapshot) OnRed else Muted,
         enabled = hasSnapshot && busy == null && ready,
@@ -1572,11 +1588,9 @@ private fun BerandaTab(
     if (hasSnapshot) {
         Text(
             if (ready) {
-                "Nilai asal tersimpan tercatat. Profil aplikasi, pangkas cache, " +
-                    "dan optimasi ART di luar cakupannya."
+                L10n.s(R.string.app_nilai_asal_tersimpan_tercatat_9de0d9)
             } else {
-                "Pulihkan butuh Shizuku siap — aktifkan dulu di kartu atas, " +
-                    "baru tombol ini bisa dipakai."
+                L10n.s(R.string.app_pulihkan_butuh_shizuku_siap_9de283)
             },
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 8.dp)
@@ -1594,15 +1608,13 @@ private fun BerandaTab(
     var diagBusy by remember { mutableStateOf(false) }
     var diagOpen by rememberSaveable { mutableStateOf(false) }
     NeoAccordion(
-        title = "Diagnosis Baterai & Doze",
+        title = L10n.s(R.string.app_diagnosis_baterai_doze_5a5e43),
         expanded = diagOpen,
         onToggle = { diagOpen = !diagOpen },
     ) {
         NeoCard {
             Text(
-                "Diagnosis baca-saja — tidak mengubah apa pun dan tidak mengklaim " +
-                    "hemat sekian persen. Nilai yang tidak terbaca ditampilkan " +
-                    "\"tidak diketahui\".",
+                L10n.s(R.string.app_diagnosis_baca_saja_tidak_f3fd74),
                 color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             )
             val diag = diagnosis
@@ -1614,7 +1626,7 @@ private fun BerandaTab(
                 )
                 if (!diag.dozeReadable) {
                     Text(
-                        "Bagian Doze butuh Shizuku siap agar terbaca.",
+                        L10n.s(R.string.app_bagian_doze_butuh_shizuku_626dad),
                         color = Muted, fontSize = 12.5.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -1623,9 +1635,9 @@ private fun BerandaTab(
             Spacer(Modifier.height(12.dp))
             NeoButton(
                 text = when {
-                    diagBusy -> "Memuat Diagnosis…"
-                    diag == null -> "Muat Diagnosis"
-                    else -> "Muat Ulang Diagnosis"
+                    diagBusy -> L10n.s(R.string.app_memuat_diagnosis_6a8a59)
+                    diag == null -> L10n.s(R.string.app_muat_diagnosis_83fc33)
+                    else -> L10n.s(R.string.app_muat_ulang_diagnosis_2cfbbb)
                 },
                 fill = CardSurface,
                 enabled = !diagBusy && busy == null,
@@ -1647,22 +1659,19 @@ private fun BerandaTab(
     var healthBusy by remember { mutableStateOf(false) }
     var healthOpen by rememberSaveable { mutableStateOf(false) }
     NeoAccordion(
-        title = "Laporan Kesehatan — Wakelock, Alarm & Job",
+        title = L10n.s(R.string.app_laporan_kesehatan_wakelock_alarm_1aedac),
         expanded = healthOpen,
         onToggle = { healthOpen = !healthOpen },
     ) {
         NeoCard {
             Text(
-                "Baca-saja: siapa menahan HP tetap bangun, menjadwalkan alarm, " +
-                    "dan job latar. Tidak mengubah apa pun dan tidak mengklaim " +
-                    "hemat sekian persen. Butuh Shizuku siap.",
+                L10n.s(R.string.app_baca_saja_siapa_menahan_409e1f),
                 color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             )
             val report = health
             if (report != null && !report.shizukuReady) {
                 Text(
-                    "Shizuku belum siap — laporan tidak bisa dibaca. Aktifkan " +
-                        "Shizuku dulu, lalu muat ulang.",
+                    L10n.s(R.string.app_shizuku_belum_siap_laporan_466c20),
                     color = ErrorText, fontSize = 12.5.sp, lineHeight = 17.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 8.dp),
@@ -1680,13 +1689,13 @@ private fun BerandaTab(
                 )
                 when {
                     !section.readable -> Text(
-                        "Tidak terbaca di HP ini (dumpsys gagal/Shizuku terputus).",
+                        L10n.s(R.string.app_tidak_terbaca_di_hp_d693ac),
                         color = Muted, fontSize = 12.5.sp,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     section.hits.isEmpty() -> Text(
                         section.rawExcerpt
-                            ?: "Tidak ada temuan terbaca saat ini.",
+                            ?: L10n.s(R.string.app_tidak_ada_temuan_terbaca_93a81e),
                         color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -1701,8 +1710,7 @@ private fun BerandaTab(
                         }
                         if (section.truncated) {
                             Text(
-                                "Output dumpsys terpotong batas service; daftar " +
-                                    "mungkin tidak lengkap.",
+                                L10n.s(R.string.app_output_dumpsys_terpotong_batas_f0c57c),
                                 color = Muted, fontSize = 12.5.sp,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
@@ -1713,9 +1721,9 @@ private fun BerandaTab(
             Spacer(Modifier.height(12.dp))
             NeoButton(
                 text = when {
-                    healthBusy -> "Memuat Laporan…"
-                    health == null -> "Muat Laporan Kesehatan"
-                    else -> "Muat Ulang Laporan"
+                    healthBusy -> L10n.s(R.string.app_memuat_laporan_a3c7e0)
+                    health == null -> L10n.s(R.string.app_muat_laporan_kesehatan_dc7745)
+                    else -> L10n.s(R.string.app_muat_ulang_laporan_c1911e)
                 },
                 fill = CardSurface,
                 enabled = !healthBusy && busy == null,
@@ -1728,7 +1736,7 @@ private fun BerandaTab(
             }
             Spacer(Modifier.height(8.dp))
             NeoButton(
-                "Batasi Aplikasi di Tab Aplikasi",
+                L10n.s(R.string.app_batasi_aplikasi_di_tab_791af3),
                 fill = CardSurface,
                 enabled = busy == null,
             ) { onGoApps() }
@@ -1764,7 +1772,7 @@ private fun PresetButton(
                     .clearAndSetSemantics { }
             )
         }
-        val spoken = if (active) "Preset $label, aktif" else "Preset $label"
+        val spoken = if (active) L10n.s(R.string.app_preset_aktif_d5a122, label) else L10n.s(R.string.app_preset_5ca647, label)
         Box(
             Modifier
                 .fillMaxWidth()
@@ -1875,7 +1883,7 @@ fun ResultsCard(
                 NeoSpinner()
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "Sedang menjalankan: $busy…",
+                    L10n.s(R.string.app_sedang_menjalankan_ada6fc, busy),
                     fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                     lineHeight = 20.sp,
                 )
@@ -1891,7 +1899,7 @@ fun ResultsCard(
         emphasis = true,
         modifier = if (announce) Modifier.liveResults() else Modifier,
     ) {
-        Text("Hasil terakhir", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(L10n.s(R.string.app_hasil_terakhir_d9280d), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         results.forEach { r ->
             Row(
                 Modifier.padding(top = 8.dp),
@@ -1904,9 +1912,9 @@ fun ResultsCard(
                         else -> OptIcons.Warning
                     },
                     contentDescription = when {
-                        r.info -> "Info"
-                        r.success -> "Berhasil"
-                        else -> "Gagal"
+                        r.info -> L10n.s(R.string.app_info_4059b0)
+                        r.success -> L10n.s(R.string.app_berhasil_f79610)
+                        else -> L10n.s(R.string.app_gagal_3089a9)
                     },
                     tint = Ink,
                     modifier = Modifier.size(18.dp).padding(top = 2.dp),
@@ -1957,8 +1965,7 @@ private fun OptimasiTab(
 
     if (!ready) {
         NeoBanner(
-            "Hanya bisa dilihat-lihat — aktifkan Shizuku dulu (tab Beranda / Info). " +
-                "Tanpa Shizuku, tombol optimasi sengaja dimatikan.",
+            L10n.s(R.string.app_hanya_bisa_dilihat_lihat_efca5f),
         )
         Spacer(Modifier.height(12.dp))
     }
@@ -1968,29 +1975,29 @@ private fun OptimasiTab(
 
     NeoChipScrollRow(fadeColor = Paper, modifier = capture("chip")) {
         listOf(
-            "kelancaran" to "Kelancaran",
-            "baterai" to "Baterai",
-            "jaringan" to "Jaringan",
-            "tampilan" to "Tampilan",
-            "kenyamanan" to "Kenyamanan",
+            "kelancaran" to L10n.s(R.string.app_kelancaran_4bdc76),
+            "baterai" to L10n.s(R.string.batt_baterai_a162f9),
+            "jaringan" to L10n.s(R.string.app_jaringan_8bc2eb),
+            "tampilan" to L10n.s(R.string.app_tampilan_de504c),
+            "kenyamanan" to L10n.s(R.string.app_kenyamanan_a3686c),
         ).forEach { (key, label) ->
             NeoChip(label = label) { jumpTo(key) }
         }
     }
     Spacer(Modifier.height(20.dp))
 
-    NeoSectionTitle("KELANCARAN", modifier = capture("kelancaran"))
+    NeoSectionTitle(L10n.s(R.string.app_kelancaran_2c9140), modifier = capture("kelancaran"))
     Spacer(Modifier.height(8.dp))
     NeoCard {
-        Text("Skala Animasi", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L10n.s(R.string.app_skala_animasi_7f52dd), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-            "Jendela + transisi + animator sekaligus. Saat ini: ${current?.animationScale ?: "bawaan (1.0)"}",
+            L10n.s(R.string.app_jendela_transisi_animator_sekaligus_539231, current?.animationScale ?: L10n.s(R.string.misc_bawaan_1_0_743992)),
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("0" to "0 (mati)", "0.5" to "0.5x", "1" to "1x").forEach { (value, label) ->
+            listOf("0" to L10n.s(R.string.app_0_mati_d0dc95), "0.5" to "0.5x", "1" to "1x").forEach { (value, label) ->
                 val isCurrent = current?.animationScale?.toFloatOrNull() == value.toFloatOrNull()
                 NeoChip(
                     label = label,
@@ -2003,40 +2010,35 @@ private fun OptimasiTab(
         Spacer(Modifier.height(16.dp))
         NeoDivider()
         Spacer(Modifier.height(16.dp))
-        Text("Optimasi Aplikasi (ART)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L10n.s(R.string.app_optimasi_aplikasi_art_d0e8af), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-            "Kompilasi ulang semua aplikasi memakai profil pemakaiannya — jalan di latar belakang, HP sibuk beberapa menit.",
+            L10n.s(R.string.app_kompilasi_ulang_semua_aplikasi_bdc66a),
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
-        NeoButton("Jalankan Optimasi ART", enabled = ready && busy == null) { onDexopt() }
+        NeoButton(L10n.s(R.string.app_jalankan_optimasi_art_d58777), enabled = ready && busy == null) { onDexopt() }
         Spacer(Modifier.height(16.dp))
         NeoDivider()
         Spacer(Modifier.height(16.dp))
-        Text("Pangkas Cache", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L10n.s(R.string.app_pangkas_cache_170620), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-            "Bersihkan cache SEMUA aplikasi sekaligus. Hanya cache — data aplikasi tidak disentuh.",
+            L10n.s(R.string.app_bersihkan_cache_semua_aplikasi_b91d0e),
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
         var showTrimConfirm by remember { mutableStateOf(false) }
-        NeoButton("Bersihkan Cache", fill = CardSurface, enabled = ready && busy == null) {
+        NeoButton(L10n.s(R.string.app_bersihkan_cache_36aaa8), fill = CardSurface, enabled = ready && busy == null) {
             showTrimConfirm = true
         }
         if (showTrimConfirm) {
             NeoDialog(
                 onDismissRequest = { showTrimConfirm = false },
-                title = { Text("Bersihkan Cache Semua Aplikasi?") },
+                title = { Text(L10n.s(R.string.app_bersihkan_cache_semua_aplikasi_c7cbf9)) },
                 text = {
                     Text(
-                        "Cache SEMUA aplikasi dibersihkan sekaligus. Hanya cache — " +
-                            "data aplikasi tidak disentuh. Cache yang terpangkas " +
-                            "tidak bisa dibatalkan; aplikasi akan membangunnya lagi " +
-                            "saat dipakai, jadi sebagian aplikasi bisa terasa lebih " +
-                            "lambat pada pembukaan pertama. Android tidak melaporkan " +
-                            "berapa ruang yang bebas.",
+                        L10n.s(R.string.app_cache_semua_aplikasi_dibersihkan_e0de65),
                     )
                 },
                 confirmButton = {
@@ -2046,11 +2048,11 @@ private fun OptimasiTab(
                             showTrimConfirm = false
                             onTrim()
                         },
-                    ) { Text("Ya, Bersihkan") }
+                    ) { Text(L10n.s(R.string.app_ya_bersihkan_163e9a)) }
                 },
                 dismissButton = {
                     NeoDialogButton(onClick = { showTrimConfirm = false }) {
-                        Text("Batal")
+                        Text(L10n.s(R.string.app_batal_fa7c8f))
                     }
                 },
             )
@@ -2058,12 +2060,12 @@ private fun OptimasiTab(
     }
     Spacer(Modifier.height(20.dp))
 
-    NeoSectionTitle("BATERAI", modifier = capture("baterai"))
+    NeoSectionTitle(L10n.s(R.string.app_baterai_f89e3a), modifier = capture("baterai"))
     Spacer(Modifier.height(8.dp))
     NeoCard {
         ToggleRow(
-            title = "Penghemat Baterai",
-            desc = "Mode hemat daya sistem (cmd power set-mode).",
+            title = L10n.s(R.string.app_penghemat_baterai_dfdec5),
+            desc = L10n.s(R.string.app_mode_hemat_daya_sistem_2b787f),
             on = current?.powerSaverOn,
             enabled = ready && busy == null,
         ) { onPowerSaver(it) }
@@ -2071,8 +2073,8 @@ private fun OptimasiTab(
         NeoDivider()
         Spacer(Modifier.height(16.dp))
         ToggleRow(
-            title = "Baterai Adaptif",
-            desc = "Android membatasi aplikasi yang jarang dipakai secara otomatis.",
+            title = L10n.s(R.string.app_baterai_adaptif_4568bd),
+            desc = L10n.s(R.string.app_android_membatasi_aplikasi_yang_ed470f),
             on = current?.adaptiveBatteryOn,
             enabled = ready && busy == null,
         ) { onAdaptive(it) }
@@ -2112,9 +2114,9 @@ private fun ToggleRow(
             )
             Text(
                 when (on) {
-                    true -> "Status: Aktif ✓"
-                    false -> "Status: Mati"
-                    null -> "Status: belum terbaca"
+                    true -> L10n.s(R.string.app_status_aktif_b4f016)
+                    false -> L10n.s(R.string.app_status_mati_2f99c0)
+                    null -> L10n.s(R.string.app_status_belum_terbaca_8df63f)
                 },
                 fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 4.dp),
@@ -2200,14 +2202,14 @@ private fun LogTab(
                 }.getOrNull()
             }
             intent?.let {
-                runCatching { context.startActivity(Intent.createChooser(it, "Bagikan log")) }
+                runCatching { context.startActivity(Intent.createChooser(it, L10n.s(R.string.app_bagikan_log_c5439e))) }
             }
         }
     }
 
     // ---- Ringkasan hitungan (v0.5) ----
     val (okCount, failCount) = remember(logLines) {
-        logLines.count { it.contains("✓") } to logLines.count { it.contains("GAGAL") }
+        logLines.count { it.contains("✓") } to logLines.count { it.contains("GAGAL") || it.contains("FAILED") }
     }
 
     var logSegment by rememberSaveable { mutableStateOf(0) } // 0 perubahan, 1 eksekusi, 2 jurnal
@@ -2218,7 +2220,7 @@ private fun LogTab(
         logLines.withIndex().reversed().filter { (_, line) ->
             when (logFilter) {
                 1 -> line.contains("✓")
-                2 -> line.contains("GAGAL")
+                2 -> line.contains("GAGAL") || line.contains("FAILED")
                 else -> true
             }
         }
@@ -2235,32 +2237,32 @@ private fun LogTab(
             item {
                 NeoCard(fill = ErrorFill, emphasis = true) {
                     Text(
-                        "Ada log crash terakhir",
+                        L10n.s(R.string.app_ada_log_crash_terakhir_39c6f2),
                         fontWeight = FontWeight.Bold, fontSize = 15.sp,
                     )
                     Text(
-                        "Salin untuk diagnosis; isinya tersamar pola rahasia seperti log lain.",
+                        L10n.s(R.string.app_salin_untuk_diagnosis_isinya_0108d4),
                         color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Spacer(Modifier.height(12.dp))
-                    NeoButton("Salin Log Crash Terakhir", fill = OptRed) {
+                    NeoButton(L10n.s(R.string.app_salin_log_crash_terakhir_385961), fill = OptRed) {
                         onCopyCrash()
                     }
                 }
             }
         }
-        item { NeoSectionTitle("RINGKASAN") }
+        item { NeoSectionTitle(L10n.s(R.string.app_ringkasan_ca8365)) }
         item {
             NeoCard {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("$okCount", fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp)
-                        Text("Berhasil ✓", color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        Text(L10n.s(R.string.app_berhasil_d7180f), color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
                         Text("$failCount", fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp)
-                        Text("Gagal ✗", color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        Text(L10n.s(R.string.app_gagal_50cead), color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -2268,7 +2270,7 @@ private fun LogTab(
                             fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp,
                         )
                         Text(
-                            "Total baris (${logLines.size} perubahan • ${execLines.size} eksekusi)",
+                            L10n.s(R.string.app_total_baris_perubahan_eksekusi_d32bdd, logLines.size, execLines.size),
                             color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                             lineHeight = 16.sp,
                         )
@@ -2280,33 +2282,39 @@ private fun LogTab(
             // Font-scale besar: tiga tombol bertumpuk, tidak terjepit sebaris.
             if (LocalDensity.current.fontScale >= 1.3f) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NeoButton("Simpan ke Berkas", fill = OptYellow, enabled = anyLog) {
+                    NeoButton(L10n.s(R.string.app_simpan_ke_berkas_e8542a), fill = OptYellow, enabled = anyLog) {
                         pendingLogAction = "simpan"
                     }
-                    NeoButton("Bagikan", fill = CardSurface, enabled = anyLog) {
+                    NeoButton(L10n.s(R.string.app_bagikan_8972d1), fill = CardSurface, enabled = anyLog) {
                         pendingLogAction = "bagikan"
                     }
-                    NeoButton("Salin", fill = CardSurface, enabled = anyLog) {
+                    NeoButton(L10n.s(R.string.app_salin_cb8b8e), fill = CardSurface, enabled = anyLog) {
                         pendingLogAction = "salin"
                     }
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NeoButton("Simpan ke Berkas", fill = OptYellow, enabled = anyLog, modifier = Modifier.weight(1f)) {
+                    NeoButton(L10n.s(R.string.app_simpan_ke_berkas_e8542a), fill = OptYellow, enabled = anyLog, modifier = Modifier.weight(1f)) {
                         pendingLogAction = "simpan"
                     }
-                    NeoButton("Bagikan", fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f)) {
+                    NeoButton(L10n.s(R.string.app_bagikan_8972d1), fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f)) {
                         pendingLogAction = "bagikan"
                     }
-                    NeoButton("Salin", fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f)) {
+                    NeoButton(L10n.s(R.string.app_salin_cb8b8e), fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f)) {
                         pendingLogAction = "salin"
                     }
                 }
             }
         }
         item {
+            Text(
+                L10n.s(R.string.log_old_not_translated),
+                color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            )
+        }
+        item {
             NeoSegmented(
-                options = listOf("Perubahan", "Eksekusi", "Jurnal"),
+                options = listOf(L10n.s(R.string.app_perubahan_19f568), L10n.s(R.string.app_eksekusi_0b51f8), L10n.s(R.string.app_jurnal_f143f9)),
                 selected = logSegment,
             ) { logSegment = it }
         }
@@ -2317,7 +2325,7 @@ private fun LogTab(
         } else if (logSegment == 0) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Semua", "Berhasil", "Gagal").forEachIndexed { i, label ->
+                    listOf(L10n.s(R.string.app_semua_830cea), L10n.s(R.string.app_berhasil_f79610), L10n.s(R.string.app_gagal_3089a9)).forEachIndexed { i, label ->
                         NeoChip(
                             label = label,
                             selected = logFilter == i,
@@ -2329,12 +2337,11 @@ private fun LogTab(
             if (shownChanges.isEmpty()) {
                 item {
                     NeoEmptyState(
-                        title = if (logLines.isEmpty()) "Belum ada perubahan tercatat" else "Tidak ada catatan pada filter ini",
+                        title = if (logLines.isEmpty()) L10n.s(R.string.app_belum_ada_perubahan_tercatat_3dc98b) else L10n.s(R.string.app_tidak_ada_catatan_pada_5284fa),
                         desc = if (logLines.isEmpty()) {
-                            "Jalankan preset di Beranda — setiap perubahan yang " +
-                                "diterapkan dan terverifikasi tercatat di sini."
+                            L10n.s(R.string.app_jalankan_preset_di_beranda_ca006b)
                         } else {
-                            "Coba filter Semua untuk melihat seluruh log perubahan."
+                            L10n.s(R.string.app_coba_filter_semua_untuk_509266)
                         },
                     )
                 }
@@ -2348,20 +2355,15 @@ private fun LogTab(
         } else {
             item {
                 Text(
-                    "Setiap perintah shell: perintah ($), kode exit (0 = sukses), " +
-                        "durasi, dan output — pola rahasia tersamar otomatis, output " +
-                        "panjang dipotong berpenanda. exit=TIDAK-JALAN berarti Shizuku " +
-                        "belum siap. Redaksi pola bukan jaminan mutlak: periksa " +
-                        "pratinjau sebelum membagikan.",
+                    L10n.s(R.string.app_setiap_perintah_shell_perintah_d0d1aa),
                     color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                 )
             }
             if (execLines.isEmpty()) {
                 item {
                     NeoEmptyState(
-                        title = "Belum ada eksekusi tercatat",
-                        desc = "Perintah dari tab Terminal dan aksi optimasi " +
-                            "tercatat di sini beserta kode exit-nya.",
+                        title = L10n.s(R.string.app_belum_ada_eksekusi_tercatat_e6e98a),
+                        desc = L10n.s(R.string.app_perintah_dari_tab_terminal_f288fe),
                     )
                 }
             } else {
@@ -2385,7 +2387,7 @@ private fun LogTab(
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(
-                    "Hapus Log",
+                    L10n.s(R.string.app_hapus_log_b3003a),
                     color = if (anyLog) ErrorText else DisabledText,
                     fontWeight = FontWeight.Bold,
                 )
@@ -2397,21 +2399,20 @@ private fun LogTab(
     if (showClearConfirm) {
         NeoDialog(
             onDismissRequest = { showClearConfirm = false },
-            title = { Text("Hapus Semua Log?") },
+            title = { Text(L10n.s(R.string.app_hapus_semua_log_429ef5)) },
             text = {
                 Text(
-                    "Log perubahan dan log eksekusi dihapus permanen dari HP ini " +
-                        "dan tidak bisa dibatalkan. Snapshot Pulihkan Semua tidak ikut terhapus."
+                    L10n.s(R.string.app_log_perubahan_dan_log_edf02c)
                 )
             },
             confirmButton = {
                 NeoDialogButton(primary = true, danger = true, onClick = {
                     showClearConfirm = false
                     onClearLog()
-                }) { Text("Ya, Hapus", fontWeight = FontWeight.Bold) }
+                }) { Text(L10n.s(R.string.app_ya_hapus_84d25c), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { showClearConfirm = false }) { Text("Batal") }
+                NeoDialogButton(onClick = { showClearConfirm = false }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             },
         )
     }
@@ -2432,19 +2433,15 @@ private fun LogTab(
         val previewText = preview
         NeoDialog(
             onDismissRequest = { pendingLogAction = null },
-            title = { Text("Periksa Log Sebelum Keluar") },
+            title = { Text(L10n.s(R.string.app_periksa_log_sebelum_keluar_884244)) },
             text = {
                 Column {
                     Text(
-                        "Log berisi perintah shell, outputnya, model HP, dan preset aktif. " +
-                            "Pola rahasia umum (token/password/cookie/kunci) sudah tersamar " +
-                            "otomatis, tapi redaksi pola tidak bisa menjamin semuanya tertangkap — " +
-                            "periksa pratinjau ini sebelum " +
-                            when (logAction) {
+                        L10n.s(R.string.app_log_berisi_perintah_shell_bcea1d, when (logAction) {
                                 "simpan" -> "menyimpan."
                                 "bagikan" -> "membagikan."
                                 else -> "menyalin."
-                            },
+                            }),
                         fontSize = 13.sp, lineHeight = 18.sp,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -2460,14 +2457,11 @@ private fun LogTab(
                         SelectionContainer {
                             Text(
                                 when {
-                                    previewText == null -> "Menyiapkan pratinjau…"
+                                    previewText == null -> L10n.s(R.string.app_menyiapkan_pratinjau_ad0633)
                                     showAllPreview || previewText.length <= 3000 ->
                                         previewText
                                     else -> previewText.take(3000) +
-                                        "\n…(pratinjau dipotong; total " +
-                                        "${previewText.length} karakter — ketuk " +
-                                        "Lihat Semua untuk memeriksa sisanya " +
-                                        "sebelum log keluar)"
+                                        L10n.s(R.string.app_pratinjau_dipotong_total_karakter_6c1480, previewText.length)
                                 },
                                 color = ConsoleFg,
                                 fontFamily = FontFamily.Monospace,
@@ -2481,7 +2475,7 @@ private fun LogTab(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (previewText != null && previewText.length > 3000 && !showAllPreview) {
                         NeoDialogButton(modifier = Modifier.weight(1f), onClick = { showAllPreview = true }) {
-                            Text("Lihat Semua (${previewText.length} karakter)")
+                            Text(L10n.s(R.string.app_lihat_semua_karakter_4dc194, previewText.length))
                         }
                     }
                     NeoDialogButton(
@@ -2510,9 +2504,9 @@ private fun LogTab(
                     ) {
                     Text(
                         when (logAction) {
-                            "simpan" -> "Ya, Simpan"
-                            "bagikan" -> "Ya, Bagikan"
-                            else -> "Ya, Salin"
+                            "simpan" -> L10n.s(R.string.app_ya_simpan_471210)
+                            "bagikan" -> L10n.s(R.string.app_ya_bagikan_8713a5)
+                            else -> L10n.s(R.string.app_ya_salin_d27975)
                         },
                         fontWeight = FontWeight.Bold,
                     )
@@ -2520,7 +2514,7 @@ private fun LogTab(
                 }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { pendingLogAction = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingLogAction = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             },
         )
     }
@@ -2542,33 +2536,28 @@ private fun InfoTab(
     }
 
     // Hero: Panduan Shizuku — yang dicari pengguna baru, langkah bernomor.
-    NeoSectionTitle("PANDUAN SHIZUKU")
+    NeoSectionTitle(L10n.s(R.string.app_panduan_shizuku_923b03))
     Spacer(Modifier.height(8.dp))
     NeoCard(fill = SelectedFill) {
         Text(
-            if (ready) "Statusmu: Shizuku siap — optimasi bisa dijalankan."
-            else "Statusmu: Shizuku belum jalan — ikuti langkah di bawah.",
+            if (ready) L10n.s(R.string.app_statusmu_shizuku_siap_optimasi_415bbe)
+            else L10n.s(R.string.app_statusmu_shizuku_belum_jalan_a095bf),
             fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 20.sp,
         )
         Text(
-            "Prasyarat: aplikasi Shizuku terpasang, dan HP + Wi-Fi yang sama untuk " +
-                "pairing. Wireless debugging butuh Android 11 ke atas; Android 8–10 " +
-                "hanya bisa start Shizuku lewat PC (ADB) atau root.",
+            L10n.s(R.string.app_prasyarat_aplikasi_shizuku_terpasang_9143f4),
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 8.dp),
         )
         Spacer(Modifier.height(12.dp))
         val steps = listOf(
-            "Pasang aplikasi Shizuku (Play Store / GitHub RikkaApps).",
-            "Aktifkan Opsi Pengembang: Pengaturan > Tentang ponsel > ketuk Nomor build 7 kali.",
-            "Di Opsi Pengembang, nyalakan Debugging nirkabel (Wireless debugging), " +
-                "lalu buka \"Pasangkan perangkat dengan kode pasangan\".",
-            "Buka Shizuku > \"Start via Wireless debugging\" (Mulai lewat debugging " +
-                "nirkabel) > Pairing, masukkan kode 6 digit yang muncul.",
-            "Ketuk \"Start\" di Shizuku sampai statusnya berjalan (Running).",
-            "Kembali ke Opt Mobileku (tab Beranda) > Minta Izin > setujui.",
-            "Bila Shizuku sering mati sendiri, setel baterai Shizuku ke " +
-                "\"Tanpa batasan\" dan kunci Shizuku di layar aplikasi terakhir.",
+            L10n.s(R.string.app_pasang_aplikasi_shizuku_play_3f7c1a),
+            L10n.s(R.string.app_aktifkan_opsi_pengembang_pengaturan_662863),
+            L10n.s(R.string.app_di_opsi_pengembang_nyalakan_4d493a),
+            L10n.s(R.string.app_buka_shizuku_start_via_91bcef),
+            L10n.s(R.string.app_ketuk_start_di_shizuku_771152),
+            L10n.s(R.string.app_kembali_ke_opt_mobileku_e7a04d),
+            L10n.s(R.string.app_bila_shizuku_sering_mati_9321ff),
         )
         steps.forEachIndexed { i, step ->
             Row {
@@ -2598,26 +2587,24 @@ private fun InfoTab(
         }
         Spacer(Modifier.height(12.dp))
         NeoBanner(
-            "Tiap restart HP: Shizuku tanpa root mati dan harus dijalankan ulang " +
-                "(langkah 3–5) — itu batas Shizuku, bukan kerusakan aplikasi ini.",
+            L10n.s(R.string.app_tiap_restart_hp_shizuku_2e44e9),
             dot = null,
         )
         Spacer(Modifier.height(12.dp))
         var openShizukuFailed by remember { mutableStateOf(false) }
-        NeoButton("Buka Shizuku", fill = OptYellow) {
+        NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = OptYellow) {
             openShizukuFailed = !onOpenShizuku()
         }
         if (openShizukuFailed) {
             Text(
-                "Aplikasi Shizuku tidak bisa dibuka dari sini — mungkin belum " +
-                    "terpasang. Pasang dari Play Store (RikkaApps), lalu kembali.",
+                L10n.s(R.string.app_aplikasi_shizuku_tidak_bisa_c5be7c),
                 color = ErrorText, fontSize = 13.sp, lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 8.dp).liveResults(),
             )
         }
         Spacer(Modifier.height(8.dp))
-        NeoButton("Buka Pengaturan Android", fill = CardSurface) {
+        NeoButton(L10n.s(R.string.app_buka_pengaturan_android_f97df2), fill = CardSurface) {
             runCatching {
                 context.startActivity(
                     Intent(Settings.ACTION_SETTINGS)
@@ -2629,32 +2616,21 @@ private fun InfoTab(
     Spacer(Modifier.height(20.dp))
 
     // Sisanya terlipat: satu lipatan terbuka sekali waktu.
-    NeoAccordion("Catatan per Merek", openSection == "merek", { toggle("merek") }) {
+    NeoAccordion(L10n.s(R.string.app_catatan_per_merek_9a42d2), openSection == "merek", { toggle("merek") }) {
         NeoCard {
             val brands = listOf(
-                Triple("transsion", "Infinix / Tecno / itel (XOS/HiOS) — teruji di Infinix HOT 60 Pro",
-                    "Pengaturan > Sistem > Opsi pengembang > Debugging nirkabel. Di " +
-                    "sebagian XOS menunya di Pengaturan tambahan. Kunci refresh vendor " +
-                    "tran_* hanya ditulis di merek ini (atau bila kuncinya sudah ada)."),
-                Triple("xiaomi", "Xiaomi / Redmi / POCO (HyperOS/MIUI) — belum teruji di merek ini",
-                    "Selain Debugging nirkabel, sebagian HyperOS meminta \"USB " +
-                    "debugging (Security settings)\" dinyalakan juga (kadang butuh " +
-                    "masuk akun Mi). Setel baterai Shizuku \"Tanpa batasan\" agar " +
-                    "tidak dimatikan penghemat baterai HyperOS."),
-                Triple("samsung", "Samsung (One UI) — belum teruji di merek ini",
-                    "Opsi pengembang > Wireless debugging > Pair device with pairing " +
-                    "code. Bila pairing selalu ditolak, periksa Auto Blocker di " +
-                    "Pengaturan > Keamanan dan privasi — matikan sementara saat pairing."),
-                Triple("oppo", "Oppo / Realme / OnePlus (ColorOS) — belum teruji di merek ini",
-                    "Opsi pengembang > Wireless debugging. Bila ada opsi \"Disable " +
-                    "permission monitoring\" / pemantauan izin, nyalakan opsi itu agar " +
-                    "izin Shizuku tidak dicabut sistem. Izinkan Shizuku berjalan di latar."),
-                Triple("vivo", "Vivo / iQOO (Funtouch/OriginOS) — belum teruji di merek ini",
-                    "Opsi pengembang > Wireless debugging. Izinkan autostart dan " +
-                    "aktivitas latar untuk Shizuku (Pengaturan baterai / iManager), " +
-                    "kalau tidak Shizuku cepat dimatikan sistem."),
-                Triple("pixel", "Pixel / AOSP — belum teruji di merek ini",
-                    "Jalur standar langkah umum di atas, tanpa langkah tambahan."),
+                Triple("transsion", L10n.s(R.string.app_infinix_tecno_itel_xos_0929f5),
+                    L10n.s(R.string.app_pengaturan_sistem_opsi_pengembang_129905)),
+                Triple("xiaomi", L10n.s(R.string.app_xiaomi_redmi_poco_hyperos_2cde26),
+                    L10n.s(R.string.app_selain_debugging_nirkabel_sebagian_41b2e9)),
+                Triple("samsung", L10n.s(R.string.app_samsung_one_ui_belum_649d65),
+                    L10n.s(R.string.app_opsi_pengembang_wireless_debugging_21e0ca)),
+                Triple("oppo", L10n.s(R.string.app_oppo_realme_oneplus_coloros_cb902e),
+                    L10n.s(R.string.app_opsi_pengembang_wireless_debugging_70db30)),
+                Triple("vivo", L10n.s(R.string.app_vivo_iqoo_funtouch_originos_b9b5b6),
+                    L10n.s(R.string.app_opsi_pengembang_wireless_debugging_01756e)),
+                Triple("pixel", L10n.s(R.string.app_pixel_aosp_belum_teruji_e3eab7),
+                    L10n.s(R.string.app_jalur_standar_langkah_umum_96f4b1)),
             )
             // Merek HP ini terdeteksi dari MANUFACTURER/BRAND dan
             // catatannya ditaruh paling atas; merek lain tetap ada
@@ -2663,8 +2639,7 @@ private fun InfoTab(
             val orderedBrands = brands.sortedByDescending { it.first == deviceGroup }
             if (deviceGroup != null) {
                 Text(
-                    "Merek HP ini terdeteksi: ${Build.MANUFACTURER} ${Build.MODEL} — " +
-                        "catatan merekmu di urutan pertama di bawah.",
+                    L10n.s(R.string.app_merek_hp_ini_terdeteksi_4dd1bc, Build.MANUFACTURER, Build.MODEL),
                     fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 18.sp,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -2673,7 +2648,7 @@ private fun InfoTab(
             }
             orderedBrands.forEachIndexed { i, (group, name, body) ->
                 Text(
-                    if (group == deviceGroup) "HP ini: $name" else name,
+                    if (group == deviceGroup) L10n.s(R.string.app_hp_ini_281faf, name) else name,
                     fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 18.sp,
                 )
                 Text(
@@ -2689,70 +2664,34 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(12.dp))
-    NeoAccordion("Cakupan & Prasyarat", openSection == "cakupan", { toggle("cakupan") }) {
+    NeoAccordion(L10n.s(R.string.app_cakupan_prasyarat_07cd2a), openSection == "cakupan", { toggle("cakupan") }) {
         NeoCard {
             Text(
-                "• Hanya profil utama: daftar aplikasi, aksi aplikasi, dan " +
-                    "pengaturan yang diubah semuanya menyasar profil utama. Profil kerja, " +
-                    "Private Space, Secure Folder, ruang kedua, dan aplikasi kloning " +
-                    "di luar sasaran — aplikasi ini tidak mengubah apa pun di sana.\n" +
-                     "• Pulihkan Semua mencakup pengaturan yang nilai asalnya tercatat " +
-                    "(animasi, baterai, DNS Pribadi, pemindaian Wi-Fi, font, refresh, " +
-                    "kunci tersembunyi, penghemat data, kepadatan/ukuran layar). Di luar " +
-                    "cakupannya: profil per " +
-                    "aplikasi (lepas lewat tab Aplikasi), pangkas cache & optimasi ART " +
-                    "(tidak bisa dibatalkan), dan aplikasi yang dinonaktifkan/dicopot " +
-                    "(pulihkan lewat tab Aplikasi).\n" +
-                    "• Izin QUERY_ALL_PACKAGES dipakai agar daftar aplikasi lengkap " +
-                    "(inti tab Aplikasi & pemindai menu tersembunyi). Aplikasi ini " +
-                    "tanpa izin INTERNET: daftar aplikasi dan log tidak dikirim ke " +
-                    "mana pun.\n" +
-                    "• Ukuran data/cache per aplikasi hanya terbaca bila kamu " +
-                    "memberi \"Akses penggunaan\" ke Opt Mobileku di Pengaturan " +
-                    "Android. Itu bukan izin yang dideklarasikan aplikasi ini " +
-                    "dan tidak diminta diam-diam; tanpa akses itu angkanya " +
-                    "ditampilkan \"tidak diketahui\".\n" +
-                    "• Jurnal perubahan (tab Log) mencatat tiap aksi terverifikasi " +
-                    "dan bisa diurungkan satu per satu; pembatasan per aplikasi " +
-                    "(data latar, WAKE_LOCK, Game Mode, izin privasi) ikut " +
-                    "Pulihkan Semua. Keduanya ikut ekspor cadangan berkas.\n" +
-                    "• Data lokal (catatan nilai asal/log) tidak ikut cadangan Android: " +
-                    "ganti HP atau copot aplikasi berarti catatan itu hilang — ekspor cadangan " +
-                    "berkas di bawah sebelum itu terjadi.",
+                L10n.s(R.string.app_hanya_profil_utama_daftar_975141),
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
     }
     Spacer(Modifier.height(12.dp))
-    NeoAccordion("Tab Rahasia", openSection == "rahasia", { toggle("rahasia") }) {
+    NeoAccordion(L10n.s(R.string.app_tab_rahasia_88e881), openSection == "rahasia", { toggle("rahasia") }) {
         NeoCard {
             Text(
-                "Tab Rahasia (di menu Lainnya) memindai fitur tersembunyi HP kamu: kunci pengaturan di luar Pengaturan " +
-                    "(disaring dari system/secure/global) dan menu rahasia aplikasi. Mengubah nilai kunci " +
-                    "selalu dicatat nilai asalnya dulu dan ikut Pulihkan Semua. Sebagian kunci hanyalah cerminan sistem " +
-                    "yang akan ditimpa lagi oleh HP — hasil verifikasinya di tab itu akan mengatakannya terus terang.",
+                L10n.s(R.string.app_tab_rahasia_di_menu_cfe1ad),
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
     }
     Spacer(Modifier.height(12.dp))
-    NeoAccordion("Tile Quick Settings", openSection == "tile", { toggle("tile") }) {
+    NeoAccordion(L10n.s(R.string.app_tile_quick_settings_f761b6), openSection == "tile", { toggle("tile") }) {
         NeoCard {
             Text(
-                "Ganti preset tanpa membuka aplikasi: tarik panel notifikasi dua kali → " +
-                    "ikon pensil (edit) → cari tile \"Preset Opt Mobileku\" → tambahkan. " +
-                    "Ketuk tile untuk memutar Hemat → Seimbang → Performa. " +
-                    "Tile hanya bekerja bila Shizuku sedang jalan; bila belum, ketukan membuka aplikasi ini. " +
-                    "Dari layar terkunci tile tidak memutar preset — ketukan membuka " +
-                    "aplikasi sesudah kunci dibuka. Bila tile tidak muncul di editor " +
-                    "panel, itu batas OEM HP ini (sebagian HyperOS/ColorOS membatasi " +
-                    "tile pihak ketiga), bukan kerusakan aplikasi.",
+                L10n.s(R.string.app_ganti_preset_tanpa_membuka_6a810b),
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
     }
     Spacer(Modifier.height(12.dp))
-    NeoAccordion("Pengingat Sesudah Restart", openSection == "restart", { toggle("restart") }) {
+    NeoAccordion(L10n.s(R.string.app_pengingat_sesudah_restart_ca72a1), openSection == "restart", { toggle("restart") }) {
         NeoCard {
             var reminderOn by remember {
                 mutableStateOf(OptStore.isBootReminderEnabled(context))
@@ -2772,31 +2711,23 @@ private fun InfoTab(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "Pengingat sesudah restart",
+                        L10n.s(R.string.app_pengingat_sesudah_restart_a1d702),
                         fontWeight = FontWeight.Bold, fontSize = 15.sp,
                     )
                     Text(
-                        "Shizuku tanpa root mati tiap restart. Bila menyala, " +
-                            "Beranda menawarkan terapkan ulang preset/profil " +
-                            "terakhir dengan satu ketuk sesudah HP restart, dan " +
-                            "satu notifikasi tenang (tanpa bunyi/getar) muncul " +
-                            "bila izin notifikasi diberikan dan ada preset/" +
-                            "profil tercatat. Tidak ada yang diterapkan " +
-                            "diam-diam. Sebagian OEM membatasi autostart, jadi " +
-                            "notifikasi bisa tidak muncul — kartu Beranda tetap " +
-                            "muncul saat aplikasi dibuka.",
+                        L10n.s(R.string.app_shizuku_tanpa_root_mati_2aa87c),
                         color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Text(
-                        if (reminderOn) "Status: Aktif" else "Status: Mati",
+                        if (reminderOn) L10n.s(R.string.app_status_aktif_a03c6b) else L10n.s(R.string.app_status_mati_2f99c0),
                         fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
                 Spacer(Modifier.width(12.dp))
                 NeoSwitchPill(
-                    title = "Pengingat sesudah restart",
+                    title = L10n.s(R.string.app_pengingat_sesudah_restart_a1d702),
                     on = reminderOn,
                     enabled = true,
                 ) { on ->
@@ -2812,13 +2743,11 @@ private fun InfoTab(
             if (reminderOn && android.os.Build.VERSION.SDK_INT >= 33 && !notifGranted) {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Izin notifikasi belum diberikan: kartu tawaran di Beranda " +
-                        "tetap bekerja, notifikasi sesudah restart saja yang " +
-                        "tidak muncul.",
+                    L10n.s(R.string.app_izin_notifikasi_belum_diberikan_68b8ef),
                     color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                 )
                 Spacer(Modifier.height(8.dp))
-                NeoButton("Izinkan Notifikasi Pengingat", fill = CardSurface) {
+                NeoButton(L10n.s(R.string.app_izinkan_notifikasi_pengingat_96e7c5), fill = CardSurface) {
                     notifLauncher.launch(
                         android.Manifest.permission.POST_NOTIFICATIONS,
                     )
@@ -2827,59 +2756,41 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(12.dp))
-    NeoAccordion("Snapshot & Cadangan", openSection == "cadangan", { toggle("cadangan") }) {
+    NeoAccordion(L10n.s(R.string.app_snapshot_cadangan_8922bf), openSection == "cadangan", { toggle("cadangan") }) {
         BackupCard(onAfterImport = onAfterImport)
         Spacer(Modifier.height(12.dp))
         NeoCard {
             Text(
-                "Salin catatan nilai asal saja (JSON) untuk diagnosis cepat. Untuk cadangan " +
-                    "yang bisa dipulihkan, pakai ekspor berkas di atas — salinan " +
-                    "clipboard ini tidak memuat profil aplikasi.",
+                L10n.s(R.string.app_salin_catatan_nilai_asal_0e6397),
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
             Spacer(Modifier.height(12.dp))
-            NeoButton("Salin Snapshot (JSON)", fill = CardSurface) {
+            NeoButton(L10n.s(R.string.app_salin_snapshot_json_faa19e), fill = CardSurface) {
                 onCopySnapshot()
             }
         }
     }
     Spacer(Modifier.height(12.dp))
-    NeoAccordion("Batas Jujur", openSection == "batas", { toggle("batas") }) {
+    NeoAccordion(L10n.s(R.string.app_batas_jujur_934d0f), openSection == "batas", { toggle("batas") }) {
         NeoCard {
             Text(
-                "• Shizuku = hak shell/ADB, BUKAN root. Aplikasi ini tidak bisa (dan tidak mengklaim bisa) mengubah governor CPU/GPU, kernel, atau \"FPS unlock\".\n" +
-                    "• Tidak ada \"RAM booster\" yang menutup aplikasi berulang-ulang — itu justru membuat HP lebih lambat.\n" +
-                    "• Setiap penulisan pengaturan terverifikasi sesudah ditulis. Bila HP kamu mengabaikan sebuah pengaturan, aplikasi ini bilang terus terang, bukan pura-pura berhasil.\n" +
-                    "• Perubahan pengaturan yang nilai asalnya tercatat bisa dibatalkan lewat Pulihkan Semua di Beranda; profil aplikasi dilepas lewat tab Aplikasi, pangkas cache dan optimasi ART tidak bisa dibatalkan.",
+                L10n.s(R.string.app_shizuku_hak_shell_adb_608ac4),
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
     }
     Spacer(Modifier.height(12.dp))
-    NeoAccordion("Riwayat Versi", openSection == "riwayat", { toggle("riwayat") }) {
+    NeoAccordion(L10n.s(R.string.app_riwayat_versi_8bd526), openSection == "riwayat", { toggle("riwayat") }) {
         NeoCard {
             Text(
-                "v0.1: fondasi Shizuku, preset, dan Pulihkan Semua.\n" +
-                    "v0.2: tab Aplikasi — batasi, bekukan, nonaktifkan, copot aplikasi " +
-                    "sistem yang bisa dipulihkan, daftar lindung.\n" +
-                    "v0.3: jaringan & tampilan — DNS Pribadi, penghemat data, pemindaian " +
-                    "Wi-Fi, font, refresh rate, kepadatan/ukuran layar.\n" +
-                    "v0.4: profil per aplikasi Mode Game / Mode Tidur.\n" +
-                    "v0.5: ekspor Log ke berkas dan tile Quick Settings.\n" +
-                    "v0.6: tab Rahasia — kunci pengaturan dan menu tersembunyi.\n" +
-                    "v0.7: tab Terminal — konsol shell lewat Shizuku.\n" +
-                    "v0.8: pengaman diperkuat, cadangan berkas, ukuran aplikasi, " +
-                    "kompilasi profil kecepatan, diagnosis baterai, pulihkan massal.\n" +
-                    "v0.9: tampilan premium, navbar kapsul melayang, ikon vektor.\n" +
-                    "v0.9.1: tema tunggal Kuning Dirapikan.",
+                L10n.s(R.string.app_v0_1_fondasi_shizuku_22402d),
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
     }
     Spacer(Modifier.height(20.dp))
     Text(
-        "Opt Mobileku v${BuildConfig.VERSION_NAME} • Tanpa iklan, tanpa internet, " +
-            "tanpa analytics. Semua data hanya di HP ini.",
+        L10n.s(R.string.app_opt_mobileku_v_tanpa_e28fc1, BuildConfig.VERSION_NAME),
         color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
@@ -2912,7 +2823,7 @@ private fun BackupCard(onAfterImport: () -> Unit) {
         exportNote = null
         if (uri == null) {
             runCatching { pendingFile().delete() }
-            message = "Ekspor dibatalkan — berkas tidak ditulis."
+            message = L10n.s(R.string.app_ekspor_dibatalkan_berkas_tidak_57dc92)
             return@rememberLauncherForActivityResult
         }
         scope.launch {
@@ -2922,7 +2833,7 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                         val text = pendingFile().readText()
                         context.contentResolver.openOutputStream(uri)?.use {
                             it.write(text.toByteArray(Charsets.UTF_8))
-                        } ?: error("stream kosong")
+                        } ?: error(L10n.s(R.string.app_stream_kosong_754541))
                     }.isSuccess
                 } finally {
                     // Teks polos cadangan tidak tertinggal di cache,
@@ -2931,11 +2842,9 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                 }
             }
             message = if (ok) {
-                "Cadangan tersimpan ke berkas pilihanmu. Simpan di tempat aman: " +
-                    "berkas ini berisi daftar aplikasi berprofil dan nilai asal " +
-                    "pengaturan HP ini." + (note?.let { "\n$it" } ?: "")
+                L10n.s(R.string.app_cadangan_tersimpan_ke_berkas_ff2510, (note?.let { "\n$it" } ?: ""))
             } else {
-                "Ekspor gagal ditulis ke berkas pilihanmu — coba lagi."
+                L10n.s(R.string.app_ekspor_gagal_ditulis_ke_1d0273)
             }
         }
     }
@@ -2944,7 +2853,7 @@ private fun BackupCard(onAfterImport: () -> Unit) {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) {
-            message = "Impor dibatalkan — data lama tidak berubah."
+            message = L10n.s(R.string.app_impor_dibatalkan_data_lama_f929c7)
             return@rememberLauncherForActivityResult
         }
         busy = true
@@ -2971,7 +2880,7 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                 }.getOrNull()
                 if (bytes == null) {
                     BackupEnvelope.ParseResult.Failed(
-                        "Berkas tidak bisa dibaca — impor dibatalkan, data lama utuh.",
+                        L10n.s(R.string.app_berkas_tidak_bisa_dibaca_610b91),
                     )
                 } else {
                     BackupEnvelope.parse(bytes)
@@ -2992,23 +2901,12 @@ private fun BackupCard(onAfterImport: () -> Unit) {
 
     NeoCard {
         Text(
-            "Ekspor catatan nilai asal + profil per aplikasi + keadaan asal profil + " +
-                "jurnal perubahan + keadaan asal pembatasan per aplikasi " +
-                "ke satu berkas JSON berversi dengan checksum, agar jalan " +
-                "pulang tidak hilang saat aplikasi dicopot atau ganti HP. " +
-                "Berkas berisi daftar aplikasi berprofil dan nilai asal " +
-                "pengaturan — simpan seperti data pribadi, jangan dibagikan " +
-                "sembarangan.\n\n" +
-                "Impor memvalidasi berkas secara ketat dan menampilkan " +
-                "pratinjau dulu. Impor hanya memulihkan data catatan/profil; " +
-                "pengaturan TIDAK langsung diterapkan — sesudah impor, pakai " +
-                "Pulihkan Semua / Lepas Profil / Terapkan Ulang Semua Profil " +
-                "bila memang mau menerapkannya.",
+            L10n.s(R.string.app_ekspor_catatan_nilai_asal_897841),
             fontSize = 13.sp, lineHeight = 18.sp,
         )
         Spacer(Modifier.height(12.dp))
         NeoButton(
-            "Ekspor Cadangan ke Berkas",
+            L10n.s(R.string.app_ekspor_cadangan_ke_berkas_9fbf13),
             fill = OptYellow,
             enabled = !busy,
         ) {
@@ -3019,13 +2917,13 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                 }
                 busy = false
                 if (text == null) {
-                    message = note ?: "Ekspor gagal — data lokal tidak terbaca."
+                    message = note ?: L10n.s(R.string.app_ekspor_gagal_data_lokal_e6aa6c)
                 } else {
                     val written = withContext(Dispatchers.IO) {
                         runCatching { pendingFile().writeText(text) }.isSuccess
                     }
                     if (!written) {
-                        message = "Ekspor gagal disiapkan — coba lagi."
+                        message = L10n.s(R.string.app_ekspor_gagal_disiapkan_coba_cbca89)
                     } else {
                         exportNote = note
                         val name = "optmobileku-cadangan-" +
@@ -3038,7 +2936,7 @@ private fun BackupCard(onAfterImport: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         NeoButton(
-            "Impor Cadangan dari Berkas",
+            L10n.s(R.string.app_impor_cadangan_dari_berkas_4b280a),
             fill = CardSurface,
             enabled = !busy,
         ) { importLauncher.launch(arrayOf("*/*")) }
@@ -3056,12 +2954,12 @@ private fun BackupCard(onAfterImport: () -> Unit) {
     val parsed = preview
     if (parsed != null) {
         val exportedText = remember(parsed.exportedAtMs) {
-            SimpleDateFormat("dd-MM-yyyy HH:mm", Locale.US)
+            SimpleDateFormat("dd-MM-yyyy HH:mm", L10n.locale())
                 .format(Date(parsed.exportedAtMs))
         }
         NeoDialog(
             onDismissRequest = { preview = null },
-            title = { Text("Pratinjau Impor Cadangan") },
+            title = { Text(L10n.s(R.string.app_pratinjau_impor_cadangan_9b74cb)) },
             text = {
                 Column(
                     Modifier
@@ -3070,63 +2968,37 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                         .verticalScroll(rememberScrollState()),
                 ) {
                     Text(
-                        "Diekspor: $exportedText" +
-                            (parsed.appVersion?.let { " • Opt Mobileku v$it" } ?: "") +
-                            (parsed.deviceLabel?.let { "\nDari perangkat: $it" } ?: "") +
-                            "\n\nIsi berkas:\n" +
-                            "• Catatan nilai asal: ${parsed.snapshot.length()} entri\n" +
-                            "• Profil per aplikasi: ${parsed.profiles.length()} aplikasi\n" +
-                            "• Keadaan asal profil: ${parsed.profileSnapshots.length()} aplikasi\n" +
-                            "• Jurnal perubahan: " +
-                            (parsed.journal?.optJSONArray("entries")?.length()?.let {
-                                "$it entri"
-                            } ?: "tidak ada di berkas format lama — jurnal lokal dipertahankan") +
-                            "\n• Pembatasan per aplikasi: " +
-                            (parsed.appRestrictions?.length()?.let { "$it aplikasi" }
-                                ?: "tidak ada di berkas format lama — data lokal dipertahankan") +
-                            "\n\n" +
-                            (if (previewCurrent.first < 0) {
-                                "Data lokal saat ini rusak/terkarantina dan akan " +
-                                    "DIGANTI seluruhnya oleh isi berkas ini " +
-                                    "(impor ini juga jalan pemulihannya). "
+                        L10n.s(R.string.app_diekspor_isi_berkas_catatan_3a1578, exportedText, (parsed.appVersion?.let { L10n.s(R.string.misc_opt_mobileku_v_f3d609, it) } ?: ""), (parsed.deviceLabel?.let { L10n.s(R.string.misc_dari_perangkat_81e157, it) } ?: ""), parsed.snapshot.length(), parsed.profiles.length(), parsed.profileSnapshots.length(), (parsed.journal?.optJSONArray("entries")?.length()?.let {
+                                L10n.s(R.string.app_preview_entries, it)
+                            } ?: L10n.s(R.string.misc_tidak_ada_di_berkas_b4762f)), (parsed.appRestrictions?.length()?.let { L10n.s(R.string.misc_aplikasi_9165ca, it) }
+                                ?: L10n.s(R.string.misc_tidak_ada_di_berkas_0190c7)), (if (previewCurrent.first < 0) {
+                                L10n.s(R.string.app_preview_local_damaged)
                             } else {
-                                "Data saat ini di HP ini (" +
-                                    "${previewCurrent.first} catatan nilai asal, " +
-                                    "${previewCurrent.second} profil, " +
-                                    "${previewCurrent.third} keadaan asal profil) akan DIGANTI " +
-                                    "seluruhnya oleh isi berkas ini. "
-                            }) +
-                            "Pengaturan HP tidak langsung berubah; " +
-                            "penerapan tetap aksi terpisah sesudah impor." +
-                            "\n\nEntri catatan yang akan diimpor " +
-                            "(kunci = nilai asal; inilah yang kelak ditulis " +
-                            "Pulihkan Semua):\n" +
+                                L10n.s(
+                                    R.string.app_preview_current_data,
+                                    previewCurrent.first, previewCurrent.second, previewCurrent.third,
+                                )
+                            })) +
                             parsed.snapshot.keys().asSequence().sorted()
                                 .joinToString("\n") { id ->
                                     "• $id = " + if (parsed.snapshot.isNull(id)) {
-                                        "(tidak ada — Pulihkan menghapus kunci ini)"
+                                        L10n.s(R.string.app_preview_absent_restore)
                                     } else {
                                         parsed.snapshot.optString(id)
                                     }
                                 } +
                             if (parsed.risky.isNotEmpty()) {
-                                "\n\nPerhatian — ${parsed.risky.size} entri berisiko " +
-                                    "butuh persetujuan eksplisitmu (kunci tak dikenal/" +
-                                    "vendor atau penghapusan kunci):\n" +
-                                    parsed.risky.joinToString("\n") { "• $it" }
+                                L10n.s(R.string.app_perhatian_entri_berisiko_butuh_f4623f, parsed.risky.size, parsed.risky.joinToString("\n") { "• $it" })
                             } else {
                                 ""
                             } +
                             if (parsed.rejected.isNotEmpty()) {
-                                "\n\nPerhatian: ${parsed.rejected.size} entri dilewati pagar " +
-                                    "validasi dan tidak akan diimpor:\n" +
-                                    parsed.rejected.take(10)
-                                        .joinToString("\n") { "• $it" } +
-                                    if (parsed.rejected.size > 10) {
-                                        "\n• …dan ${parsed.rejected.size - 10} lainnya"
+                                L10n.s(R.string.app_perhatian_entri_dilewati_pagar_dff7ad, parsed.rejected.size, parsed.rejected.take(10)
+                                        .joinToString("\n") { "• $it" }, if (parsed.rejected.size > 10) {
+                                        L10n.s(R.string.misc_dan_lainnya_d07e60, parsed.rejected.size - 10)
                                     } else {
                                         ""
-                                    }
+                                    })
                             } else {
                                 ""
                             },
@@ -3153,18 +3025,11 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                             busy = false
                             preview = null
                             message = error ?: (
-                                "Impor selesai: ${parsed.snapshot.length()} entri " +
-                                    "catatan nilai asal, ${parsed.profiles.length()} profil, " +
-                                    "${parsed.profileSnapshots.length()} keadaan asal profil" +
-                                    (parsed.journal?.optJSONArray("entries")?.length()?.let {
-                                        ", $it entri jurnal"
-                                    } ?: "") +
-                                    (parsed.appRestrictions?.length()?.let {
-                                        ", $it pembatasan per aplikasi"
-                                    } ?: "") +
-                                    " dipulihkan sebagai data. Pengaturan belum diterapkan — " +
-                                    "pakai Pulihkan Semua di Beranda atau profil di tab " +
-                                    "Aplikasi bila mau menerapkannya."
+                                L10n.s(R.string.app_impor_selesai_entri_catatan_e22400, parsed.snapshot.length(), parsed.profiles.length(), parsed.profileSnapshots.length(), (parsed.journal?.optJSONArray("entries")?.length()?.let {
+                                        L10n.s(R.string.misc_entri_jurnal_f547e8, it)
+                                    } ?: ""), (parsed.appRestrictions?.length()?.let {
+                                        L10n.s(R.string.misc_pembatasan_per_aplikasi_430d95, it)
+                                    } ?: ""))
                                 )
                             if (error == null) onAfterImport()
                         }
@@ -3172,16 +3037,16 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                 ) {
                     Text(
                         if (parsed.risky.isNotEmpty()) {
-                            "Ya, Impor Termasuk ${parsed.risky.size} Entri Berisiko"
+                            L10n.s(R.string.app_ya_impor_termasuk_entri_f9dd02, parsed.risky.size)
                         } else {
-                            "Ya, Impor Data Ini"
+                            L10n.s(R.string.app_ya_impor_data_ini_2a8789)
                         },
                         fontWeight = FontWeight.Bold,
                     )
                 }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { preview = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { preview = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             },
         )
     }
@@ -3197,32 +3062,32 @@ private fun deviceTitle(): String {
 
 private fun deviceInfo(context: Context): String {
     val sb = StringBuilder()
-    sb.append("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+    sb.append(L10n.s(R.string.app_android_api_19db24, Build.VERSION.RELEASE, Build.VERSION.SDK_INT))
     runCatching {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val mi = ActivityManager.MemoryInfo()
         am.getMemoryInfo(mi)
-        sb.append("\nRAM total: ${formatBytes(mi.totalMem)}")
+        sb.append(L10n.s(R.string.app_ram_total_8a6349, formatBytes(mi.totalMem)))
     }
     runCatching {
         val stat = StatFs(Environment.getDataDirectory().path)
         val total = stat.totalBytes
         val free = stat.availableBytes
-        sb.append("\nPenyimpanan: ${formatBytes(free)} bebas dari ${formatBytes(total)}")
+        sb.append(L10n.s(R.string.app_penyimpanan_bebas_dari_bc6810, formatBytes(free), formatBytes(total)))
     }
     runCatching {
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         if (level >= 0 && scale > 0) {
-            sb.append("\nBaterai: ${level * 100 / scale}%")
+            sb.append(L10n.s(R.string.app_baterai_fe1732, level * 100 / scale))
         }
     }
     return sb.toString()
 }
 
 private fun boolText(v: Boolean?): String = when (v) {
-    true -> "Aktif"
-    false -> "Mati"
-    null -> "belum terbaca"
+    true -> L10n.s(R.string.appmgr_aktif_81c335)
+    false -> L10n.s(R.string.app_mati_8dfba9)
+    null -> L10n.s(R.string.app_belum_terbaca_475067)
 }

@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -13,6 +14,19 @@ import org.junit.Test
  * AppOps, parser laporan kesehatan, pagar kenyamanan, preset DNS.
  */
 class FeatureLogicTest {
+
+    @Before
+    fun installStringFallback() {
+        // Label logika murni kini dari resources (v1.0.0 bahasa);
+        // unit test JVM tanpa Context memasang teks Indonesia untuk
+        // kunci yang diassert, agar pilihan kuncinya tetap teruji.
+        val texts = mapOf(
+            R.string.feat_30_detik_5455a1 to "30 detik",
+            R.string.batt_tidak_diketahui_5f2c41 to "tidak diketahui",
+            R.string.feat_kamera_cdb58b to "Kamera",
+        )
+        L10n.fallbackProvider = { res, _ -> texts[res] ?: "" }
+    }
 
     private fun candidate(
         pkg: String,

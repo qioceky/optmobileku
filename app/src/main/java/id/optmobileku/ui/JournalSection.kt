@@ -1,5 +1,8 @@
 package id.optmobileku.ui
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -77,7 +80,7 @@ fun JournalSection(
 
     fun runUndo(entry: FeatureLogic.JournalEntry, force: Boolean, confirmed: Boolean) {
         if (busy != null) return
-        busy = "Urungkan ${entry.label}"
+        busy = L10n.s(R.string.journal_urungkan_dc95e3, entry.label)
         scope.launch {
             try {
                 when (val outcome = ChangeJournal.undo(
@@ -94,9 +97,8 @@ fun JournalSection(
             } catch (e: Exception) {
                 results = listOf(
                     Optimizer.TweakResult(
-                        "Urungkan ${entry.label}", false,
-                        "Gagal tak terduga — tidak ada yang diklaim berhasil. " +
-                            "Coba lagi; rincian teknis ada di Log.",
+                        L10n.s(R.string.journal_urungkan_dc95e3, entry.label), false,
+                        L10n.s(R.string.app_gagal_tak_terduga_tidak_d1384a),
                     ),
                 )
             }
@@ -117,16 +119,9 @@ fun JournalSection(
 
     Column {
         NeoCard {
-            Text("Jurnal Perubahan", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(L10n.s(R.string.journal_jurnal_perubahan_f55561), fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(
-                "Setiap perubahan terverifikasi tercatat di sini (maks " +
-                    "${JournalStore.MAX_ENTRIES} entri terakhir; yang tertua " +
-                    "dibuang). Urungkan membatalkan satu aksi itu saja — " +
-                    "beda dengan Pulihkan Semua yang mengembalikan semuanya " +
-                    "ke nilai asal. Bila nilai sudah berubah lagi sesudah " +
-                    "aksi itu, urungkan memperingatkan dulu, tidak menimpa " +
-                    "diam-diam. Bersihkan cache tercatat tapi tidak bisa " +
-                    "diurungkan.",
+                L10n.s(R.string.journal_setiap_perubahan_terverifikasi_tercatat_90d7c2, JournalStore.MAX_ENTRIES),
                 color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -134,15 +129,15 @@ fun JournalSection(
             Spacer(Modifier.height(12.dp))
             NeoButton(
                 text = when {
-                    last == null -> "Belum Ada Aksi untuk Diurungkan"
-                    else -> "Urungkan Aksi Terakhir: ${last.label}"
+                    last == null -> L10n.s(R.string.journal_belum_ada_aksi_untuk_a64e34)
+                    else -> L10n.s(R.string.journal_urungkan_aksi_terakhir_a92ff8, last.label)
                 },
                 fill = OptYellow,
                 enabled = ready && busy == null && last != null,
             ) { last?.let { startUndo(it) } }
             if (!ready) {
                 Text(
-                    "Urungkan butuh Shizuku siap.",
+                    L10n.s(R.string.journal_urungkan_butuh_shizuku_siap_2fd8e3),
                     color = Muted, fontSize = 12.5.sp,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -153,23 +148,19 @@ fun JournalSection(
         when {
             corrupt -> NeoCard(fill = ErrorFill) {
                 Text(
-                    "Jurnal Rusak — Urungkan Tidak Tersedia",
+                    L10n.s(R.string.journal_jurnal_rusak_urungkan_tidak_179f4b),
                     fontWeight = FontWeight.Bold, fontSize = 15.sp,
                 )
                 Text(
-                    "Berkas jurnal rusak dan sudah dikarantina; riwayat " +
-                        "urungkan tidak bisa dibaca. Pulihkan Semua di Beranda " +
-                        "tetap jalan pulang utama dan tidak terpengaruh.",
+                    L10n.s(R.string.journal_berkas_jurnal_rusak_dan_f95af8),
                     color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            !loaded -> Text("Memuat jurnal…", color = Muted, fontSize = 13.sp)
+            !loaded -> Text(L10n.s(R.string.journal_memuat_jurnal_f3d977), color = Muted, fontSize = 13.sp)
             entries.isEmpty() -> NeoEmptyState(
-                title = "Jurnal masih kosong",
-                desc = "Jalankan preset di Beranda atau ubah aplikasi di tab " +
-                    "Aplikasi — setiap perubahan terverifikasi tercatat di sini " +
-                    "dan bisa diurungkan satu per satu.",
+                title = L10n.s(R.string.journal_jurnal_masih_kosong_107f7c),
+                desc = L10n.s(R.string.journal_jalankan_preset_di_beranda_7e0543),
             )
             else -> {
                 entries.asReversed().forEach { entry ->
@@ -188,20 +179,18 @@ fun JournalSection(
     if (pending != null) {
         NeoDialog(
             onDismissRequest = { pendingUndo = null },
-            title = { Text("Risiko Tinggi — Urungkan ${pending.label}") },
+            title = { Text(L10n.s(R.string.journal_risiko_tinggi_urungkan_7f4fb6, pending.label)) },
             text = {
                 Column {
                     Text(
-                        "Entri ini menyentuh aplikasi risiko tinggi dan " +
-                            "mengurungkannya membatasi lagi. Ketik RISIKO " +
-                            "untuk melanjutkan.",
+                        L10n.s(R.string.journal_entri_ini_menyentuh_aplikasi_333ce3),
                         fontSize = 13.sp, lineHeight = 18.sp,
                     )
                     Spacer(Modifier.height(12.dp))
                     NeoTextField(
                         value = typedRisk,
                         onValueChange = { typedRisk = it },
-                        label = { Text("Ketik RISIKO") },
+                        label = { Text(L10n.s(R.string.apps_ketik_risiko_31017b)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -210,16 +199,16 @@ fun JournalSection(
             confirmButton = {
                 NeoDialogButton(
                     primary = true, danger = true,
-                    enabled = typedRisk.trim() == "RISIKO",
+                    enabled = typedRisk.trim() == L10n.s(R.string.apps_risiko_c23d5a),
                     onClick = {
                         pendingUndo = null
                         typedRisk = ""
                         runUndo(pending, force = false, confirmed = true)
                     },
-                ) { Text("Ya, Urungkan", fontWeight = FontWeight.Bold) }
+                ) { Text(L10n.s(R.string.journal_ya_urungkan_8edd22), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { pendingUndo = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingUndo = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             },
         )
     }
@@ -229,7 +218,7 @@ fun JournalSection(
         val entry = entries.firstOrNull { it.id == conflictState.first }
         NeoDialog(
             onDismissRequest = { conflict = null },
-            title = { Text("Nilai Sudah Berubah Lagi") },
+            title = { Text(L10n.s(R.string.journal_nilai_sudah_berubah_lagi_220b50)) },
             text = { Text(conflictState.second, fontSize = 13.sp, lineHeight = 18.sp) },
             confirmButton = {
                 NeoDialogButton(
@@ -245,10 +234,10 @@ fun JournalSection(
                             )
                         }
                     },
-                ) { Text("Tetap Urungkan", fontWeight = FontWeight.Bold) }
+                ) { Text(L10n.s(R.string.journal_tetap_urungkan_0dc860), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { conflict = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { conflict = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             },
         )
     }
@@ -261,7 +250,7 @@ private fun JournalEntryCard(
     onUndo: () -> Unit,
 ) {
     val stamp = remember(entry.timeMs) {
-        SimpleDateFormat("dd-MM HH:mm", Locale.US).format(Date(entry.timeMs))
+        SimpleDateFormat("dd-MM HH:mm", L10n.locale()).format(Date(entry.timeMs))
     }
     NeoCard(
         fill = when {
@@ -276,8 +265,8 @@ private fun JournalEntryCard(
                 Text(
                     "$stamp • ${FeatureLogic.journalSummary(entry)}" +
                         when {
-                            entry.undone -> " • sudah diurungkan"
-                            !entry.undoable -> " • tidak bisa diurungkan"
+                            entry.undone -> L10n.s(R.string.journal_undone_suffix)
+                            !entry.undoable -> L10n.s(R.string.journal_not_undoable_suffix)
                             else -> ""
                         },
                     color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
@@ -287,7 +276,7 @@ private fun JournalEntryCard(
                     Text(
                         entry.children.joinToString("\n") { child ->
                             "• ${child.label}: ${FeatureLogic.journalSummary(child)}" +
-                                if (child.undone) " (sudah diurungkan)" else ""
+                                if (child.undone) L10n.s(R.string.journal_undone_paren) else ""
                         },
                         color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
                         modifier = Modifier.padding(top = 6.dp),
@@ -297,7 +286,7 @@ private fun JournalEntryCard(
             if (entry.undoable && !entry.undone) {
                 Spacer(Modifier.width(12.dp))
                 NeoButton(
-                    "Urungkan",
+                    L10n.s(R.string.journal_urungkan_692062),
                     fill = OptYellow,
                     enabled = enabled,
                     modifier = Modifier.width(120.dp),

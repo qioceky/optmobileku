@@ -1,5 +1,8 @@
 package id.optmobileku.core
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -74,18 +77,18 @@ object HiddenScanner {
 
     data class SecretCode(val code: String, val title: String, val desc: String)
 
-    val SECRET_CODES = listOf(
+    val SECRET_CODES get() = listOf(
         SecretCode(
-            "4636", "Info Telepon & Pengujian",
-            "Menu Testing bawaan Android: info telepon, statistik pemakaian, baterai, Wi-Fi.",
+            "4636", L10n.s(R.string.scan_info_telepon_pengujian_4e8893),
+            L10n.s(R.string.scan_menu_testing_bawaan_android_5ffc17),
         ),
         SecretCode(
-            "8255", "Monitor Layanan GTalk",
-            "Layar debug layanan Google lama — di kebanyakan HP modern penerimanya sudah tidak ada.",
+            "8255", L10n.s(R.string.scan_monitor_layanan_gtalk_191f0a),
+            L10n.s(R.string.scan_layar_debug_layanan_google_2ec01e),
         ),
         SecretCode(
-            "7594", "Perilaku Tombol Power",
-            "Layar lama pengubah aksi tombol power — umumnya tidak aktif lagi di Android baru.",
+            "7594", L10n.s(R.string.scan_perilaku_tombol_power_290ee4),
+            L10n.s(R.string.scan_layar_lama_pengubah_aksi_816402),
         ),
     )
 
@@ -113,24 +116,24 @@ object HiddenScanner {
      * yang sama dengan gerbang tran_* yang sudah terbukti, kini untuk
      * Samsung/Xiaomi/Oppo/Vivo juga.
      */
-    private val VENDOR_KEY_PREFIXES: List<Pair<String, Pair<String, String>>> = listOf(
-        "tran_" to ("transsion" to "Transsion (Infinix/Tecno/itel)"),
-        "xos_" to ("transsion" to "Transsion (Infinix/Tecno/itel)"),
-        "infinix" to ("transsion" to "Transsion (Infinix/Tecno/itel)"),
-        "transsion" to ("transsion" to "Transsion (Infinix/Tecno/itel)"),
-        "miui_" to ("xiaomi" to "Xiaomi (HyperOS/MIUI)"),
-        "xiaomi_" to ("xiaomi" to "Xiaomi (HyperOS/MIUI)"),
-        "hyperos_" to ("xiaomi" to "Xiaomi (HyperOS/MIUI)"),
-        "samsung_" to ("samsung" to "Samsung (One UI)"),
-        "sem_" to ("samsung" to "Samsung (One UI)"),
-        "oneui_" to ("samsung" to "Samsung (One UI)"),
-        "oplus_" to ("oppo" to "Oppo/Realme/OnePlus (ColorOS)"),
-        "coloros_" to ("oppo" to "Oppo/Realme/OnePlus (ColorOS)"),
-        "oppo_" to ("oppo" to "Oppo/Realme/OnePlus (ColorOS)"),
-        "realme_" to ("oppo" to "Oppo/Realme/OnePlus (ColorOS)"),
-        "vivo_" to ("vivo" to "Vivo/iQOO (Funtouch/OriginOS)"),
-        "iqoo_" to ("vivo" to "Vivo/iQOO (Funtouch/OriginOS)"),
-        "funtouch_" to ("vivo" to "Vivo/iQOO (Funtouch/OriginOS)"),
+    private val VENDOR_KEY_PREFIXES: List<Pair<String, Pair<String, String>>> get() = listOf(
+        "tran_" to ("transsion" to L10n.s(R.string.scan_transsion_infinix_tecno_itel_f5c348)),
+        "xos_" to ("transsion" to L10n.s(R.string.scan_transsion_infinix_tecno_itel_f5c348)),
+        "infinix" to ("transsion" to L10n.s(R.string.scan_transsion_infinix_tecno_itel_f5c348)),
+        "transsion" to ("transsion" to L10n.s(R.string.scan_transsion_infinix_tecno_itel_f5c348)),
+        "miui_" to ("xiaomi" to L10n.s(R.string.scan_xiaomi_hyperos_miui_d2a320)),
+        "xiaomi_" to ("xiaomi" to L10n.s(R.string.scan_xiaomi_hyperos_miui_d2a320)),
+        "hyperos_" to ("xiaomi" to L10n.s(R.string.scan_xiaomi_hyperos_miui_d2a320)),
+        "samsung_" to ("samsung" to L10n.s(R.string.scan_samsung_one_ui_240497)),
+        "sem_" to ("samsung" to L10n.s(R.string.scan_samsung_one_ui_240497)),
+        "oneui_" to ("samsung" to L10n.s(R.string.scan_samsung_one_ui_240497)),
+        "oplus_" to ("oppo" to L10n.s(R.string.scan_oppo_realme_oneplus_coloros_fc98c5)),
+        "coloros_" to ("oppo" to L10n.s(R.string.scan_oppo_realme_oneplus_coloros_fc98c5)),
+        "oppo_" to ("oppo" to L10n.s(R.string.scan_oppo_realme_oneplus_coloros_fc98c5)),
+        "realme_" to ("oppo" to L10n.s(R.string.scan_oppo_realme_oneplus_coloros_fc98c5)),
+        "vivo_" to ("vivo" to L10n.s(R.string.scan_vivo_iqoo_funtouch_originos_85f464)),
+        "iqoo_" to ("vivo" to L10n.s(R.string.scan_vivo_iqoo_funtouch_originos_85f464)),
+        "funtouch_" to ("vivo" to L10n.s(R.string.scan_vivo_iqoo_funtouch_originos_85f464)),
     )
 
     /** (id kelompok, label) vendor pemilik kunci ini, atau null. */
@@ -193,7 +196,7 @@ object HiddenScanner {
         ShizukuCtl.execArgvBlocking(argv.toList(), ShizukuCtl.TIMEOUT_LONG_MS)
 
     private fun result(context: Context, name: String, ok: Boolean, detail: String): TweakResult {
-        OptStore.addLog(context, "$name ${if (ok) "✓" else "GAGAL"} — $detail")
+        OptStore.addLog(context, L10n.s(R.string.log_result_line, name, if (ok) "✓" else L10n.s(R.string.log_failed_word), detail))
         return TweakResult(name, ok, detail)
     }
 
@@ -242,32 +245,32 @@ object HiddenScanner {
         val k = key.lowercase()
         val v = newValue.trim()
         if (k in DENY_KEYS) {
-            return ValueVerdict(false, false, "Kunci ini dilindungi — mengubahnya bisa mengunci akses HP, jadi ditolak.")
+            return ValueVerdict(false, false, L10n.s(R.string.scan_kunci_ini_dilindungi_mengubahnya_6f6323))
         }
         if (!SAFE_VALUE.matches(v)) {
-            return ValueVerdict(false, false, "Nilai hanya boleh angka atau true/false.")
+            return ValueVerdict(false, false, L10n.s(R.string.scan_nilai_hanya_boleh_angka_7713fa))
         }
         val current = currentValue?.trim()
         val currentBool = current?.equals("true", true) == true ||
             current?.equals("false", true) == true
         val newBool = v.equals("true", true) || v.equals("false", true)
         if (currentBool != newBool && current != null) {
-            return ValueVerdict(false, false, "Tipe nilai harus sama dengan nilai asal (${if (currentBool) "true/false" else "angka"}).")
+            return ValueVerdict(false, false, L10n.s(R.string.scan_tipe_nilai_harus_sama_a846f5, if (currentBool) "true/false" else "angka"))
         }
         if (newBool) return ValueVerdict(true, k !in KNOWN_RANGES, null)
         val num = v.toDoubleOrNull()
-            ?: return ValueVerdict(false, false, "Nilai bukan angka yang sah.")
+            ?: return ValueVerdict(false, false, L10n.s(R.string.scan_nilai_bukan_angka_yang_7de7bf))
         if (!num.isFinite() || kotlin.math.abs(num) > 1_000_000.0) {
-            return ValueVerdict(false, false, "Nilai terlalu ekstrem — ditolak.")
+            return ValueVerdict(false, false, L10n.s(R.string.scan_nilai_terlalu_ekstrem_ditolak_a11b0d))
         }
         KNOWN_RANGES[k]?.let { (min, max, intOnly) ->
             if (intOnly && num % 1.0 != 0.0) {
-                return ValueVerdict(false, false, "Kunci ini bilangan bulat ($min–$max).")
+                return ValueVerdict(false, false, L10n.s(R.string.scan_kunci_ini_bilangan_bulat_b44353, min, max))
             }
             if (num < min || num > max) {
                 return ValueVerdict(
                     false, false,
-                    "Di luar rentang wajar kunci ini ($min–$max) — ditolak demi keamanan layar/HP.",
+                    L10n.s(R.string.scan_di_luar_rentang_wajar_6274f8, min, max),
                 )
             }
             return ValueVerdict(true, false, null)
@@ -280,12 +283,12 @@ object HiddenScanner {
             val modeLike = listOf("mode", "level", "type", "state", "enable").any { k.contains(it) }
             return when {
                 rateLike && (num < 1.0 || num > 360.0) ->
-                    ValueVerdict(false, false, "Nilai rate vendor di luar 1–360 — ditolak.")
+                    ValueVerdict(false, false, L10n.s(R.string.scan_nilai_rate_vendor_di_cfb638))
                 modeLike && (num < 0.0 || num > 10.0 || num % 1.0 != 0.0) ->
-                    ValueVerdict(false, false, "Mode vendor ini enum kecil (bilangan bulat 0–10) — nilai di luar itu ditolak.")
+                    ValueVerdict(false, false, L10n.s(R.string.scan_mode_vendor_ini_enum_ea088a))
                 else -> ValueVerdict(
                     true, true,
-                    "Kunci vendor $label tidak terdokumentasi — pastikan kamu tahu arti nilai ini.",
+                    L10n.s(R.string.scan_kunci_vendor_tidak_terdokumentasi_b885fb, label),
                 )
             }
         }
@@ -293,24 +296,24 @@ object HiddenScanner {
         if (curNum != null) {
             val curInt = current.toLongOrNull() != null
             if (curInt && num % 1.0 != 0.0) {
-                return ValueVerdict(false, false, "Nilai asal bilangan bulat — nilai baru juga harus bilangan bulat.")
+                return ValueVerdict(false, false, L10n.s(R.string.scan_nilai_asal_bilangan_bulat_ad5fc0))
             }
             if ((curNum == 0.0 || curNum == 1.0) && num != 0.0 && num != 1.0) {
-                return ValueVerdict(false, false, "Nilai asal 0/1 (saklar) — nilai baru hanya boleh 0 atau 1.")
+                return ValueVerdict(false, false, L10n.s(R.string.scan_nilai_asal_0_1_ae97d8))
             }
             if (curNum >= 0.0 && num < 0.0) {
-                return ValueVerdict(false, false, "Nilai asal tidak negatif — nilai negatif ditolak.")
+                return ValueVerdict(false, false, L10n.s(R.string.scan_nilai_asal_tidak_negatif_e993b7))
             }
             val extreme = curNum != 0.0 &&
                 (kotlin.math.abs(num) > kotlin.math.abs(curNum) * 10.0 ||
                     (num != 0.0 && kotlin.math.abs(num) < kotlin.math.abs(curNum) / 10.0))
             return ValueVerdict(
                 true, true,
-                if (extreme) "Lompatan besar dari nilai asal ($current → $v) pada kunci tak dikenal."
-                else "Kunci ini tidak dikenal aplikasi — arti dan rentang amannya tidak terdokumentasi.",
+                if (extreme) L10n.s(R.string.scan_lompatan_besar_dari_nilai_851d20, current, v)
+                else L10n.s(R.string.scan_kunci_ini_tidak_dikenal_0eaf78),
             )
         }
-        return ValueVerdict(true, true, "Nilai asal tidak terbaca sebagai angka — kunci tak dikenal butuh konfirmasi ekstra.")
+        return ValueVerdict(true, true, L10n.s(R.string.scan_nilai_asal_tidak_terbaca_674733))
     }
 
     // ---------- Kunci setting ----------
@@ -353,15 +356,15 @@ object HiddenScanner {
     ): TweakResult =
         ShizukuCtl.serialized {
             withContext(Dispatchers.IO) {
-                val name = "Kunci tersembunyi $ns/$key"
+                val name = L10n.s(R.string.scan_kunci_tersembunyi_30bd8b, ns, key)
                 if (!Optimizer.isValidSettingKey(ns, key)) {
                     return@withContext result(
                         context, name, false,
-                        "Namespace/kunci tidak sah — ditolak sebelum perintah jalan",
+                        L10n.s(R.string.scan_namespace_kunci_tidak_sah_0ead76),
                     )
                 }
                 if (!SAFE_VALUE.matches(newValue.trim())) {
-                    return@withContext result(context, name, false, "Nilai '$newValue' tidak diizinkan (hanya angka/true/false)")
+                    return@withContext result(context, name, false, L10n.s(R.string.scan_nilai_tidak_diizinkan_hanya_e839ac, newValue))
                 }
                 val value = newValue.trim()
                 // Gerbang kunci vendor (tran_*/miui_*/samsung_*/
@@ -376,9 +379,7 @@ object HiddenScanner {
                 ) {
                     return@withContext result(
                         context, name, false,
-                        "Dilewati: kunci $key adalah kunci vendor ${vendor.second}, " +
-                            "HP ini bukan merek itu dan kuncinya tidak ada — " +
-                            "kunci vendor tidak diciptakan di merek lain",
+                        L10n.s(R.string.scan_dilewati_kunci_adalah_kunci_ae1feb, key, vendor.second),
                     )
                 }
                 // Pagar rentang/tipe/denylist di lapisan inti, dinilai
@@ -395,13 +396,13 @@ object HiddenScanner {
                 if (!verdict.allowed) {
                     return@withContext result(
                         context, name, false,
-                        "Ditolak pagar nilai: ${verdict.reason}",
+                        L10n.s(R.string.scan_ditolak_pagar_nilai_2e2718, verdict.reason),
                     )
                 }
                 if (verdict.needsExtraConfirm && !confirmedRisk) {
                     return@withContext result(
                         context, name, false,
-                        "Butuh konfirmasi ekstra: ${verdict.reason} Tidak ada yang diubah.",
+                        L10n.s(R.string.scan_butuh_konfirmasi_ekstra_tidak_23421c, verdict.reason),
                     )
                 }
                 // Nilai asal tiga keadaan: gagal baca BUKAN "tidak ada".
@@ -412,7 +413,7 @@ object HiddenScanner {
                     is OptStore.SnapshotLookup.Unavailable ->
                         return@withContext result(
                             context, name, false,
-                            "Dibatalkan: snapshot tidak terbaca — tidak ada yang diubah (dibatalkan demi keamanan)",
+                            L10n.s(R.string.scan_dibatalkan_snapshot_tidak_terbaca_09a752),
                         )
                     OptStore.SnapshotLookup.Missing -> {
                         val original = when (val read = Optimizer.readSetting(ns, key)) {
@@ -421,8 +422,7 @@ object HiddenScanner {
                             is Optimizer.SettingRead.Failed ->
                                 return@withContext result(
                                     context, name, false,
-                                    "Dibatalkan: nilai asal tidak terbaca (${read.reason}) — " +
-                                        "tidak ada yang diubah (dibatalkan demi keamanan)",
+                                    L10n.s(R.string.scan_dibatalkan_nilai_asal_tidak_ca5028, read.reason),
                                 )
                         }
                         if (OptStore.snapshotOnce(context, "$ns/$key", original) ==
@@ -430,16 +430,16 @@ object HiddenScanner {
                         ) {
                             return@withContext result(
                                 context, name, false,
-                                "Dibatalkan: snapshot gagal disimpan/terverifikasi — tidak ada yang diubah",
+                                L10n.s(R.string.scan_dibatalkan_snapshot_gagal_disimpan_a98963),
                             )
                         }
                     }
                 }
                 val put = shellArgv("settings", "--user", "0", "put", ns, key, value)
-                    ?: return@withContext result(context, name, false, "Shizuku belum siap/terputus")
+                    ?: return@withContext result(context, name, false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
                 if (!put.ok) {
                     return@withContext result(
-                        context, name, false, "Perintah ditolak HP (exit ${put.exitCode})",
+                        context, name, false, L10n.s(R.string.scan_perintah_ditolak_hp_exit_41cd48, put.exitCode),
                     )
                 }
                 when (val back = Optimizer.readSetting(ns, key)) {
@@ -454,17 +454,17 @@ object HiddenScanner {
                         }
                         result(
                             context, name, ok,
-                            if (ok) "→ $value ✓ terverifikasi (tercatat di snapshot, ikut Pulihkan Semua)"
-                            else "Terverifikasi: ${back.value} — sistem mungkin menimpa nilai ini (cerminan vendor)",
+                            if (ok) L10n.s(R.string.scan_terverifikasi_tercatat_di_snapshot_f7daa3, value)
+                            else L10n.s(R.string.scan_terverifikasi_sistem_mungkin_menimpa_2e6b8c, back.value),
                         )
                     }
                     Optimizer.SettingRead.Absent -> result(
                         context, name, false,
-                        "Terverifikasi: tidak ada — sistem mungkin menimpa nilai ini (cerminan vendor)",
+                        L10n.s(R.string.scan_terverifikasi_tidak_ada_sistem_d6abb1),
                     )
                     is Optimizer.SettingRead.Failed -> result(
                         context, name, false,
-                        "Baca-balik gagal (${back.reason}) — belum terverifikasi",
+                        L10n.s(R.string.scan_baca_balik_gagal_belum_8837f0, back.reason),
                     )
                 }
             }
@@ -567,21 +567,21 @@ object HiddenScanner {
     suspend fun sendSecretCode(context: Context, code: String): TweakResult =
         ShizukuCtl.serialized {
             withContext(Dispatchers.IO) {
-                val name = "Kode rahasia *#*#$code#*#*"
+                val name = L10n.s(R.string.scan_kode_rahasia_a442d9, code)
                 if (!SECRET_CODE_FORMAT.matches(code)) {
                     return@withContext result(
-                        context, name, false, "Kode tidak sah — hanya angka, ditolak sebelum perintah jalan",
+                        context, name, false, L10n.s(R.string.scan_kode_tidak_sah_hanya_910c48),
                     )
                 }
                 val r = shellArgv(
                     "am", "broadcast", "--user", "0",
                     "-a", "android.provider.Telephony.SECRET_CODE",
                     "-d", "android_secret_code://$code",
-                ) ?: return@withContext result(context, name, false, "Shizuku belum siap/terputus")
+                ) ?: return@withContext result(context, name, false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
                 result(
                     context, name, r.ok,
-                    if (r.ok) "Broadcast terkirim (exit 0) — cek layar HP; tidak semua HP punya penerima kode ini"
-                    else "Gagal mengirim broadcast (exit ${r.exitCode})",
+                    if (r.ok) L10n.s(R.string.scan_broadcast_terkirim_exit_0_b76390)
+                    else L10n.s(R.string.scan_gagal_mengirim_broadcast_exit_c2a319, r.exitCode),
                 )
             }
         }

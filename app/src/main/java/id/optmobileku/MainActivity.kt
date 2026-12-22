@@ -1,5 +1,6 @@
 package id.optmobileku
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -10,6 +11,14 @@ import id.optmobileku.ui.KuningDirapikan
 import id.optmobileku.ui.OptMobilekuApp
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        // Locale pilihan user membungkus activity (dialog sistem dan
+        // resources ikut); ganti bahasa = recreate(), tanpa reinstall.
+        val wrapped = LanguagePref.wrap(newBase)
+        L10n.init(wrapped)
+        super.attachBaseContext(wrapped)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Edge-to-edge eksplisit (targetSdk 35 memaksakannya di

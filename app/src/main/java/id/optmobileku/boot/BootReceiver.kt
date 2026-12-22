@@ -1,5 +1,7 @@
 package id.optmobileku.boot
 
+import id.optmobileku.L10n
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -37,6 +39,8 @@ import id.optmobileku.data.RestrictionStore
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
+        // Notifikasi restart ikut bahasa pilihan user.
+        L10n.init(context)
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
         if (!OptStore.isBootReminderEnabled(context)) return
         if (!hasSomethingToReapply(context)) return
@@ -69,12 +73,10 @@ class BootReceiver : BroadcastReceiver() {
             if (Build.VERSION.SDK_INT >= 26) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Pengingat sesudah restart",
+                    L10n.s(R.string.app_pengingat_sesudah_restart_a1d702),
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "Satu pengingat tenang sesudah HP restart " +
-                        "agar Shizuku dijalankan lagi dan preset/profil " +
-                        "diterapkan ulang. Bisa dimatikan di tab Info."
+                    description = L10n.s(R.string.boot_satu_pengingat_tenang_sesudah_e4d476)
                     setShowBadge(false)
                 }
                 manager.createNotificationChannel(channel)
@@ -90,18 +92,13 @@ class BootReceiver : BroadcastReceiver() {
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("HP baru restart — Shizuku belum aktif")
+                .setContentTitle(L10n.s(R.string.boot_hp_baru_restart_shizuku_7a36f0))
                 .setContentText(
-                    "Ketuk untuk panduan menjalankan Shizuku lagi, lalu " +
-                        "terapkan ulang preset/profil terakhir dengan satu ketuk.",
+                    L10n.s(R.string.boot_ketuk_untuk_panduan_menjalankan_981b31),
                 )
                 .setStyle(
                     NotificationCompat.BigTextStyle().bigText(
-                        "Shizuku tanpa root mati tiap restart, jadi preset/profil " +
-                            "Opt Mobileku belum bisa diterapkan ulang. Ketuk untuk " +
-                            "membuka Opt Mobileku: jalankan Shizuku, lalu ketuk " +
-                            "Terapkan Ulang di Beranda. Pengingat ini bisa dimatikan " +
-                            "di tab Info.",
+                        L10n.s(R.string.boot_shizuku_tanpa_root_mati_2a75b6),
                     ),
                 )
                 .setPriority(NotificationCompat.PRIORITY_LOW)

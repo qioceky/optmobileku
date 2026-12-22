@@ -1,5 +1,8 @@
 package id.optmobileku.core
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.app.usage.StorageStatsManager
@@ -36,11 +39,14 @@ import kotlinx.coroutines.withContext
 object AppManager {
 
     /** Tier risiko aksi destruktif/pembatas untuk satu aplikasi. */
-    enum class RiskTier(val label: String) {
-        TERKUNCI("Terkunci"),
-        TINGGI("Risiko tinggi"),
-        SEDANG("Risiko sedang"),
-        AMAN("Risiko rendah"),
+    enum class RiskTier(val labelRes: Int) {
+        TERKUNCI(R.string.appmgr_terkunci_8b1933),
+        TINGGI(R.string.appmgr_risiko_tinggi_463c5c),
+        SEDANG(R.string.appmgr_risiko_sedang_776af2),
+        AMAN(R.string.appmgr_risiko_rendah_94ff84),
+        ;
+
+        val label: String get() = L10n.s(labelRes)
     }
 
     data class AppEntry(
@@ -177,9 +183,9 @@ object AppManager {
 
     /** Alasan perlindungan komponen kritis OEM, atau null. */
     private fun oemCriticalReason(pkg: String): String? = when {
-        pkg in OEM_CRITICAL -> "Komponen kritis OEM (keamanan/izin/power/launcher)"
+        pkg in OEM_CRITICAL -> L10n.s(R.string.appmgr_komponen_kritis_oem_keamanan_e15d75)
         OEM_CRITICAL_PREFIXES.any { pkg.startsWith(it) } ->
-            "Komponen keamanan/izin OEM"
+            L10n.s(R.string.appmgr_komponen_keamanan_izin_oem_fb0f3e)
         else -> null
     }
 
@@ -213,43 +219,43 @@ object AppManager {
      * dimasukkan — daftar pendek yang aman lebih baik daripada
      * panjang yang merusak HP orang.
      */
-    private val CURATED_BLOATWARE: Map<String, String> = mapOf(
+    private val CURATED_BLOATWARE: Map<String, String> get() = mapOf(
         "com.google.android.music" to
-            "Play Musik — layanannya sudah ditutup Google, aplikasi sisa pra-pasang",
+            L10n.s(R.string.appmgr_play_musik_layanannya_sudah_7c7e71),
         "com.google.android.videos" to
-            "Google TV/Film pra-pasang — jarang dipakai, bisa dipasang lagi dari Play Store",
+            L10n.s(R.string.appmgr_google_tv_film_pra_11b5d1),
         "com.google.android.apps.tachyon" to
-            "Google Meet (Duo) lama pra-pasang — versi barunya terpisah di Play Store",
+            L10n.s(R.string.appmgr_google_meet_duo_lama_54def5),
         "com.google.android.apps.wellbeing" to
-            "Digital Wellbeing — pemantau waktu layar, tidak dibutuhkan fungsi HP lain",
+            L10n.s(R.string.appmgr_digital_wellbeing_pemantau_waktu_f0c315),
         "com.google.android.feedback" to
-            "Market Feedback Agent — pengirim laporan crash lama, tanpa fungsi pengguna",
+            L10n.s(R.string.appmgr_market_feedback_agent_pengirim_fdbc97),
         "com.google.android.partnersetup" to
-            "Partner Setup — penyiapan mitra lama, tanpa fungsi pengguna",
+            L10n.s(R.string.appmgr_partner_setup_penyiapan_mitra_3607b1),
         "com.android.bookmarkprovider" to
-            "Bookmark Provider lama — sisa browser generasi lama",
+            L10n.s(R.string.appmgr_bookmark_provider_lama_sisa_78b72b),
         "com.android.providers.partnerbookmarks" to
-            "Partner Bookmarks — bookmark promosi mitra pra-pasang",
+            L10n.s(R.string.appmgr_partner_bookmarks_bookmark_promosi_9b502d),
         "com.android.dreams.basic" to
-            "Screensaver bawaan (Daydream) — hiasan layar saat diisi daya",
+            L10n.s(R.string.appmgr_screensaver_bawaan_daydream_hiasan_348d5a),
         "com.android.dreams.phototable" to
-            "Screensaver foto (Daydream) — hiasan layar saat diisi daya",
+            L10n.s(R.string.appmgr_screensaver_foto_daydream_hiasan_9b1bd4),
         "com.android.egg" to
-            "Easter egg Android — mainan tersembunyi versi Android",
+            L10n.s(R.string.appmgr_easter_egg_android_mainan_720f68),
         "com.facebook.katana" to
-            "Facebook pra-pasang dari pabrik — bisa dipasang lagi dari Play Store",
+            L10n.s(R.string.appmgr_facebook_pra_pasang_dari_1e18ab),
         "com.facebook.system" to
-            "Facebook System — pendamping pra-pasang Facebook",
+            L10n.s(R.string.appmgr_facebook_system_pendamping_pra_a45a56),
         "com.facebook.appmanager" to
-            "Facebook App Manager — pengelola pra-pasang Facebook",
+            L10n.s(R.string.appmgr_facebook_app_manager_pengelola_e8b0d5),
         "com.facebook.services" to
-            "Facebook Services — layanan pendamping pra-pasang Facebook",
+            L10n.s(R.string.appmgr_facebook_services_layanan_pendamping_042d62),
         "com.miui.analytics" to
-            "MIUI Analytics — pengumpul statistik Xiaomi",
+            L10n.s(R.string.appmgr_miui_analytics_pengumpul_statistik_ecb76c),
         "com.miui.msa.global" to
-            "MSA Xiaomi — layanan iklan sistem MIUI/HyperOS",
+            L10n.s(R.string.appmgr_msa_xiaomi_layanan_iklan_a45bb5),
         "com.xiaomi.mipicks" to
-            "GetApps Xiaomi — toko aplikasi kedua pra-pasang",
+            L10n.s(R.string.appmgr_getapps_xiaomi_toko_aplikasi_3b67de),
     )
 
     /**
@@ -319,31 +325,31 @@ object AppManager {
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
                 "launcher bawaan", critical = true,
             ),
-            "Launcher bawaan",
+            L10n.s(R.string.appmgr_launcher_bawaan_b557fa),
         )
         protect(
             resolvePkg(Intent(Intent.ACTION_DIAL), "telepon bawaan", critical = false),
-            "Telepon bawaan",
+            L10n.s(R.string.appmgr_telepon_bawaan_824a68),
         )
         protect(
             resolvePkg(
                 Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")),
                 "browser bawaan", critical = false,
             ),
-            "Browser bawaan",
+            L10n.s(R.string.appmgr_browser_bawaan_a02580),
         )
         runCatching { Telephony.Sms.getDefaultSmsPackage(context) }
-            .getOrNull()?.let { protect(it, "SMS bawaan") }
+            .getOrNull()?.let { protect(it, L10n.s(R.string.appmgr_sms_bawaan_b43034)) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             runCatching {
                 val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-                protect(tm?.defaultDialerPackage, "Dialer bawaan")
+                protect(tm?.defaultDialerPackage, L10n.s(R.string.appmgr_dialer_bawaan_350460))
             }
         }
         try {
-            protect(WebView.getCurrentWebViewPackage()?.packageName, "Penyedia WebView aktif")
+            protect(WebView.getCurrentWebViewPackage()?.packageName, L10n.s(R.string.appmgr_penyedia_webview_aktif_b2325e))
         } catch (_: Exception) {
-            failed += "penyedia WebView aktif"
+            failed += L10n.s(R.string.appmgr_penyedia_webview_aktif_33680e)
         }
         val resolver = context.contentResolver
         fun secureString(key: String): String? =
@@ -358,29 +364,29 @@ object AppManager {
             // menonaktifkan keyboard aktif bisa mengunci layar kunci.
             failed += "keyboard bawaan"
         }
-        protectComponent(inputMethod, "Keyboard bawaan")
+        protectComponent(inputMethod, L10n.s(R.string.appmgr_keyboard_bawaan_63cea1))
         // Layanan aksesibilitas + pendengar notifikasi yang sedang aktif:
         // daftar komponen dipisah ':' di Settings.Secure.
         secureString(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            ?.split(':')?.forEach { protectComponent(it, "Layanan aksesibilitas aktif") }
+            ?.split(':')?.forEach { protectComponent(it, L10n.s(R.string.appmgr_layanan_aksesibilitas_aktif_6e51f1)) }
         secureString("enabled_notification_listeners")
-            ?.split(':')?.forEach { protectComponent(it, "Pendengar notifikasi aktif") }
-        protectComponent(secureString("autofill_service"), "Layanan autofill bawaan")
-        protectComponent(secureString("voice_interaction_service"), "Asisten suara bawaan")
+            ?.split(':')?.forEach { protectComponent(it, L10n.s(R.string.appmgr_pendengar_notifikasi_aktif_092ebc)) }
+        protectComponent(secureString("autofill_service"), L10n.s(R.string.appmgr_layanan_autofill_bawaan_d1f2ed))
+        protectComponent(secureString("voice_interaction_service"), L10n.s(R.string.appmgr_asisten_suara_bawaan_8ce4e2))
         // VPN always-on: nama package-nya tercatat di Settings.Secure.
-        protect(secureString("always_on_vpn_app"), "VPN always-on aktif")
+        protect(secureString("always_on_vpn_app"), L10n.s(R.string.appmgr_vpn_always_on_aktif_8f32ca))
         runCatching {
             val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE)
                 as? DevicePolicyManager
-            dpm?.activeAdmins?.forEach { protect(it.packageName, "Admin perangkat aktif") }
+            dpm?.activeAdmins?.forEach { protect(it.packageName, L10n.s(R.string.appmgr_admin_perangkat_aktif_fb79c2)) }
         }
         return DynamicProtection(out, failed.distinct())
     }
 
     /** Alasan perlindungan sebuah package, atau null bila boleh diubah. */
     fun protectedReason(context: Context, pkg: String): String? {
-        if (pkg == context.packageName) return "Opt Mobileku sendiri"
-        if (pkg in HARD_PROTECTED) return "Aplikasi inti sistem"
+        if (pkg == context.packageName) return L10n.s(R.string.appmgr_opt_mobileku_sendiri_9f2d74)
+        if (pkg in HARD_PROTECTED) return L10n.s(R.string.appmgr_aplikasi_inti_sistem_e205ce)
         oemCriticalReason(pkg)?.let { return it }
         return dynamicProtected(context)[pkg]
     }
@@ -390,8 +396,8 @@ object AppManager {
         pkg: String,
         dynamic: Map<String, String>,
     ): String? = when {
-        pkg == context.packageName -> "Opt Mobileku sendiri"
-        pkg in HARD_PROTECTED -> "Aplikasi inti sistem"
+        pkg == context.packageName -> L10n.s(R.string.appmgr_opt_mobileku_sendiri_9f2d74)
+        pkg in HARD_PROTECTED -> L10n.s(R.string.appmgr_aplikasi_inti_sistem_e205ce)
         oemCriticalReason(pkg) != null -> oemCriticalReason(pkg)
         else -> dynamic[pkg]
     }
@@ -422,9 +428,9 @@ object AppManager {
             (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
         return when {
             sharedUid in SYSTEM_SHARED_UIDS ->
-                RiskTier.TINGGI to "Berbagi UID sistem ($sharedUid)"
-            persistent -> RiskTier.TINGGI to "Proses persisten sistem"
-            isSystem -> RiskTier.SEDANG to "Aplikasi sistem — fitur lain bisa bergantung padanya"
+                RiskTier.TINGGI to L10n.s(R.string.appmgr_berbagi_uid_sistem_86098e, sharedUid)
+            persistent -> RiskTier.TINGGI to L10n.s(R.string.appmgr_proses_persisten_sistem_f76259)
+            isSystem -> RiskTier.SEDANG to L10n.s(R.string.appmgr_aplikasi_sistem_fitur_lain_af5f92)
             else -> RiskTier.AMAN to null
         }
     }
@@ -453,7 +459,7 @@ object AppManager {
         protectedReason(context, pkg)?.let { reason ->
             return result(
                 context, name, false,
-                "Dilindungi: $reason — aksi ditolak di lapisan inti",
+                L10n.s(R.string.appmgr_dilindungi_aksi_ditolak_di_c4eb30, reason),
             )
         }
         // Fail-closed: peran kritis (launcher/keyboard/WebView) yang
@@ -463,10 +469,7 @@ object AppManager {
         if (failedRoles.isNotEmpty()) {
             return result(
                 context, name, false,
-                "Dibatalkan demi keamanan: deteksi peran kritis gagal " +
-                    "(${failedRoles.joinToString(", ")}), jadi daftar lindung " +
-                    "mungkin tidak lengkap. Aksi membatasi tidak dijalankan " +
-                    "agar launcher/keyboard aktif tidak ikut ternonaktifkan.",
+                L10n.s(R.string.appmgr_dibatalkan_demi_keamanan_deteksi_42e018, failedRoles.joinToString(", ")),
             )
         }
         // Tier TINGGI terkunci di core: wajib konfirmasi kuat eksplisit
@@ -475,9 +478,7 @@ object AppManager {
         if (tier == RiskTier.TINGGI && !confirmedHighRisk) {
             return result(
                 context, name, false,
-                "Risiko tinggi (${tierReason ?: "komponen sistem"}) — aksi ini " +
-                    "butuh konfirmasi kuat di layar detail aplikasi sebelum " +
-                    "boleh jalan. Tidak ada yang diubah.",
+                L10n.s(R.string.appmgr_risiko_tinggi_aksi_ini_1a0ef2, tierReason ?: L10n.s(R.string.misc_komponen_sistem_6f73a2)),
             )
         }
         // Cakupan user 0: sebagian perintah shell (mis. whitelist
@@ -489,17 +490,13 @@ object AppManager {
         if (currentUser == null) {
             return result(
                 context, name, false,
-                "Dibatalkan demi keamanan: user foreground tidak terbaca, jadi " +
-                    "cakupan profil utama tidak bisa dipastikan. Periksa Shizuku " +
-                    "lalu coba lagi.",
+                L10n.s(R.string.appmgr_dibatalkan_demi_keamanan_user_5b6009),
             )
         }
         if (currentUser != 0) {
             return result(
                 context, name, false,
-                "Ditolak: profil yang sedang aktif saat ini $currentUser, bukan profil utama " +
-                    "(profil utama). Opt Mobileku hanya mengubah profil utama — " +
-                    "kembali ke profil utama dulu.",
+                L10n.s(R.string.appmgr_ditolak_profil_yang_sedang_6cda14, currentUser),
             )
         }
         return null
@@ -587,9 +584,9 @@ object AppManager {
         val (tier, riskReason) = when {
             reason != null -> RiskTier.TERKUNCI to reason
             sharedUid in SYSTEM_SHARED_UIDS ->
-                RiskTier.TINGGI to "Berbagi UID sistem ($sharedUid)"
-            persistent -> RiskTier.TINGGI to "Proses persisten sistem"
-            isSystem -> RiskTier.SEDANG to "Aplikasi sistem — fitur lain bisa bergantung padanya"
+                RiskTier.TINGGI to L10n.s(R.string.appmgr_berbagi_uid_sistem_86098e, sharedUid)
+            persistent -> RiskTier.TINGGI to L10n.s(R.string.appmgr_proses_persisten_sistem_f76259)
+            isSystem -> RiskTier.SEDANG to L10n.s(R.string.appmgr_aplikasi_sistem_fitur_lain_af5f92)
             else -> RiskTier.AMAN to null
         }
         return AppEntry(
@@ -632,8 +629,7 @@ object AppManager {
                 // bangkit lagi dan menyembunyikan kegagalan ini.
                 invalidateAppsCache()
                 return@withContext LoadAppsResult.Failed(
-                    "Daftar aplikasi gagal dibaca dari sistem — ini kegagalan muat, " +
-                        "bukan berarti tidak ada aplikasi. Coba muat ulang.",
+                    L10n.s(R.string.appmgr_daftar_aplikasi_gagal_dibaca_8863f5),
                 )
             }
             val apps = packages.map { info -> entryFor(context, info, dynamic) }
@@ -775,13 +771,13 @@ object AppManager {
     // ---------- Baca status detail (read-back) ----------
 
     private fun bucketLabelFromCode(code: Int): String = when (code) {
-        10 -> "Aktif (10)"
-        20 -> "Sering dipakai (20)"
-        30 -> "Kadang (30)"
-        40 -> "Jarang (40)"
-        45 -> "Dibatasi (45)"
-        50 -> "Tidak pernah (50)"
-        else -> "Kode $code"
+        10 -> L10n.s(R.string.appmgr_aktif_10_bd9337)
+        20 -> L10n.s(R.string.appmgr_sering_dipakai_20_e3b45b)
+        30 -> L10n.s(R.string.appmgr_kadang_30_538e8d)
+        40 -> L10n.s(R.string.appmgr_jarang_40_578ac2)
+        45 -> L10n.s(R.string.appmgr_dibatasi_45_09f143)
+        50 -> L10n.s(R.string.appmgr_tidak_pernah_50_48813b)
+        else -> L10n.s(R.string.appmgr_kode_572f87, code)
     }
 
     // ---------- Pembaca status ringan (detail, jurnal, probe) ----------
@@ -945,7 +941,7 @@ object AppManager {
     // ---------- Aksi per aplikasi ----------
 
     private fun result(context: Context, name: String, ok: Boolean, detail: String): TweakResult {
-        OptStore.addLog(context, "$name ${if (ok) "✓" else "GAGAL"} — $detail")
+        OptStore.addLog(context, L10n.s(R.string.log_result_line, name, if (ok) "✓" else L10n.s(R.string.log_failed_word), detail))
         return TweakResult(name, ok, detail)
     }
 
@@ -975,21 +971,21 @@ object AppManager {
         confirmedHighRisk: Boolean = false,
     ): TweakResult =
         ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-            val name = "Batasan latar $pkg → $bucketLabel"
+            val name = L10n.s(R.string.appmgr_batasan_latar_0d193f, pkg, bucketLabel)
             if (!isValidPackage(pkg) || bucket !in BUCKET_NAMES) {
-                return@withContext result(context, name, false, "Nama paket/batasan latar tidak sah, aksi ditolak.")
+                return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_batasan_latar_6e8266))
             }
             // Gerbang versi: standby bucket sejak Android 9 (API 28),
             // bucket restricted sejak Android 11 (API 30). Di bawahnya
             // dilewati berstatus info, bukan sukses/gagal palsu.
             if (Build.VERSION.SDK_INT < 28) {
                 return@withContext Optimizer.unsupportedResult(
-                    name, "Batasan latar", 28,
+                    name, L10n.s(R.string.appmgr_batasan_latar_5f08c1), 28,
                 ).also { OptStore.addLog(context, "$name DILEWATI: ${it.detail}") }
             }
             if (bucket == "restricted" && Build.VERSION.SDK_INT < 30) {
                 return@withContext Optimizer.unsupportedResult(
-                    name, "Bucket Dibatasi (restricted)", 30,
+                    name, L10n.s(R.string.appmgr_bucket_dibatasi_restricted_776043), 30,
                 ).also { OptStore.addLog(context, "$name DILEWATI: ${it.detail}") }
             }
             guardProtected(
@@ -999,7 +995,7 @@ object AppManager {
             )?.let { return@withContext it }
             val beforeBucket = readBucketCode(pkg)
             val r = shellArgv("am", "set-standby-bucket", "--user", "0", pkg, bucket)
-                ?: return@withContext result(context, name, false, "Shizuku belum siap")
+                ?: return@withContext result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
             val back = shellArgv("am", "get-standby-bucket", "--user", "0", pkg)?.output?.trim()?.lines()?.firstOrNull()?.trim()
             val backCode = back?.toIntOrNull()
             val ok = r.ok && backCode != null &&
@@ -1012,8 +1008,8 @@ object AppManager {
             }
             result(
                 context, name, ok,
-                if (ok) "Terverifikasi: ${bucketLabelFromCode(backCode!!)} (sistem bisa menggeser batasan latar lagi menurut statistik pemakaian)"
-                else "Terverifikasi: ${back ?: "gagal baca"} (exit ${r.exitCode})",
+                if (ok) L10n.s(R.string.appmgr_terverifikasi_sistem_bisa_menggeser_b86240, bucketLabelFromCode(backCode!!))
+                else L10n.s(R.string.appmgr_terverifikasi_exit_1819e7, back ?: L10n.s(R.string.misc_gagal_baca_e652fe), r.exitCode),
             )
         } }
 
@@ -1022,9 +1018,9 @@ object AppManager {
         confirmedHighRisk: Boolean = false,
     ): TweakResult =
         ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-            val name = "Pengecualian Doze $pkg → ${if (add) "ditambah" else "dicabut"}"
+            val name = L10n.s(R.string.appmgr_pengecualian_doze_e6c712, pkg, if (add) "ditambah" else "dicabut")
             if (!isValidPackage(pkg)) {
-                return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+                return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58))
             }
             guardProtected(
                 context, pkg, name, recoveryDirection = add,
@@ -1032,7 +1028,7 @@ object AppManager {
             )?.let { return@withContext it }
             val beforeDoze = readDozeWhitelisted(pkg)
             val r = shellArgv("dumpsys", "deviceidle", "whitelist", (if (add) "+" else "-") + pkg)
-                ?: return@withContext result(context, name, false, "Shizuku belum siap")
+                ?: return@withContext result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
             val detail = loadDetail(context, pkg)
             val ok = r.ok && detail.dozeWhitelisted == add
             if (ok) {
@@ -1043,7 +1039,7 @@ object AppManager {
             }
             result(
                 context, name, ok,
-                if (ok) "Terverifikasi ✓" else "Terverifikasi: pengecualianDoze=${detail.dozeWhitelisted} — sebagian entri sistem memang tidak bisa dicabut",
+                if (ok) L10n.s(R.string.appmgr_terverifikasi_c09f4b) else L10n.s(R.string.appmgr_terverifikasi_pengecualiandoze_sebagian_81ea70, detail.dozeWhitelisted),
             )
         } }
 
@@ -1052,9 +1048,9 @@ object AppManager {
         confirmedHighRisk: Boolean = false,
     ): TweakResult =
         ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-            val name = "Data latar $pkg → ${if (ignore) "dibatasi" else "diizinkan"}"
+            val name = L10n.s(R.string.appmgr_data_latar_f92cee, pkg, if (ignore) "dibatasi" else "diizinkan")
             if (!isValidPackage(pkg)) {
-                return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+                return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58))
             }
             guardProtected(
                 context, pkg, name, recoveryDirection = !ignore,
@@ -1063,7 +1059,7 @@ object AppManager {
             val beforeBg = readBackgroundIgnored(pkg)
             val mode = if (ignore) "ignore" else "allow"
             val r1 = shellArgv("cmd", "appops", "set", "--user", "0", pkg, "RUN_ANY_IN_BACKGROUND", mode)
-                ?: return@withContext result(context, name, false, "Shizuku belum siap")
+                ?: return@withContext result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
             val r2 = shellArgv("cmd", "appops", "set", "--user", "0", pkg, "RUN_IN_BACKGROUND", mode)
             val detail = loadDetail(context, pkg)
             val ok = r1.ok && r2?.ok == true && detail.backgroundIgnored == ignore
@@ -1073,28 +1069,28 @@ object AppManager {
                     beforeBg?.toString(), beforeBg != null, ignore.toString(),
                 )
             }
-            result(context, name, ok, if (ok) "Terverifikasi ✓" else "Hasil verifikasi tidak cocok (appops=${detail.backgroundIgnored})")
+            result(context, name, ok, if (ok) L10n.s(R.string.appmgr_terverifikasi_c09f4b) else L10n.s(R.string.appmgr_hasil_verifikasi_tidak_cocok_1489cd, detail.backgroundIgnored))
         } }
 
     suspend fun forceStop(
         context: Context, pkg: String, confirmedHighRisk: Boolean = false,
     ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-        val name = "Paksa berhenti $pkg"
+        val name = L10n.s(R.string.appmgr_paksa_berhenti_80fd2b, pkg)
         if (!isValidPackage(pkg)) {
-            return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+            return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58))
         }
         guardProtected(
             context, pkg, name, recoveryDirection = false,
             confirmedHighRisk = confirmedHighRisk,
         )?.let { return@withContext it }
         val r = shellArgv("am", "force-stop", "--user", "0", pkg)
-            ?: return@withContext result(context, name, false, "Shizuku belum siap")
+            ?: return@withContext result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
         // Tidak ada baca-balik proses yang stabil antar OEM (nama proses
         // bisa beda dari package): label jujur "perintah terkirim".
         result(
             context, name, r.ok,
-            if (r.ok) "Perintah terkirim — aplikasi dihentikan sekarang, sistem bisa menjalankannya lagi nanti"
-            else "Gagal (exit ${r.exitCode})",
+            if (r.ok) L10n.s(R.string.appmgr_perintah_terkirim_aplikasi_dihentikan_709d3d)
+            else L10n.s(R.string.appmgr_gagal_exit_ebe665, r.exitCode),
         )
     } }
 
@@ -1103,9 +1099,9 @@ object AppManager {
         confirmedHighRisk: Boolean = false,
     ): TweakResult =
         ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-            val name = if (suspend) "Bekukan $pkg" else "Cairkan $pkg"
+            val name = if (suspend) L10n.s(R.string.appmgr_bekukan_683ae6, pkg) else L10n.s(R.string.appmgr_cairkan_ce843b, pkg)
             if (!isValidPackage(pkg)) {
-                return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+                return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58))
             }
             guardProtected(
                 context, pkg, name, recoveryDirection = !suspend,
@@ -1113,7 +1109,7 @@ object AppManager {
             )?.let { return@withContext it }
             val beforeSuspended = readSuspended(pkg)
             val r = shellArgv("pm", if (suspend) "suspend" else "unsuspend", "--user", "0", pkg)
-                ?: return@withContext result(context, name, false, "Shizuku belum siap")
+                ?: return@withContext result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
             val detail = loadDetail(context, pkg)
             val ok = r.ok && detail.suspended == suspend
             if (ok) {
@@ -1122,7 +1118,7 @@ object AppManager {
                     beforeSuspended?.toString(), beforeSuspended != null, suspend.toString(),
                 )
             }
-            result(context, name, ok, if (ok) "Terverifikasi ✓" else "Perintah jalan (exit ${r.exitCode}), verifikasi beku=${detail.suspended}")
+            result(context, name, ok, if (ok) L10n.s(R.string.appmgr_terverifikasi_c09f4b) else L10n.s(R.string.appmgr_perintah_jalan_exit_verifikasi_535672, r.exitCode, detail.suspended))
         } }
 
     suspend fun setEnabled(
@@ -1130,9 +1126,9 @@ object AppManager {
         confirmedHighRisk: Boolean = false,
     ): TweakResult =
         ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-            val name = if (enable) "Aktifkan $pkg" else "Nonaktifkan $pkg"
+            val name = if (enable) L10n.s(R.string.appmgr_aktifkan_fe4fe6, pkg) else L10n.s(R.string.appmgr_nonaktifkan_1324e1, pkg)
             if (!isValidPackage(pkg)) {
-                return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+                return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58))
             }
             guardProtected(
                 context, pkg, name, recoveryDirection = enable,
@@ -1140,7 +1136,7 @@ object AppManager {
             )?.let { return@withContext it }
             val beforeEnabled = isEnabledNow(context, pkg, appInfoOrNull(context, pkg))
             val r = (if (enable) shellArgv("pm", "enable", "--user", "0", pkg) else shellArgv("pm", "disable-user", "--user", "0", pkg))
-                ?: return@withContext result(context, name, false, "Shizuku belum siap")
+                ?: return@withContext result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
             val nowEnabled = isEnabledNow(context, pkg, appInfoOrNull(context, pkg))
             val ok = r.ok && nowEnabled == enable
             if (ok) {
@@ -1149,15 +1145,15 @@ object AppManager {
                     beforeEnabled.toString(), true, enable.toString(),
                 )
             }
-            result(context, name, ok, if (ok) "Terverifikasi ✓" else "Terverifikasi: enabled=$nowEnabled (exit ${r.exitCode})")
+            result(context, name, ok, if (ok) L10n.s(R.string.appmgr_terverifikasi_c09f4b) else L10n.s(R.string.appmgr_terverifikasi_enabled_exit_0c8aec, nowEnabled, r.exitCode))
         } }
 
     suspend fun uninstallUser0(
         context: Context, pkg: String, confirmedHighRisk: Boolean = false,
     ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-        val name = "Copot dari profil utama $pkg"
+        val name = L10n.s(R.string.appmgr_copot_dari_profil_utama_bec12a, pkg)
         if (!isValidPackage(pkg)) {
-            return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+            return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58))
         }
         guardProtected(
             context, pkg, name, recoveryDirection = false,
@@ -1173,13 +1169,12 @@ object AppManager {
         if (!isSystem) {
             return@withContext result(
                 context, name, false,
-                "Ditolak: ini bukan aplikasi sistem — dicopot dari sini tidak bisa " +
-                    "dipulihkan dari APK sistem yang masih ada. Copot lewat Pengaturan Android bila memang mau.",
+                L10n.s(R.string.appmgr_ditolak_ini_bukan_aplikasi_89c5c6),
             )
         }
         val beforeInstalled = readInstalledForUser0(pkg)
         val r = shellArgv("pm", "uninstall", "-k", "--user", "0", pkg)
-            ?: return@withContext result(context, name, false, "Shizuku belum siap")
+            ?: return@withContext result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
         val detail = loadDetail(context, pkg)
         val ok = r.ok && detail.installedForUser0 == false
         if (ok) {
@@ -1190,8 +1185,8 @@ object AppManager {
         }
         result(
             context, name, ok,
-            if (ok) "Terverifikasi: tercopot dari profil utama ✓ — APK sistem tetap ada, data dipertahankan (-k), bisa dipulihkan dari daftar Tercopot"
-            else "Terverifikasi: installed=${detail.installedForUser0} (exit ${r.exitCode}): ${r.output.take(100)}",
+            if (ok) L10n.s(R.string.appmgr_terverifikasi_tercopot_dari_profil_981f91)
+            else L10n.s(R.string.appmgr_terverifikasi_installed_exit_0a42ab, detail.installedForUser0, r.exitCode, r.output.take(100)),
         )
     } }
 
@@ -1202,9 +1197,9 @@ object AppManager {
      * dipakai loadDetail untuk status terpasang.
      */
     private fun installExistingCore(context: Context, pkg: String): TweakResult {
-        val name = "Pulihkan aplikasi $pkg"
+        val name = L10n.s(R.string.appmgr_pulihkan_aplikasi_a15bcb, pkg)
         if (!isValidPackage(pkg)) {
-            return result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+            return result(context, name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58))
         }
         // Arah pemulihan: daftar lindung tidak menghalangi. Tapi
         // install-existing hanya bekerja untuk aplikasi sistem yang
@@ -1215,13 +1210,12 @@ object AppManager {
         if (!isSystem) {
             return result(
                 context, name, false,
-                "Tidak bisa dipulihkan dari sini: paket ini bukan aplikasi sistem " +
-                    "yang tercopot (APK-nya tidak ada di sistem) — pasang ulang dari sumber aslinya.",
+                L10n.s(R.string.appmgr_tidak_bisa_dipulihkan_dari_b54b8b),
             )
         }
         val beforeInstalled = readInstalledForUser0(pkg)
         val r = shellArgv("cmd", "package", "install-existing", "--user", "0", pkg)
-            ?: return result(context, name, false, "Shizuku belum siap")
+            ?: return result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
         val installed = shellArgv("cmd", "package", "list", "packages", "--user", "0", pkg)
             ?.takeIf { it.ok }?.output
             ?.lines()?.any { it.trim() == "package:$pkg" }
@@ -1234,8 +1228,8 @@ object AppManager {
         }
         return result(
             context, name, ok,
-            if (ok) "Terverifikasi: terpasang lagi di profil utama ✓"
-            else "Terverifikasi: installed=$installed (exit ${r.exitCode}): ${r.output.take(100)}",
+            if (ok) L10n.s(R.string.appmgr_terverifikasi_terpasang_lagi_di_342275)
+            else L10n.s(R.string.appmgr_terverifikasi_installed_exit_57f322, installed, r.exitCode, r.output.take(100)),
         )
     }
 
@@ -1257,30 +1251,30 @@ object AppManager {
             val targets = pkgs.distinct()
             if (targets.isEmpty()) {
                 return@withContext listOf(
-                    TweakResult("Pulihkan massal tercopot", false, "Daftar kosong — tidak ada yang dipulihkan"),
+                    TweakResult(L10n.s(R.string.appmgr_pulihkan_massal_tercopot_2fb716), false, L10n.s(R.string.appmgr_daftar_kosong_tidak_ada_d6eb94)),
                 )
             }
             val out = mutableListOf<TweakResult>()
-            ChangeJournal.group(context, "Pulihkan massal tercopot (${targets.size} aplikasi)") {
+            ChangeJournal.group(context, L10n.s(R.string.appmgr_pulihkan_massal_tercopot_aplikasi_d74d99, targets.size)) {
             for (pkg in targets) {
                 if (!ShizukuCtl.isReady()) {
                     out += TweakResult(
-                        "Pulihkan aplikasi $pkg", false,
-                        "Tidak dijalankan — Shizuku belum siap/terputus di tengah pulihkan massal",
+                        L10n.s(R.string.appmgr_pulihkan_aplikasi_a15bcb, pkg), false,
+                        L10n.s(R.string.appmgr_tidak_dijalankan_shizuku_belum_375d9f),
                     )
                     continue
                 }
                 out += runCatching { installExistingCore(context, pkg) }.getOrElse {
                     TweakResult(
-                        "Pulihkan aplikasi $pkg", false,
-                        "Gagal tak terduga — tidak terverifikasi; rincian teknis ada di Log",
+                        L10n.s(R.string.appmgr_pulihkan_aplikasi_a15bcb, pkg), false,
+                        L10n.s(R.string.appmgr_gagal_tak_terduga_tidak_1121a5),
                     )
                 }
             }
             }
             OptStore.addLog(
                 context,
-                "Pulihkan massal tercopot: ${out.count { it.success }}/${out.size} aplikasi kembali",
+                L10n.s(R.string.appmgr_pulihkan_massal_tercopot_aplikasi_c016b7, out.count { it.success }, out.size),
             )
             out
         }
@@ -1297,13 +1291,13 @@ object AppManager {
     suspend fun compileSpeedProfile(context: Context, pkg: String): TweakResult =
         ShizukuCtl.serialized {
             withContext(Dispatchers.IO) {
-                val name = "Kompilasi profil kecepatan $pkg"
+                val name = L10n.s(R.string.appmgr_kompilasi_profil_kecepatan_d34ff5, pkg)
                 if (!isValidPackage(pkg)) {
-                    return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+                    return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58))
                 }
                 if (Build.VERSION.SDK_INT < 28) {
                     return@withContext Optimizer.unsupportedResult(
-                        name, "Kompilasi profil kecepatan", 28,
+                        name, L10n.s(R.string.appmgr_kompilasi_profil_kecepatan_ef7a27), 28,
                     ).also { OptStore.addLog(context, "$name DILEWATI: ${it.detail}") }
                 }
                 val info = appInfoOrNull(context, pkg)
@@ -1312,36 +1306,30 @@ object AppManager {
                 if (!installed) {
                     return@withContext result(
                         context, name, false,
-                        "Ditolak: aplikasi tercopot dari profil utama (atau tidak dikenal) — " +
-                            "pulihkan dulu dari daftar Tercopot bila mau mengompilasinya.",
+                        L10n.s(R.string.appmgr_ditolak_aplikasi_tercopot_dari_55f248),
                     )
                 }
                 val r = ShizukuCtl.execArgvBlocking(
                     listOf("cmd", "package", "compile", "-m", "speed-profile", "-f", "--user", "0", pkg),
                     ShizukuCtl.TIMEOUT_COMPILE_MS,
-                ) ?: return@withContext result(context, name, false, "Shizuku belum siap")
+                ) ?: return@withContext result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
                 val out = r.output.trim().replace(Regex("\\s+"), " ").take(200)
                 when {
                     r.timedOut -> result(
                         context, name, false,
-                        "Timeout sesudah ${ShizukuCtl.TIMEOUT_COMPILE_MS / 1000} detik — " +
-                            "klien shell dihentikan, tetapi kompilasi di system_server " +
-                            "mungkin masih berjalan; hasilnya tidak terverifikasi. " +
-                            "Tunggu beberapa menit sebelum mencoba lagi, sebaiknya sambil diisi daya.",
+                        L10n.s(R.string.appmgr_timeout_sesudah_detik_klien_91b8a1, ShizukuCtl.TIMEOUT_COMPILE_MS / 1000),
                     )
                     r.binderDead -> result(
                         context, name, false,
-                        "Shizuku terputus di tengah kompilasi — hasil tidak terverifikasi.",
+                        L10n.s(R.string.appmgr_shizuku_terputus_di_tengah_9866e5),
                     )
                     r.ok -> result(
                         context, name, true,
-                        "Selesai (exit 0${if (out.isNotEmpty()) ": $out" else ""}). " +
-                            "Android memakai profil ini menurut keputusannya sendiri; " +
-                            "aplikasi ini tidak mengklaim kenaikan performa tertentu.",
+                        L10n.s(R.string.appmgr_selesai_exit_0_android_77421d, if (out.isNotEmpty()) ": $out" else ""),
                     )
                     else -> result(
                         context, name, false,
-                        "Gagal (exit ${r.exitCode}${if (out.isNotEmpty()) ": $out" else ""})",
+                        L10n.s(R.string.appmgr_gagal_exit_f7e1ad, r.exitCode, if (out.isNotEmpty()) ": $out" else ""),
                     )
                 }
             }
@@ -1361,12 +1349,12 @@ object AppManager {
     const val PROFILE_TIDUR = "TIDUR"
 
     private fun bucketNameLabel(code: Int): Pair<String, String>? = when (code) {
-        10 -> "active" to "Aktif"
-        20 -> "working_set" to "Sering dipakai"
-        30 -> "frequent" to "Kadang"
-        40 -> "rare" to "Jarang"
-        45 -> "restricted" to "Dibatasi"
-        50 -> "never" to "Tidak pernah"
+        10 -> "active" to L10n.s(R.string.appmgr_aktif_81c335)
+        20 -> "working_set" to L10n.s(R.string.appmgr_sering_dipakai_f64813)
+        30 -> "frequent" to L10n.s(R.string.appmgr_kadang_cd701d)
+        40 -> "rare" to L10n.s(R.string.appmgr_jarang_93857d)
+        45 -> "restricted" to L10n.s(R.string.appmgr_dibatasi_ce5c23)
+        50 -> "never" to L10n.s(R.string.appmgr_tidak_pernah_a2dd61)
         else -> null
     }
 
@@ -1398,12 +1386,12 @@ object AppManager {
     ): List<TweakResult> =
         when (profile) {
             PROFILE_GAME -> listOf(
-                setStandbyBucket(context, pkg, "active", "Aktif", confirmedHighRisk),
+                setStandbyBucket(context, pkg, "active", L10n.s(R.string.appmgr_aktif_81c335), confirmedHighRisk),
                 setDozeWhitelist(context, pkg, true, confirmedHighRisk),
                 setBackgroundIgnored(context, pkg, false, confirmedHighRisk),
             )
             else -> listOf( // TIDUR (sudah divalidasi pemanggil)
-                setStandbyBucket(context, pkg, "restricted", "Dibatasi", confirmedHighRisk),
+                setStandbyBucket(context, pkg, "restricted", L10n.s(R.string.appmgr_dibatasi_ce5c23), confirmedHighRisk),
                 setDozeWhitelist(context, pkg, false, confirmedHighRisk),
                 setBackgroundIgnored(context, pkg, true, confirmedHighRisk),
             )
@@ -1416,24 +1404,23 @@ object AppManager {
         ShizukuCtl.serialized { withContext(Dispatchers.IO) {
             if (!isValidPackage(pkg) || profile !in setOf(PROFILE_GAME, PROFILE_TIDUR)) {
                 return@withContext listOf(
-                    result(context, "Profil $pkg", false, "Nama paket/profil tidak sah, aksi ditolak."),
+                    result(context, L10n.s(R.string.appmgr_profil_b80436, pkg), false, L10n.s(R.string.appmgr_nama_paket_profil_tidak_87af19)),
                 )
             }
             protectedReason(context, pkg)?.let {
-                return@withContext listOf(result(context, "Profil $pkg", false, "Dilindungi: $it"))
+                return@withContext listOf(result(context, L10n.s(R.string.appmgr_profil_b80436, pkg), false, "Dilindungi: $it"))
             }
             if (!ensureProfileSnapshot(context, pkg)) {
                 return@withContext listOf(
                     result(
-                        context, "Profil $pkg", false,
-                        "Dibatalkan: keadaan asal (batasan latar/Doze/data latar) tidak terbaca lengkap " +
-                            "atau snapshot gagal disimpan — tidak ada yang diubah (dibatalkan demi keamanan)",
+                        context, L10n.s(R.string.appmgr_profil_b80436, pkg), false,
+                        L10n.s(R.string.appmgr_dibatalkan_keadaan_asal_batasan_ae66e2),
                     ),
                 )
             }
             val results = ChangeJournal.group(
                 context,
-                "Profil ${if (profile == PROFILE_GAME) "Game" else "Tidur"} $pkg",
+                L10n.s(R.string.appmgr_profil_e87802, if (profile == PROFILE_GAME) L10n.s(R.string.apps_game_63d720) else L10n.s(R.string.apps_tidur_d09b3d), pkg),
             ) {
                 applyProfileBundle(context, pkg, profile, confirmedHighRisk)
             }.toMutableList()
@@ -1441,17 +1428,17 @@ object AppManager {
             // utuh; penanda tidak disimpan seolah penuh.
             if (results.all { it.success && !it.info }) {
                 if (OptStore.setAppProfile(context, pkg, profile)) {
-                    OptStore.addLog(context, "Profil $profile diterapkan ke $pkg ✓ (3/3)")
+                    OptStore.addLog(context, L10n.s(R.string.appmgr_profil_diterapkan_ke_3_e67510, profile, pkg))
                 } else {
                     results += result(
-                        context, "Penanda profil $pkg", false,
-                        "Profil diterapkan tapi penanda gagal disimpan — periksa tab Aplikasi",
+                        context, L10n.s(R.string.appmgr_penanda_profil_5b43b9, pkg), false,
+                        L10n.s(R.string.appmgr_profil_diterapkan_tapi_penanda_b7ce61),
                     )
                 }
             } else {
                 OptStore.addLog(
                     context,
-                    "Profil $profile ke $pkg SEBAGIAN (${results.count { it.success }}/3) — penanda profil tidak disimpan",
+                    L10n.s(R.string.appmgr_profil_ke_sebagian_3_4c9dfc, profile, pkg, results.count { it.success }),
                 )
             }
             results
@@ -1468,65 +1455,63 @@ object AppManager {
             val results = mutableListOf<TweakResult>()
             if (!isValidPackage(pkg)) {
                 return@withContext listOf(
-                    result(context, "Lepas profil $pkg", false, "Nama paket tidak sah, aksi ditolak."),
+                    result(context, L10n.s(R.string.appmgr_lepas_profil_b68636, pkg), false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58)),
                 )
             }
             val snap = OptStore.getProfileSnapshot(context, pkg)
             if (snap == null) {
                 results += result(
-                    context, "Lepas profil $pkg", false,
+                    context, L10n.s(R.string.appmgr_lepas_profil_b68636, pkg), false,
                     if (OptStore.profileSnapshotCorrupt(context)) {
-                        "Keadaan asal profil rusak/terkarantina — tidak bisa dipulihkan otomatis; " +
-                            "penanda profil dipertahankan"
+                        L10n.s(R.string.appmgr_keadaan_asal_profil_rusak_7ae31d)
                     } else {
-                        "Tidak ada keadaan asal profil — keadaan asal tidak diketahui, tidak bisa " +
-                            "dipulihkan otomatis; penanda profil dipertahankan"
+                        L10n.s(R.string.appmgr_tidak_ada_keadaan_asal_701225)
                     },
                 )
                 return@withContext results
             }
             val (bucketCode, doze, bg) = snap
-            ChangeJournal.group(context, "Lepas profil $pkg") {
+            ChangeJournal.group(context, L10n.s(R.string.appmgr_lepas_profil_b68636, pkg)) {
             if (bucketCode != null) {
                 val nl = bucketNameLabel(bucketCode)
                 if (nl != null) results += setStandbyBucket(context, pkg, nl.first, nl.second, confirmedHighRisk = true)
-                else results += result(context, "Pulihkan batasan latar $pkg", false, "Kode batasan latar asal ($bucketCode) tidak dikenal")
+                else results += result(context, L10n.s(R.string.appmgr_pulihkan_batasan_latar_a6fb88, pkg), false, L10n.s(R.string.appmgr_kode_batasan_latar_asal_88f97f, bucketCode))
             } else {
                 results += result(
-                    context, "Pulihkan batasan latar $pkg", false,
-                    "Batasan latar asal tidak tercatat di snapshot lama — tidak bisa dipulihkan otomatis",
+                    context, L10n.s(R.string.appmgr_pulihkan_batasan_latar_a6fb88, pkg), false,
+                    L10n.s(R.string.appmgr_batasan_latar_asal_tidak_c73826),
                 )
             }
             if (doze != null) {
                 results += setDozeWhitelist(context, pkg, doze, confirmedHighRisk = true)
             } else {
                 results += result(
-                    context, "Pulihkan pengecualian Doze $pkg", false,
-                    "Keadaan asal tidak tercatat di snapshot lama — tidak bisa dipulihkan otomatis",
+                    context, L10n.s(R.string.appmgr_pulihkan_pengecualian_doze_41277b, pkg), false,
+                    L10n.s(R.string.appmgr_keadaan_asal_tidak_tercatat_21ea41),
                 )
             }
             if (bg != null) {
                 results += setBackgroundIgnored(context, pkg, bg, confirmedHighRisk = true)
             } else {
                 results += result(
-                    context, "Pulihkan data latar $pkg", false,
-                    "Keadaan asal tidak tercatat di snapshot lama — tidak bisa dipulihkan otomatis",
+                    context, L10n.s(R.string.appmgr_pulihkan_data_latar_a31f63, pkg), false,
+                    L10n.s(R.string.appmgr_keadaan_asal_tidak_tercatat_21ea41),
                 )
             }
             }
             if (results.all { it.success }) {
                 if (OptStore.setAppProfile(context, pkg, null)) {
-                    OptStore.addLog(context, "Profil $pkg dilepas, keadaan asal profil kembali ✓")
+                    OptStore.addLog(context, L10n.s(R.string.appmgr_profil_dilepas_keadaan_asal_2c11e4, pkg))
                 } else {
                     results += result(
-                        context, "Penanda profil $pkg", false,
-                        "Trio pulih tapi penanda gagal dicabut — coba lagi",
+                        context, L10n.s(R.string.appmgr_penanda_profil_5b43b9, pkg), false,
+                        L10n.s(R.string.appmgr_trio_pulih_tapi_penanda_62b0c9),
                     )
                 }
             } else {
                 OptStore.addLog(
                     context,
-                    "Lepas profil $pkg SEBAGIAN (${results.count { it.success }}/${results.size}) — penanda dipertahankan",
+                    L10n.s(R.string.appmgr_lepas_profil_sebagian_penanda_2dfbf8, pkg, results.count { it.success }, results.size),
                 )
             }
             results
@@ -1537,37 +1522,37 @@ object AppManager {
         val profiles = OptStore.getAllAppProfiles(context)
         if (profiles.isEmpty()) {
             return@withContext listOf(
-                TweakResult("Terapkan semua profil", false, "Belum ada aplikasi yang diberi profil"),
+                TweakResult(L10n.s(R.string.appmgr_terapkan_semua_profil_7263c3), false, L10n.s(R.string.appmgr_belum_ada_aplikasi_yang_9542f1)),
             )
         }
         val out = mutableListOf<TweakResult>()
         for ((pkg, profile) in profiles.toSortedMap()) {
             if (!isValidPackage(pkg) || profile !in setOf(PROFILE_GAME, PROFILE_TIDUR)) {
-                out += TweakResult("Profil $profile $pkg", false, "Nama paket/profil tidak sah, dilewati.")
+                out += TweakResult(L10n.s(R.string.appmgr_profil_92cbdd, profile, pkg), false, L10n.s(R.string.appmgr_nama_paket_profil_tidak_04642e))
                 continue
             }
             if (protectedReason(context, pkg) != null) {
-                out += TweakResult("Profil $profile $pkg", false, "Dilindungi — dilewati")
+                out += TweakResult(L10n.s(R.string.appmgr_profil_92cbdd, profile, pkg), false, L10n.s(R.string.appmgr_dilindungi_dilewati_3a50a6))
                 continue
             }
             if (!ensureProfileSnapshot(context, pkg)) {
                 out += TweakResult(
-                    "Profil $profile $pkg", false,
-                    "Dibatalkan: keadaan asal tidak terbaca lengkap/snapshot gagal (dibatalkan demi keamanan)",
+                    L10n.s(R.string.appmgr_profil_92cbdd, profile, pkg), false,
+                    L10n.s(R.string.appmgr_dibatalkan_keadaan_asal_tidak_0c5f5a),
                 )
                 continue
             }
             val rs = ChangeJournal.group(
                 context,
-                "Profil ${if (profile == PROFILE_GAME) "Game" else "Tidur"} $pkg",
+                L10n.s(R.string.appmgr_profil_e87802, if (profile == PROFILE_GAME) L10n.s(R.string.apps_game_63d720) else L10n.s(R.string.apps_tidur_d09b3d), pkg),
             ) { applyProfileBundle(context, pkg, profile) }
             val okCount = rs.count { it.success && !it.info }
             out += TweakResult(
-                "Profil $profile $pkg", okCount == rs.size,
-                if (okCount == rs.size) "Diterapkan ✓ (3/3)" else "Sebagian: $okCount/3 berhasil — lihat Log Eksekusi",
+                L10n.s(R.string.appmgr_profil_92cbdd, profile, pkg), okCount == rs.size,
+                if (okCount == rs.size) L10n.s(R.string.appmgr_diterapkan_3_3_ae0ffc) else L10n.s(R.string.appmgr_sebagian_3_berhasil_lihat_ca2274, okCount),
             )
         }
-        OptStore.addLog(context, "Terapkan ulang semua profil: ${out.count { it.success }}/${out.size} aplikasi penuh")
+        OptStore.addLog(context, L10n.s(R.string.appmgr_terapkan_ulang_semua_profil_304b09, out.count { it.success }, out.size))
         out
     } }
 
@@ -1590,45 +1575,41 @@ object AppManager {
         name: String,
     ): TweakResult {
         val uid = uidOf(context, pkg)
-            ?: return result(context, name, false, "UID aplikasi tidak terbaca — tidak ada yang diubah")
+            ?: return result(context, name, false, L10n.s(R.string.appmgr_uid_aplikasi_tidak_terbaca_e6234a))
         val before = readNetpolicyBlacklist()
             ?: return result(
                 context, name, false,
-                "Daftar hitam data latar tidak terbaca di HP ini (probe netpolicy " +
-                    "tidak menjawab) — fitur tidak tersedia di HP ini, tidak ada yang diubah",
+                L10n.s(R.string.appmgr_daftar_hitam_data_latar_fb8300),
             )
         if ((uid in before) == restricted) {
             return result(
                 context, name, true,
-                if (restricted) "Sudah dibatasi sebelumnya ✓ (terbaca di daftar hitam)"
-                else "Sudah tidak dibatasi ✓ (tidak ada di daftar hitam)",
+                if (restricted) L10n.s(R.string.appmgr_sudah_dibatasi_sebelumnya_terbaca_6dd9dc)
+                else L10n.s(R.string.appmgr_sudah_tidak_dibatasi_tidak_743cf5),
             )
         }
         val r = shellArgv(
             "cmd", "netpolicy",
             if (restricted) "add" else "remove",
             "restrict-background-blacklist", uid.toString(),
-        ) ?: return result(context, name, false, "Shizuku belum siap")
+        ) ?: return result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
         val after = readNetpolicyBlacklist()
         val ok = r.ok && after != null && (uid in after) == restricted
         val sharedNote = runCatching {
             context.packageManager.getPackageInfo(pkg, 0).sharedUserId
         }.getOrNull()?.let {
-            " Catatan: aplikasi berbagi UID ($it), batasan ini mengenai semua aplikasi se-UID."
+            L10n.s(R.string.appmgr_catatan_aplikasi_berbagi_uid_b6dc81, it)
         } ?: ""
         return result(
             context, name, ok,
             if (ok) {
                 (if (restricted) {
-                    "Terverifikasi: masuk daftar hitam data latar ✓ — batasan berlaku " +
-                        "saat Penghemat Data global aktif (Optimasi > Jaringan); " +
-                        "notifikasi aplikasi ini bisa tertunda saat itu"
+                    L10n.s(R.string.appmgr_terverifikasi_masuk_daftar_hitam_877778)
                 } else {
-                    "Terverifikasi: keluar dari daftar hitam data latar ✓"
+                    L10n.s(R.string.appmgr_terverifikasi_keluar_dari_daftar_220a15)
                 }) + sharedNote
             } else {
-                "Terverifikasi: daftar hitam ${after?.let { if (uid in it) "memuat" else "tidak memuat" } ?: "tidak terbaca"} " +
-                    "UID ini (exit ${r.exitCode}) — belum terverifikasi"
+                L10n.s(R.string.appmgr_terverifikasi_daftar_hitam_uid_9e2992, after?.let { if (uid in it) "memuat" else L10n.s(R.string.misc_tidak_memuat_a4a093) } ?: L10n.s(R.string.misc_tidak_terbaca_5af912), r.exitCode)
             },
         )
     }
@@ -1640,22 +1621,19 @@ object AppManager {
         name: String,
     ): TweakResult {
         val r = shellArgv("cmd", "appops", "set", "--user", "0", pkg, "WAKE_LOCK", mode)
-            ?: return result(context, name, false, "Shizuku belum siap")
+            ?: return result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
         val back = readAppOpMode(pkg, "WAKE_LOCK")
         val ok = r.ok && back == mode
         return result(
             context, name, ok,
             if (ok) {
-                "Terverifikasi: WAKE_LOCK ${FeatureLogic.appOpModeLabel(back)} ✓" +
-                    if (mode == "ignore") {
-                        " — aplikasi tidak bisa menahan HP tetap bangun; " +
-                            "notifikasi/pesan bisa tertunda sampai HP bangun sendiri"
+                L10n.s(R.string.appmgr_terverifikasi_wake_lock_4a694f, FeatureLogic.appOpModeLabel(back), if (mode == "ignore") {
+                        L10n.s(R.string.appmgr_wakelock_note)
                     } else {
                         ""
-                    }
+                    })
             } else {
-                "Terverifikasi: WAKE_LOCK=${FeatureLogic.appOpModeLabel(back)} " +
-                    "(exit ${r.exitCode}) — sebagian aplikasi mengatur ulang AppOps saat diperbarui"
+                L10n.s(R.string.appmgr_terverifikasi_wake_lock_exit_981a7e, FeatureLogic.appOpModeLabel(back), r.exitCode)
             },
         )
     }
@@ -1667,19 +1645,15 @@ object AppManager {
         name: String,
     ): TweakResult {
         val r = shellArgv("cmd", "game", "mode", "--user", "0", mode, pkg)
-            ?: return result(context, name, false, "Shizuku belum siap")
+            ?: return result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
         val back = readGameMode(pkg)
         val ok = r.ok && back == mode
         return result(
             context, name, ok,
             if (ok) {
-                "Terverifikasi: Game Mode ${FeatureLogic.gameModeLabel(back)} ✓ — " +
-                    "hanya game yang dikenali sistem dan menghormati Game Mode " +
-                    "yang terpengaruh; tidak ada klaim kenaikan performa"
+                L10n.s(R.string.appmgr_terverifikasi_game_mode_hanya_8150aa, FeatureLogic.gameModeLabel(back))
             } else {
-                "Terverifikasi: Game Mode=${FeatureLogic.gameModeLabel(back)} " +
-                    "(exit ${r.exitCode}) — sistem/OEM mungkin mengabaikan mode ini " +
-                    "untuk aplikasi ini"
+                L10n.s(R.string.appmgr_terverifikasi_game_mode_exit_6845a8, FeatureLogic.gameModeLabel(back), r.exitCode)
             },
         )
     }
@@ -1694,22 +1668,19 @@ object AppManager {
         val r = shellArgv(
             "pm", if (granted) "grant" else "revoke",
             "--user", "0", pkg, permission,
-        ) ?: return result(context, name, false, "Shizuku belum siap")
+        ) ?: return result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
         val back = isPermissionGranted(context, pkg, permission)
         val ok = back == granted
         return result(
             context, name, ok,
             if (ok) {
                 if (granted) {
-                    "Terverifikasi: izin diberikan lagi ✓"
+                    L10n.s(R.string.appmgr_terverifikasi_izin_diberikan_lagi_402071)
                 } else {
-                    "Terverifikasi: izin dicabut ✓ — aplikasi bisa mogok atau " +
-                        "meminta izin ini lagi saat dibuka, itu normal"
+                    L10n.s(R.string.appmgr_terverifikasi_izin_dicabut_aplikasi_1a3415)
                 }
             } else {
-                "Terverifikasi: izin ${if (back == true) "masih terberi" else "tidak terberi"} " +
-                    "(exit ${r.exitCode}) — sebagian izin aplikasi sistem memang " +
-                    "tidak bisa dicabut dari shell"
+                L10n.s(R.string.appmgr_terverifikasi_izin_exit_sebagian_cc5151, if (back == true) L10n.s(R.string.misc_masih_terberi_266391) else L10n.s(R.string.misc_tidak_terberi_2bd82b), r.exitCode)
             },
         )
     }
@@ -1722,9 +1693,9 @@ object AppManager {
         restricted: Boolean,
         confirmedHighRisk: Boolean = false,
     ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-        val name = "Data latar per aplikasi $pkg → ${if (restricted) "dibatasi" else "diizinkan"}"
+        val name = L10n.s(R.string.appmgr_data_latar_per_aplikasi_54e14f, pkg, if (restricted) "dibatasi" else "diizinkan")
         if (!isValidPackage(pkg)) {
-            return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+            return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58))
         }
         guardProtected(
             context, pkg, name, recoveryDirection = !restricted,
@@ -1733,14 +1704,12 @@ object AppManager {
         val before = readNetpolicyRestricted(context, pkg)
             ?: return@withContext result(
                 context, name, false,
-                "Dibatalkan: daftar hitam data latar tidak terbaca di HP ini " +
-                    "(probe netpolicy tidak menjawab), jadi keadaan asal tidak " +
-                    "bisa dicatat — fitur tidak tersedia di HP ini",
+                L10n.s(R.string.appmgr_dibatalkan_daftar_hitam_data_c6a0df),
             )
         if (!id.optmobileku.data.RestrictionStore.recordNetpolicyOnce(context, pkg, before)) {
             return@withContext result(
                 context, name, false,
-                "Dibatalkan: keadaan asal gagal dicatat terverifikasi — tidak ada yang diubah",
+                L10n.s(R.string.appmgr_dibatalkan_keadaan_asal_gagal_b04b60),
             )
         }
         val outcome = setNetpolicyCore(context, pkg, restricted, name)
@@ -1766,9 +1735,9 @@ object AppManager {
         mode: String,
         confirmedHighRisk: Boolean = false,
     ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-        val name = "WAKE_LOCK $pkg → ${FeatureLogic.appOpModeLabel(mode)}"
+        val name = L10n.s(R.string.appmgr_wake_lock_871fb5, pkg, FeatureLogic.appOpModeLabel(mode))
         if (!isValidPackage(pkg) || mode !in setOf("allow", "ignore", "default")) {
-            return@withContext result(context, name, false, "Nama paket/mode tidak sah, aksi ditolak.")
+            return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_mode_tidak_e9a750))
         }
         guardProtected(
             context, pkg, name, recoveryDirection = mode != "ignore",
@@ -1777,13 +1746,12 @@ object AppManager {
         val before = readAppOpMode(pkg, "WAKE_LOCK")
             ?: return@withContext result(
                 context, name, false,
-                "Dibatalkan: mode WAKE_LOCK saat ini tidak terbaca, jadi keadaan " +
-                    "asal tidak bisa dicatat — tidak ada yang diubah",
+                L10n.s(R.string.appmgr_dibatalkan_mode_wake_lock_2109db),
             )
         if (!id.optmobileku.data.RestrictionStore.recordWakeLockOnce(context, pkg, before)) {
             return@withContext result(
                 context, name, false,
-                "Dibatalkan: keadaan asal gagal dicatat terverifikasi — tidak ada yang diubah",
+                L10n.s(R.string.appmgr_dibatalkan_keadaan_asal_gagal_b04b60),
             )
         }
         val outcome = setWakeLockCore(context, pkg, mode, name)
@@ -1804,13 +1772,13 @@ object AppManager {
         mode: String,
         confirmedHighRisk: Boolean = false,
     ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-        val name = "Game Mode $pkg → ${FeatureLogic.gameModeLabel(mode)}"
+        val name = L10n.s(R.string.appmgr_game_mode_6451f0, pkg, FeatureLogic.gameModeLabel(mode))
         if (!isValidPackage(pkg) || mode !in FeatureLogic.GAME_MODES) {
-            return@withContext result(context, name, false, "Nama paket/mode tidak sah, aksi ditolak.")
+            return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_mode_tidak_e9a750))
         }
         if (Build.VERSION.SDK_INT < 31) {
             return@withContext Optimizer.unsupportedResult(
-                name, "Game Mode resmi", 31,
+                name, L10n.s(R.string.appmgr_game_mode_resmi_eaae88), 31,
             ).also { OptStore.addLog(context, "$name DILEWATI: ${it.detail}") }
         }
         guardProtected(
@@ -1820,14 +1788,12 @@ object AppManager {
         val before = readGameMode(pkg)
             ?: return@withContext result(
                 context, name, false,
-                "Dibatalkan: perintah Game Mode (cmd game) tidak menjawab untuk " +
-                    "aplikasi ini di HP ini — fitur eksperimental ini tidak " +
-                    "tersedia di sini, tidak ada yang diubah",
+                L10n.s(R.string.appmgr_dibatalkan_perintah_game_mode_afc777),
             )
         if (!id.optmobileku.data.RestrictionStore.recordGameModeOnce(context, pkg, before)) {
             return@withContext result(
                 context, name, false,
-                "Dibatalkan: keadaan asal gagal dicatat terverifikasi — tidak ada yang diubah",
+                L10n.s(R.string.appmgr_dibatalkan_keadaan_asal_gagal_b04b60),
             )
         }
         val outcome = setGameModeCore(context, pkg, mode, name)
@@ -1859,17 +1825,17 @@ object AppManager {
         confirmedHighRisk: Boolean = false,
     ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
         val label = FeatureLogic.privacyPermissionLabel(permission)
-        val name = "Cabut izin ${label ?: permission} $pkg"
+        val name = L10n.s(R.string.appmgr_cabut_izin_5cb1bf, label ?: permission, pkg)
         if (!isValidPackage(pkg) || label == null) {
             return@withContext result(
                 context, name, false,
-                "Izin ini di luar cakupan privasi yang ditawarkan — ditolak.",
+                L10n.s(R.string.appmgr_izin_ini_di_luar_57e61a),
             )
         }
         if (!isRuntimePermission(context, permission)) {
             return@withContext result(
                 context, name, false,
-                "Izin ini bukan izin runtime di HP ini (signature/sistem) — tidak disentuh.",
+                L10n.s(R.string.appmgr_izin_ini_bukan_izin_f508fb),
             )
         }
         guardProtected(
@@ -1879,12 +1845,12 @@ object AppManager {
         val before = isPermissionGranted(context, pkg, permission)
             ?: return@withContext result(
                 context, name, false,
-                "Dibatalkan: keadaan izin saat ini tidak terbaca — tidak ada yang diubah",
+                L10n.s(R.string.appmgr_dibatalkan_keadaan_izin_saat_72a7cb),
             )
         if (!before) {
             return@withContext result(
                 context, name, false,
-                "Izin ini sedang tidak terberi ke aplikasi — tidak ada yang dicabut.",
+                L10n.s(R.string.appmgr_izin_ini_sedang_tidak_69d064),
             )
         }
         if (!id.optmobileku.data.RestrictionStore.recordPermissionOnce(
@@ -1893,7 +1859,7 @@ object AppManager {
         ) {
             return@withContext result(
                 context, name, false,
-                "Dibatalkan: keadaan asal gagal dicatat terverifikasi — tidak ada yang diubah",
+                L10n.s(R.string.appmgr_dibatalkan_keadaan_asal_gagal_b04b60),
             )
         }
         val outcome = setPermissionCore(context, pkg, permission, false, name)
@@ -1917,16 +1883,15 @@ object AppManager {
         permission: String,
     ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
         val label = FeatureLogic.privacyPermissionLabel(permission)
-        val name = "Berikan lagi izin ${label ?: permission} $pkg"
+        val name = L10n.s(R.string.appmgr_berikan_lagi_izin_ff5529, label ?: permission, pkg)
         if (!isValidPackage(pkg) || label == null) {
-            return@withContext result(context, name, false, "Nama paket/izin tidak sah, aksi ditolak.")
+            return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_izin_tidak_df5d24))
         }
         val original = id.optmobileku.data.RestrictionStore.get(context, pkg)
         if (original?.permissions?.get(permission) != true) {
             return@withContext result(
                 context, name, false,
-                "Izin ini tidak tercatat pernah dicabut lewat Opt Mobileku — " +
-                    "berikan lewat Pengaturan Android bila memang mau.",
+                L10n.s(R.string.appmgr_izin_ini_tidak_tercatat_940b4c),
             )
         }
         val outcome = setPermissionCore(context, pkg, permission, true, name)
@@ -1959,39 +1924,33 @@ object AppManager {
 
     suspend fun clearAppCache(context: Context, pkg: String): TweakResult =
         ShizukuCtl.serialized { withContext(Dispatchers.IO) {
-            val name = "Bersihkan cache $pkg"
+            val name = L10n.s(R.string.appmgr_bersihkan_cache_9eecbc, pkg)
             if (!isValidPackage(pkg)) {
-                return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+                return@withContext result(context, name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_d52b58))
             }
             if (!supportsCacheOnly()) {
                 return@withContext TweakResult(
                     name, true,
-                    "Dilewati: HP ini (Android ${Build.VERSION.RELEASE}) tidak " +
-                        "mendukung pm clear --cache-only, jadi cache per aplikasi " +
-                        "tidak bisa dibersihkan tanpa menghapus data — dan data " +
-                        "tidak akan dihapus diam-diam. Pakai Pangkas Cache semua " +
-                        "aplikasi di tab Optimasi, atau Pengaturan > Aplikasi.",
+                    L10n.s(R.string.appmgr_dilewati_hp_ini_android_bf01d5, Build.VERSION.RELEASE),
                     info = true,
-                ).also { OptStore.addLog(context, "$name DILEWATI: --cache-only tidak didukung") }
+                ).also { OptStore.addLog(context, L10n.s(R.string.appmgr_dilewati_cache_only_tidak_3c1fe1, name)) }
             }
             val sizeBefore = loadAppSize(context, pkg)
             val r = shellArgv("pm", "clear", "--cache-only", "--user", "0", pkg)
-                ?: return@withContext result(context, name, false, "Shizuku belum siap")
+                ?: return@withContext result(context, name, false, L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2))
             val ok = r.ok && r.output.contains("Success", ignoreCase = true)
             if (!ok) {
                 return@withContext result(
                     context, name, false,
-                    "Gagal (exit ${r.exitCode}): ${r.output.trim().take(120)} — " +
-                        "data aplikasi tidak disentuh",
+                    L10n.s(R.string.appmgr_gagal_exit_data_aplikasi_9ff2cf, r.exitCode, r.output.trim().take(120)),
                 )
             }
             val sizeAfter = loadAppSize(context, pkg)
             val sizeNote = when {
                 sizeBefore.cacheBytes != null && sizeAfter.cacheBytes != null ->
-                    " Cache ${formatBytesId(sizeBefore.cacheBytes)} → " +
-                        "${formatBytesId(sizeAfter.cacheBytes)}."
+                    L10n.s(R.string.appmgr_cache_b8336a, formatBytesId(sizeBefore.cacheBytes), formatBytesId(sizeAfter.cacheBytes))
                 else ->
-                    " Ukuran cache sebelum/sesudah tidak diketahui (butuh Akses penggunaan)."
+                    L10n.s(R.string.appmgr_ukuran_cache_sebelum_sesudah_c9080e)
             }
             ChangeJournal.record(
                 context, FeatureLogic.JournalKind.CACHE_CLEAR, name, pkg,
@@ -1999,16 +1958,15 @@ object AppManager {
             )
             result(
                 context, name, true,
-                "Cache dibersihkan ✓ — hanya cache, data/login tidak disentuh " +
-                    "dan cache yang hilang tidak bisa dipulihkan.$sizeNote",
+                L10n.s(R.string.appmgr_cache_dibersihkan_hanya_cache_93fadb, sizeNote),
             )
         } }
 
     private fun formatBytesId(bytes: Long): String = when {
-        bytes >= 1_073_741_824L -> String.format(java.util.Locale.US, "%.1f GB", bytes / 1_073_741_824.0)
-        bytes >= 1_048_576L -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1_048_576.0)
-        bytes >= 1024L -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
-        else -> "$bytes B"
+        bytes >= 1_073_741_824L -> String.format(L10n.locale(), "%.1f GB", bytes / 1_073_741_824.0)
+        bytes >= 1_048_576L -> String.format(L10n.locale(), "%.1f MB", bytes / 1_048_576.0)
+        bytes >= 1024L -> String.format(L10n.locale(), "%.1f KB", bytes / 1024.0)
+        else -> L10n.s(R.string.appmgr_b_6bce04, bytes)
     }
 
     // ---------- Batch multi-pilih ----------
@@ -2050,7 +2008,7 @@ object AppManager {
             missing.forEach { pkg ->
                 results += TweakResult(
                     "${action.label} $pkg", false,
-                    "Aplikasi tidak ditemukan lagi — dilewati",
+                    L10n.s(R.string.appmgr_aplikasi_tidak_ditemukan_lagi_69ea23),
                 )
             }
             plan.rejected.forEach { rejection ->
@@ -2063,21 +2021,20 @@ object AppManager {
                 plan.executable.forEach { c ->
                     results += TweakResult(
                         "${action.label} ${c.label}", false,
-                        "Batch memuat aplikasi risiko tinggi dan konfirmasi ketik " +
-                            "RISIKO belum diberikan — tidak ada yang dijalankan",
+                        L10n.s(R.string.appmgr_batch_memuat_aplikasi_risiko_8aaad6),
                     )
                 }
                 return@withContext results
             }
             ChangeJournal.group(
                 context,
-                "Batch ${action.label} (${plan.executable.size} aplikasi)",
+                L10n.s(R.string.appmgr_batch_aplikasi_8a9d4e, action.label, plan.executable.size),
             ) {
                 for (candidate in plan.executable) {
                     if (!ShizukuCtl.isReady()) {
                         results += TweakResult(
                             "${action.label} ${candidate.label}", false,
-                            "Tidak dijalankan — Shizuku belum siap/terputus di tengah batch",
+                            L10n.s(R.string.appmgr_tidak_dijalankan_shizuku_belum_9a3da1),
                         )
                         continue
                     }
@@ -2093,7 +2050,7 @@ object AppManager {
                     }.getOrElse {
                         TweakResult(
                             "${action.label} ${candidate.label}", false,
-                            "Gagal tak terduga — tidak terverifikasi; rincian ada di Log",
+                            L10n.s(R.string.appmgr_gagal_tak_terduga_tidak_5b50a3),
                         )
                     }
                     results += outcome
@@ -2101,8 +2058,7 @@ object AppManager {
             }
             OptStore.addLog(
                 context,
-                "Batch ${action.label}: ${results.count { it.success }}/${results.size} berhasil " +
-                    "(${plan.rejected.size} ditolak pagar tier/lindung)",
+                L10n.s(R.string.appmgr_batch_berhasil_ditolak_pagar_238971, action.label, results.count { it.success }, results.size, plan.rejected.size),
             )
             results
         }
@@ -2121,14 +2077,14 @@ object AppManager {
         pkg: String,
         original: id.optmobileku.data.RestrictionStore.Original,
     ): TweakResult {
-        val name = "Pulihkan pembatasan $pkg"
+        val name = L10n.s(R.string.appmgr_pulihkan_pembatasan_ac4a9f, pkg)
         if (!isValidPackage(pkg)) {
-            return TweakResult(name, false, "Nama paket tidak sah — dilewati")
+            return TweakResult(name, false, L10n.s(R.string.appmgr_nama_paket_tidak_sah_3901a0))
         }
         if (appInfoOrNull(context, pkg) == null) {
             return TweakResult(
                 name, true,
-                "Dilewati: aplikasi sudah tidak ada di HP ini",
+                L10n.s(R.string.appmgr_dilewati_aplikasi_sudah_tidak_25e3e3),
                 info = true,
             )
         }
@@ -2138,56 +2094,54 @@ object AppManager {
             if (restricting && protectedNow != null) {
                 parts += TweakResult(
                     "$knob $pkg", false,
-                    "Dilewati: aplikasi kini dilindungi ($protectedNow) dan " +
-                        "memulihkan keadaan asal berarti membatasinya lagi",
+                    L10n.s(R.string.appmgr_dilewati_aplikasi_kini_dilindungi_6473a1, protectedNow),
                 )
                 return false
             }
             return true
         }
         original.netpolicyRestricted?.let { target ->
-            if (guardRestricting(target, "Data latar per aplikasi")) {
+            if (guardRestricting(target, L10n.s(R.string.appmgr_data_latar_per_aplikasi_39d9b6))) {
                 parts += setNetpolicyCore(
-                    context, pkg, target, "Pulihkan data latar per aplikasi $pkg",
+                    context, pkg, target, L10n.s(R.string.appmgr_pulihkan_data_latar_per_38605d, pkg),
                 )
             }
         }
         original.wakeLockMode?.let { target ->
             if (guardRestricting(target == "ignore", "WAKE_LOCK")) {
                 parts += setWakeLockCore(
-                    context, pkg, target, "Pulihkan WAKE_LOCK $pkg",
+                    context, pkg, target, L10n.s(R.string.appmgr_pulihkan_wake_lock_10c901, pkg),
                 )
             }
         }
         original.gameMode?.let { target ->
             if (target == "unsupported" || target == "custom") {
                 parts += TweakResult(
-                    "Pulihkan Game Mode $pkg", true,
-                    "Dilewati: mode asal ${FeatureLogic.gameModeLabel(target)} " +
-                        "tidak bisa diatur kembali lewat cmd game",
+                    L10n.s(R.string.appmgr_pulihkan_game_mode_76ca53, pkg), true,
+                    L10n.s(R.string.appmgr_dilewati_mode_asal_tidak_1bc8cd, FeatureLogic.gameModeLabel(target)),
                     info = true,
                 )
             } else if (Build.VERSION.SDK_INT < 31) {
                 parts += Optimizer.unsupportedResult(
-                    "Pulihkan Game Mode $pkg", "Game Mode resmi", 31,
+                    L10n.s(R.string.appmgr_pulihkan_game_mode_76ca53, pkg), L10n.s(R.string.appmgr_game_mode_resmi_eaae88), 31,
                 )
-            } else if (guardRestricting(target == "battery", "Game Mode")) {
+            } else if (guardRestricting(target == "battery", L10n.s(R.string.appmgr_game_mode_dc9929))) {
                 parts += setGameModeCore(
-                    context, pkg, target, "Pulihkan Game Mode $pkg",
+                    context, pkg, target, L10n.s(R.string.appmgr_pulihkan_game_mode_76ca53, pkg),
                 )
             }
         }
         for ((permission, granted) in original.permissions) {
             val label = FeatureLogic.privacyPermissionLabel(permission) ?: permission
-            if (guardRestricting(!granted, "Izin $label")) {
+            if (guardRestricting(!granted, L10n.s(R.string.appmgr_izin_47bd57, label))) {
                 parts += setPermissionCore(
                     context, pkg, permission, granted,
-                    "Pulihkan izin $label $pkg",
+                    L10n.s(R.string.appmgr_pulihkan_izin_b420e3, label, pkg),
                 )
             }
         }
         if (parts.isEmpty()) {
-            return TweakResult(name, true, "Tidak ada pembatasan tercatat", info = true)
+            return TweakResult(name, true, L10n.s(R.string.appmgr_tidak_ada_pembatasan_tercatat_3b79b1), info = true)
         }
         val failed = parts.filter { !it.success && !it.info }
         return TweakResult(
@@ -2259,8 +2213,8 @@ object AppManager {
                 val nl = code?.let { bucketNameLabel(it) }
                 if (nl == null) {
                     TweakResult(
-                        "Urungkan ${leaf.label}", false,
-                        "Kode batasan latar asal ($before) tidak dikenal",
+                        L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false,
+                        L10n.s(R.string.appmgr_kode_batasan_latar_asal_901d4d, before),
                     )
                 } else {
                     setStandbyBucket(context, pkg, nl.first, nl.second, confirmedHighRisk)
@@ -2270,7 +2224,7 @@ object AppManager {
                 setDozeWhitelist(context, pkg, before == "true", confirmedHighRisk)
             FeatureLogic.JournalKind.APP_WAKELOCK ->
                 if (before == null) {
-                    TweakResult("Urungkan ${leaf.label}", false, "Mode asal tidak tercatat")
+                    TweakResult(L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false, L10n.s(R.string.appmgr_mode_asal_tidak_tercatat_630130))
                 } else {
                     setWakeLockMode(context, pkg, before, confirmedHighRisk)
                 }
@@ -2279,9 +2233,8 @@ object AppManager {
             FeatureLogic.JournalKind.APP_GAME_MODE ->
                 if (before == null || before !in FeatureLogic.GAME_MODES) {
                     TweakResult(
-                        "Urungkan ${leaf.label}", false,
-                        "Mode asal ${FeatureLogic.gameModeLabel(before)} tidak bisa " +
-                            "diatur kembali lewat cmd game",
+                        L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false,
+                        L10n.s(R.string.appmgr_mode_asal_tidak_bisa_3fadab, FeatureLogic.gameModeLabel(before)),
                     )
                 } else {
                     setGameMode(context, pkg, before, confirmedHighRisk)
@@ -2289,7 +2242,7 @@ object AppManager {
             FeatureLogic.JournalKind.APP_PERMISSION -> {
                 val perm = leaf.extra
                 if (perm == null) {
-                    TweakResult("Urungkan ${leaf.label}", false, "Nama izin tidak tercatat")
+                    TweakResult(L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false, L10n.s(R.string.appmgr_nama_izin_tidak_tercatat_fc2a26))
                 } else if (before == "true") {
                     grantPrivacyPermission(context, pkg, perm)
                 } else {
@@ -2297,8 +2250,8 @@ object AppManager {
                 }
             }
             else -> TweakResult(
-                "Urungkan ${leaf.label}", false,
-                "Jenis jurnal tidak dikenal: ${leaf.kind}",
+                L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false,
+                L10n.s(R.string.appmgr_jenis_jurnal_tidak_dikenal_9338b5, leaf.kind),
             )
         }
     }

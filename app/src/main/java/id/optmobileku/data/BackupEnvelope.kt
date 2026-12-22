@@ -1,5 +1,8 @@
 package id.optmobileku.data
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import android.os.Build
 import id.optmobileku.BuildConfig
@@ -108,7 +111,7 @@ object BackupEnvelope {
      */
     fun buildExport(context: Context): Pair<String?, String?> {
         val (data, error) = OptStore.readLocalDataForExport(context)
-        if (data == null) return null to (error ?: "Data lokal tidak terbaca.")
+        if (data == null) return null to (error ?: L10n.s(R.string.backup_data_lokal_tidak_terbaca_008c34))
         val rejected = mutableListOf<String>()
         val risky = mutableListOf<String>()
         val snapshot = cleanSnapshot(data.snapshot, rejected, risky)
@@ -143,15 +146,13 @@ object BackupEnvelope {
         envelope.put("appRestrictions", restrictions)
         envelope.put("checksum", checksumOf(envelope))
         val text = runCatching { envelope.toString(2) }.getOrNull()
-            ?: return null to "Gagal menyusun berkas cadangan."
+            ?: return null to L10n.s(R.string.backup_gagal_menyusun_berkas_cadangan_ae6054)
         val notes = mutableListOf<String>()
         if (rejected.isNotEmpty()) {
-            notes += "${rejected.size} entri lokal dilewati pagar validasi dan " +
-                "tidak ikut cadangan: " + rejected.take(5).joinToString("; ")
+            notes += L10n.s(R.string.backup_entri_lokal_dilewati_pagar_c06c19, rejected.size, rejected.take(5).joinToString("; "))
         }
         if (risky.isNotEmpty()) {
-            notes += "${risky.size} entri kunci tak dikenal/vendor ikut cadangan " +
-                "dan akan disebut satu-satu di pratinjau saat impor."
+            notes += L10n.s(R.string.backup_entri_kunci_tak_dikenal_b782a8, risky.size)
         }
         return text to notes.takeIf { it.isNotEmpty() }?.joinToString("\n")
     }
@@ -159,54 +160,51 @@ object BackupEnvelope {
     // ---------- Impor: parse + validasi ----------
 
     fun parse(bytes: ByteArray): ParseResult {
-        if (bytes.isEmpty()) return ParseResult.Failed("Berkas kosong.")
+        if (bytes.isEmpty()) return ParseResult.Failed(L10n.s(R.string.backup_berkas_kosong_1d0e63))
         if (bytes.size > MAX_FILE_BYTES) {
             return ParseResult.Failed(
-                "Berkas terlalu besar (${bytes.size} byte; batas $MAX_FILE_BYTES) — " +
-                    "ini bukan cadangan Opt Mobileku yang wajar.",
+                L10n.s(R.string.backup_berkas_terlalu_besar_byte_4e82d3, bytes.size, MAX_FILE_BYTES),
             )
         }
         val text = runCatching { String(bytes, Charsets.UTF_8) }.getOrNull()
-            ?: return ParseResult.Failed("Berkas bukan teks UTF-8 yang sah.")
+            ?: return ParseResult.Failed(L10n.s(R.string.backup_berkas_bukan_teks_utf_2bc0e0))
         val root = runCatching { JSONObject(text) }.getOrNull()
-            ?: return ParseResult.Failed("Berkas bukan JSON yang sah.")
+            ?: return ParseResult.Failed(L10n.s(R.string.backup_berkas_bukan_json_yang_67ea5f))
         val keys = root.keys().asSequence().toList()
         val unknown = keys.filter { it !in TOP_LEVEL_KEYS }
         if (unknown.isNotEmpty()) {
             return ParseResult.Failed(
-                "Berkas memuat field tak dikenal (${unknown.joinToString(", ")}) — ditolak.",
+                L10n.s(R.string.backup_berkas_memuat_field_tak_130615, unknown.joinToString(", ")),
             )
         }
         if (root.opt("format") != FORMAT) {
             return ParseResult.Failed(
-                "Ini bukan berkas cadangan Opt Mobileku (penanda format tidak cocok).",
+                L10n.s(R.string.backup_ini_bukan_berkas_cadangan_7f96bf),
             )
         }
         val version = root.opt("formatVersion") as? Number
-            ?: return ParseResult.Failed("Versi format cadangan tidak terbaca.")
+            ?: return ParseResult.Failed(L10n.s(R.string.backup_versi_format_cadangan_tidak_734b52))
         if (version.toDouble() != version.toInt().toDouble()) {
-            return ParseResult.Failed("Versi format cadangan tidak sah.")
+            return ParseResult.Failed(L10n.s(R.string.backup_versi_format_cadangan_tidak_952ea6))
         }
         if (version.toInt() !in SUPPORTED_VERSIONS) {
             return ParseResult.Failed(
-                "Versi format cadangan ${version.toInt()} tidak didukung aplikasi ini " +
-                    "(didukung: ${SUPPORTED_VERSIONS.sorted().joinToString(", ")}). " +
-                    "Perbarui Opt Mobileku dulu.",
+                L10n.s(R.string.backup_versi_format_cadangan_tidak_a7feb8, version.toInt(), SUPPORTED_VERSIONS.sorted().joinToString(", ")),
             )
         }
         val exportedAt = (root.opt("exportedAt") as? Number)?.toLong()
-            ?: return ParseResult.Failed("Waktu ekspor cadangan tidak terbaca.")
+            ?: return ParseResult.Failed(L10n.s(R.string.backup_waktu_ekspor_cadangan_tidak_bfcb5a))
         if (exportedAt <= 0L) {
-            return ParseResult.Failed("Waktu ekspor cadangan tidak sah.")
+            return ParseResult.Failed(L10n.s(R.string.backup_waktu_ekspor_cadangan_tidak_bec9d3))
         }
         val appVersion = when (val v = root.opt("appVersion")) {
             null, JSONObject.NULL -> null
             is String -> v.takeIf { it.length <= 32 && it.none { c -> c.isISOControl() } }
-                ?: return ParseResult.Failed("Versi aplikasi di berkas tidak sah.")
-            else -> return ParseResult.Failed("Versi aplikasi di berkas bukan teks.")
+                ?: return ParseResult.Failed(L10n.s(R.string.backup_versi_aplikasi_di_berkas_c4d198))
+            else -> return ParseResult.Failed(L10n.s(R.string.backup_versi_aplikasi_di_berkas_204be2))
         }
         if (root.has("appVersionCode") && root.opt("appVersionCode") !is Number) {
-            return ParseResult.Failed("Kode versi aplikasi di berkas bukan angka.")
+            return ParseResult.Failed(L10n.s(R.string.backup_kode_versi_aplikasi_di_83c6ad))
         }
         val deviceLabel = when (val d = root.opt("device")) {
             null, JSONObject.NULL -> null
@@ -214,52 +212,51 @@ object BackupEnvelope {
                 val mfr = d.opt("manufacturer")
                 val model = d.opt("model")
                 if ((mfr != null && mfr !is String) || (model != null && model !is String)) {
-                    return ParseResult.Failed("Info perangkat di berkas tidak sah.")
+                    return ParseResult.Failed(L10n.s(R.string.backup_info_perangkat_di_berkas_c40a49))
                 }
                 listOfNotNull(
                     (mfr as? String)?.take(64)?.takeIf { it.isNotBlank() },
                     (model as? String)?.take(64)?.takeIf { it.isNotBlank() },
                 ).joinToString(" ").takeIf { it.isNotBlank() }
             }
-            else -> return ParseResult.Failed("Info perangkat di berkas tidak sah.")
+            else -> return ParseResult.Failed(L10n.s(R.string.backup_info_perangkat_di_berkas_c40a49))
         }
         val snapshotRaw = root.opt("snapshot") as? JSONObject
-            ?: return ParseResult.Failed("Bagian snapshot cadangan hilang/bukan objek.")
+            ?: return ParseResult.Failed(L10n.s(R.string.backup_bagian_snapshot_cadangan_hilang_137660))
         val profilesRaw = root.opt("profiles") as? JSONObject
-            ?: return ParseResult.Failed("Bagian profil cadangan hilang/bukan objek.")
+            ?: return ParseResult.Failed(L10n.s(R.string.backup_bagian_profil_cadangan_hilang_4939ce))
         val trioRaw = root.opt("profileSnapshots") as? JSONObject
-            ?: return ParseResult.Failed("Bagian keadaan asal profil cadangan hilang/bukan objek.")
+            ?: return ParseResult.Failed(L10n.s(R.string.backup_bagian_keadaan_asal_profil_ea3652))
         if (snapshotRaw.length() > MAX_SNAPSHOT_ENTRIES ||
             profilesRaw.length() > MAX_PROFILE_ENTRIES ||
             trioRaw.length() > MAX_PROFILE_ENTRIES
         ) {
-            return ParseResult.Failed("Cadangan memuat entri jauh melebihi batas wajar — ditolak.")
+            return ParseResult.Failed(L10n.s(R.string.backup_cadangan_memuat_entri_jauh_d51086))
         }
         // Tipe dasar diperiksa sebelum checksum: nilai snapshot wajib
         // teks/null, profil wajib teks, trio wajib objek. Tipe asing =
         // berkas rusak/asing, tolak utuh (bukan dilewati per entri).
         for (k in snapshotRaw.keys()) {
             if (!snapshotRaw.isNull(k) && snapshotRaw.opt(k) !is String) {
-                return ParseResult.Failed("Nilai snapshot '$k' bukan teks — berkas ditolak.")
+                return ParseResult.Failed(L10n.s(R.string.backup_nilai_snapshot_bukan_teks_899764, k))
             }
         }
         for (k in profilesRaw.keys()) {
             if (profilesRaw.opt(k) !is String) {
-                return ParseResult.Failed("Nilai profil '$k' bukan teks — berkas ditolak.")
+                return ParseResult.Failed(L10n.s(R.string.backup_nilai_profil_bukan_teks_707c1c, k))
             }
         }
         for (k in trioRaw.keys()) {
             if (trioRaw.opt(k) !is JSONObject) {
-                return ParseResult.Failed("Keadaan asal profil '$k' bukan objek — berkas ditolak.")
+                return ParseResult.Failed(L10n.s(R.string.backup_keadaan_asal_profil_bukan_5fbf26, k))
             }
         }
         val checksum = root.opt("checksum") as? String
-            ?: return ParseResult.Failed("Checksum cadangan hilang — berkas ditolak.")
+            ?: return ParseResult.Failed(L10n.s(R.string.backup_checksum_cadangan_hilang_berkas_3fe552))
         val unsigned = JSONObject(root.toString()).apply { remove("checksum") }
         if (!checksum.equals(checksumOf(unsigned), ignoreCase = true)) {
             return ParseResult.Failed(
-                "Checksum cadangan tidak cocok — berkas rusak atau sudah diubah " +
-                    "sesudah diekspor. Impor dibatalkan, data lama utuh.",
+                L10n.s(R.string.backup_checksum_cadangan_tidak_cocok_315bec),
             )
         }
         val rejected = mutableListOf<String>()
@@ -272,7 +269,7 @@ object BackupEnvelope {
                 rejected += journalRejected
                 cleaned
             }
-            else -> return ParseResult.Failed("Bagian jurnal cadangan bukan objek.")
+            else -> return ParseResult.Failed(L10n.s(R.string.backup_bagian_jurnal_cadangan_bukan_2c7fb8))
         }
         val restrictionsRaw = root.opt("appRestrictions")
         val restrictions = when {
@@ -289,7 +286,7 @@ object BackupEnvelope {
                 cleaned
             }
             else -> return ParseResult.Failed(
-                "Bagian pembatasan per aplikasi cadangan bukan objek.",
+                L10n.s(R.string.backup_bagian_pembatasan_per_aplikasi_43f6a8),
             )
         }
         return ParseResult.Ok(
@@ -326,12 +323,12 @@ object BackupEnvelope {
                     val existing: String? =
                         if (out.isNull(canonical)) null else out.optString(canonical)
                     if (existing != value) {
-                        rejected += "snapshot $id: duplikat kunci $canonical dengan nilai berbeda"
+                        rejected += L10n.s(R.string.backup_snapshot_duplikat_kunci_dengan_ea227d, id, canonical)
                     }
                 }
                 else -> {
                     out.put(canonical, value ?: JSONObject.NULL)
-                    if (risk != null) risky += "$canonical = ${value ?: "(tidak ada)"} — $risk"
+                    if (risk != null) risky += L10n.s(R.string.backup_risky_entry, canonical, value ?: L10n.s(R.string.feat_tidak_ada_92ac0d), risk)
                 }
             }
         }
@@ -356,34 +353,34 @@ object BackupEnvelope {
         when (id) {
             Optimizer.SNAP_NETPOLICY ->
                 return if (value == "true" || value == "false") null to null
-                else "nilai penghemat data harus true/false" to null
+                else L10n.s(R.string.backup_nilai_penghemat_data_harus_6b099a) to null
             Optimizer.SNAP_WM_DENSITY ->
                 return if (value == null || Regex("^\\d{2,4}$").matches(value)) {
                     null to value?.let {
-                        "kepadatan layar asal; Pulihkan menjepitnya ke 75–125% fisik HP ini"
+                        L10n.s(R.string.backup_kepadatan_layar_asal_pulihkan_ed84c4)
                     }
                 } else {
-                    "nilai kepadatan layar tidak sah" to null
+                    L10n.s(R.string.backup_nilai_kepadatan_layar_tidak_41040b) to null
                 }
             Optimizer.SNAP_WM_SIZE ->
                 return if (value == null || Regex("^\\d{3,5}x\\d{3,5}$").matches(value)) {
                     null to value?.let {
-                        "ukuran layar asal; Pulihkan menjepitnya ke 70–110% fisik HP ini"
+                        L10n.s(R.string.backup_ukuran_layar_asal_pulihkan_130c00)
                     }
                 } else {
-                    "nilai ukuran layar tidak sah" to null
+                    L10n.s(R.string.backup_nilai_ukuran_layar_tidak_7d3682) to null
                 }
         }
-        if (id.startsWith("special/")) return "entri spesial tidak dikenal" to null
+        if (id.startsWith("special/")) return L10n.s(R.string.backup_entri_spesial_tidak_dikenal_034c04) to null
         val slash = id.indexOf('/')
-        if (slash <= 0) return "id bukan format namespace/kunci" to null
+        if (slash <= 0) return L10n.s(R.string.backup_id_format) to null
         val ns = id.substring(0, slash)
         val key = id.substring(slash + 1)
         if (!Optimizer.isValidSettingKey(ns, key)) {
-            return "namespace/kunci tidak sah" to null
+            return L10n.s(R.string.backup_namespace_kunci_tidak_sah_97fda3) to null
         }
         if (HiddenScanner.isProtectedKey(key)) {
-            return "kunci terlindungi pagar Rahasia" to null
+            return L10n.s(R.string.backup_kunci_terlindungi_pagar_rahasia_2fb71d) to null
         }
         // Kunci vendor merek lain dengan nilai: tidak diimpor, agar
         // Pulihkan tidak menciptakan kunci asing di HP ini. Nilai
@@ -393,7 +390,7 @@ object BackupEnvelope {
         if (vendor != null && vendor.first != HiddenScanner.deviceVendorGroup() &&
             value != null
         ) {
-            return "kunci vendor ${vendor.second}, HP ini bukan merek itu" to null
+            return L10n.s(R.string.backup_kunci_vendor_hp_ini_38a5e9, vendor.second) to null
         }
         if (value == null) {
             // Kunci terlacak aplikasi: null adalah keadaan asal yang
@@ -403,20 +400,19 @@ object BackupEnvelope {
             return if (id in Optimizer.trackedSnapshotIds) {
                 null to null
             } else {
-                null to "nilai asal tidak ada — Pulihkan Semua akan " +
-                    "MENGHAPUS kunci ini bila di HP ini kini ada"
+                null to L10n.s(R.string.backup_nilai_asal_tidak_ada_461879)
             }
         }
         if (ns == "global" && key == "private_dns_specifier") {
             return if (Optimizer.isValidDnsHostname(value)) null to null
-            else "hostname DNS tidak sah" to null
+            else L10n.s(R.string.backup_hostname_dns_tidak_sah_0f9d9a) to null
         }
         if (ns == "global" && key == "private_dns_mode") {
             return if (value in DNS_MODES) null to null
-            else "mode DNS tidak dikenal" to null
+            else L10n.s(R.string.backup_mode_dns_tidak_dikenal_43d953) to null
         }
         if (key in BINARY_KEYS && value != "0" && value != "1") {
-            return "kunci saklar ini hanya boleh 0/1" to null
+            return L10n.s(R.string.backup_kunci_saklar_ini_hanya_1dd40a) to null
         }
         // Pagar rentang/tipe yang sama dengan tab Rahasia. Flag
         // needsExtraConfirm TIDAK dibuang: entri itu masuk daftar
@@ -424,9 +420,9 @@ object BackupEnvelope {
         val verdict = HiddenScanner.validateValue(key, null, value)
         return when {
             !verdict.allowed ->
-                (verdict.reason ?: "nilai ditolak pagar kunci") to null
+                (verdict.reason ?: L10n.s(R.string.backup_nilai_ditolak_pagar_kunci_1241e6)) to null
             verdict.needsExtraConfirm ->
-                null to (verdict.reason ?: "kunci tak dikenal butuh konfirmasi ekstra")
+                null to (verdict.reason ?: L10n.s(R.string.backup_kunci_tak_dikenal_butuh_b62e1a))
             else -> null to null
         }
     }
@@ -437,9 +433,9 @@ object BackupEnvelope {
             val value = raw.optString(pkg)
             when {
                 !AppManager.isValidPackage(pkg) ->
-                    rejected += "profil $pkg: nama paket tidak sah"
+                    rejected += L10n.s(R.string.backup_profil_nama_paket_tidak_a78b67, pkg)
                 value != AppManager.PROFILE_GAME && value != AppManager.PROFILE_TIDUR ->
-                    rejected += "profil $pkg: profil '$value' tidak dikenal"
+                    rejected += L10n.s(R.string.backup_profil_profil_tidak_dikenal_9aee5f, pkg, value)
                 else -> out.put(pkg, value)
             }
         }
@@ -453,18 +449,18 @@ object BackupEnvelope {
         val out = JSONObject()
         for (pkg in raw.keys().asSequence().sorted()) {
             if (!AppManager.isValidPackage(pkg)) {
-                rejected += "keadaan asal profil $pkg: nama paket tidak sah"
+                rejected += L10n.s(R.string.backup_keadaan_asal_profil_nama_a56ef7, pkg)
                 continue
             }
             val entry = raw.optJSONObject(pkg)
             if (entry == null) {
-                rejected += "keadaan asal profil $pkg: bukan objek"
+                rejected += L10n.s(R.string.backup_keadaan_asal_profil_bukan_5944f8, pkg)
                 continue
             }
             val unknownKeys = entry.keys().asSequence()
                 .filter { it !in setOf("bucket", "doze", "bg") }.toList()
             if (unknownKeys.isNotEmpty()) {
-                rejected += "keadaan asal profil $pkg: field tak dikenal (${unknownKeys.joinToString(", ")})"
+                rejected += L10n.s(R.string.backup_keadaan_asal_profil_field_c671cd, pkg, unknownKeys.joinToString(", "))
                 continue
             }
             val bucketRaw = if (entry.isNull("bucket")) null else entry.opt("bucket")
@@ -472,7 +468,7 @@ object BackupEnvelope {
                 bucketRaw.toDouble() == bucketRaw.toInt().toDouble() &&
                 bucketRaw.toInt() in BUCKET_CODES)
             if (!bucketValid) {
-                rejected += "keadaan asal profil $pkg: kode batasan latar tidak dikenal"
+                rejected += L10n.s(R.string.backup_keadaan_asal_profil_kode_40a29b, pkg)
                 continue
             }
             val bucket: Int? = (bucketRaw as? Number)?.toInt()
@@ -484,7 +480,7 @@ object BackupEnvelope {
             val (dozeOk, doze) = boolOrNull("doze")
             val (bgOk, bg) = boolOrNull("bg")
             if (!dozeOk || !bgOk) {
-                rejected += "keadaan asal profil $pkg: nilai Doze/data latar bukan boolean"
+                rejected += L10n.s(R.string.backup_keadaan_asal_profil_nilai_5efdc9, pkg)
                 continue
             }
             out.put(

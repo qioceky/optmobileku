@@ -1,5 +1,8 @@
 package id.optmobileku.ui
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -94,14 +97,13 @@ fun NetDisplaySection(
             } catch (e: Exception) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     id.optmobileku.data.OptStore.addLog(
-                        context, "$name GAGAL tak terduga: ${e.message}",
+                        context, L10n.s(R.string.app_gagal_tak_terduga_a20997, name, e.message),
                     )
                 }
                 listOf(
                         Optimizer.TweakResult(
                             name, false,
-                            "Gagal tak terduga — tidak ada yang diklaim berhasil. " +
-                                "Coba lagi; rincian teknis ada di Log.",
+                            L10n.s(R.string.app_gagal_tak_terduga_tidak_d1384a),
                         ),
                     )
             }
@@ -123,7 +125,7 @@ fun NetDisplaySection(
         }
         if (wmRevert === pending) {
             wmRevert = null
-            doAction("Kembalikan tampilan (revert otomatis)") { pending.second() }
+            doAction(L10n.s(R.string.net_kembalikan_tampilan_revert_otomatis_f00318)) { pending.second() }
         }
     }
 
@@ -136,44 +138,43 @@ fun NetDisplaySection(
     ResultsCard(busy = busy, results = results)
 
     // ---------------- JARINGAN ----------------
-    NeoSectionTitle("JARINGAN", modifier = jaringanModifier)
+    NeoSectionTitle(L10n.s(R.string.net_jaringan_5ae5f9), modifier = jaringanModifier)
     Spacer(Modifier.height(8.dp))
 
     NeoCard {
-        Text("DNS Pribadi", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L10n.s(R.string.opt_dns_pribadi_954e78), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             if (s == null) {
-                "Mode saat ini: belum terbaca" +
-                    if (ready) " — sedang membaca…" else " — aktifkan Shizuku dulu."
+                L10n.s(R.string.net_mode_saat_ini_belum_103f0c, if (ready) L10n.s(R.string.misc_sedang_membaca_8721bd) else L10n.s(R.string.misc_aktifkan_shizuku_dulu_fac32e))
             } else {
-                "Mode saat ini: ${dnsModeLabel(s.dnsMode)}${s.dnsHost?.let { " • $it" } ?: ""}"
+                L10n.s(R.string.net_mode_saat_ini_b5ee98, dnsModeLabel(s.dnsMode), s.dnsHost?.let { " • $it" } ?: "")
             },
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SegButton("Mati", s?.dnsMode == "off", enabled, Modifier.weight(1f)) {
-                doAction("DNS mode Mati") { listOf(Optimizer.setPrivateDnsMode(context, "off", "Mati")) }
+            SegButton(L10n.s(R.string.app_mati_8dfba9), s?.dnsMode == "off", enabled, Modifier.weight(1f)) {
+                doAction(L10n.s(R.string.net_dns_mode_mati_71102a)) { listOf(Optimizer.setPrivateDnsMode(context, "off", L10n.s(R.string.app_mati_8dfba9))) }
             }
-            SegButton("Otomatis", s != null && (s.dnsMode == null || s.dnsMode == "opportunistic"), enabled, Modifier.weight(1f)) {
-                doAction("DNS mode Otomatis") { listOf(Optimizer.setPrivateDnsMode(context, "opportunistic", "Otomatis")) }
+            SegButton(L10n.s(R.string.net_otomatis_99abde), s != null && (s.dnsMode == null || s.dnsMode == "opportunistic"), enabled, Modifier.weight(1f)) {
+                doAction(L10n.s(R.string.net_dns_mode_otomatis_ba349e)) { listOf(Optimizer.setPrivateDnsMode(context, "opportunistic", L10n.s(R.string.net_otomatis_99abde))) }
             }
             // Mode Hostname strict: hanya bisa dipilih bila hostname di
             // kolom sah, dan menerapkannya sekaligus (host dulu, baru
             // mode) — tidak ada mode strict tanpa hostname.
             SegButton(
-                "Hostname", s?.dnsMode == "hostname",
+                L10n.s(R.string.net_hostname_c8f4b8), s?.dnsMode == "hostname",
                 enabled && Optimizer.isValidDnsHostname(dnsHost),
                 Modifier.weight(1f),
             ) {
-                doAction("DNS hostname") { Optimizer.setPrivateDnsHost(context, dnsHost) }
+                doAction(L10n.s(R.string.net_dns_hostname_9c56d8)) { Optimizer.setPrivateDnsHost(context, dnsHost) }
             }
         }
         Spacer(Modifier.height(12.dp))
         NeoTextField(
             value = dnsHost,
             onValueChange = { dnsHost = it },
-            label = { Text("Hostname DNS (mis. dns.contoh.com)") },
+            label = { Text(L10n.s(R.string.net_hostname_dns_mis_dns_a43255)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Uri,
@@ -184,7 +185,7 @@ fun NetDisplaySection(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            "Preset sekali ketuk (netral, tanpa penyaring iklan/konten):",
+            L10n.s(R.string.net_preset_sekali_ketuk_netral_10c9c2),
             color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(8.dp))
@@ -201,62 +202,59 @@ fun NetDisplaySection(
         Spacer(Modifier.height(8.dp))
         if (dnsHost.isNotBlank() && !Optimizer.isValidDnsHostname(dnsHost)) {
             Text(
-                "Hostname belum sah: pakai nama host saja tanpa spasi, port, path, " +
-                    "atau karakter shell.",
+                L10n.s(R.string.net_hostname_belum_sah_pakai_569cd3),
                 color = ErrorText, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
         Text(
-            "Mode Hostname bersifat ketat: hostname salah/tidak mendukung " +
-                "DNS-over-TLS membuat internet tampak mati. Pulihkan dari sini " +
-                "(mode Otomatis/Pulihkan Semua) atau Pengaturan > DNS Pribadi.",
+            L10n.s(R.string.net_mode_hostname_bersifat_ketat_39f4b7),
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 8.dp),
         )
         Spacer(Modifier.height(8.dp))
         NeoButton(
-            "Terapkan Hostname DNS", fill = CardSurface,
+            L10n.s(R.string.net_terapkan_hostname_dns_f7dbf7), fill = CardSurface,
             enabled = enabled && Optimizer.isValidDnsHostname(dnsHost),
         ) {
-            doAction("DNS hostname") { Optimizer.setPrivateDnsHost(context, dnsHost) }
+            doAction(L10n.s(R.string.net_dns_hostname_9c56d8)) { Optimizer.setPrivateDnsHost(context, dnsHost) }
         }
     }
     Spacer(Modifier.height(12.dp))
 
     NeoCard {
         ToggleRowV03(
-            title = "Penghemat Data (semua aplikasi)",
-            desc = "Aplikasi tidak bisa memakai data di latar belakang kecuali diizinkan per aplikasi di Pengaturan sistem.",
+            title = L10n.s(R.string.net_penghemat_data_semua_aplikasi_12a28e),
+            desc = L10n.s(R.string.net_aplikasi_tidak_bisa_memakai_4a97a4),
             on = s?.restrictBackground,
             enabled = enabled,
-        ) { on -> doAction("Penghemat data") { listOf(Optimizer.setRestrictBackground(context, on)) } }
+        ) { on -> doAction(L10n.s(R.string.opt_penghemat_data_a32f3a)) { listOf(Optimizer.setRestrictBackground(context, on)) } }
         Spacer(Modifier.height(16.dp))
         NeoDivider()
         Spacer(Modifier.height(16.dp))
         ToggleRowV03(
-            title = "Pemindaian Wi-Fi Selalu Aktif",
-            desc = "Bila mati, hemat baterai tapi lokasi berbasis Wi-Fi jadi kurang akurat. Bawaan Android biasanya aktif.",
+            title = L10n.s(R.string.net_pemindaian_wi_fi_selalu_f686ee),
+            desc = L10n.s(R.string.net_bila_mati_hemat_baterai_5f89dc),
             on = s?.wifiScanAlways,
             enabled = enabled,
-        ) { on -> doAction("Pemindaian Wi-Fi") { listOf(Optimizer.setWifiScanAlways(context, on)) } }
+        ) { on -> doAction(L10n.s(R.string.net_pemindaian_wi_fi_94b428)) { listOf(Optimizer.setWifiScanAlways(context, on)) } }
     }
 
     // ---------------- TAMPILAN ----------------
     Spacer(Modifier.height(20.dp))
-    NeoSectionTitle("TAMPILAN", modifier = tampilanModifier)
+    NeoSectionTitle(L10n.s(R.string.net_tampilan_0e4ce0), modifier = tampilanModifier)
     Spacer(Modifier.height(8.dp))
 
     NeoCard {
-        Text("Skala Font", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L10n.s(R.string.net_skala_font_f8738e), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-            "Ukuran teks sistem. Saat ini: ${s?.fontScale ?: "bawaan (1.0)"}",
+            L10n.s(R.string.net_ukuran_teks_sistem_saat_16ef6c, s?.fontScale ?: L10n.s(R.string.misc_bawaan_1_0_743992)),
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("0.85" to "Kecil", "1" to "Normal", "1.15" to "Besar", "1.3" to "XL").forEach { (v, label) ->
+            listOf("0.85" to L10n.s(R.string.net_kecil_06c08c), "1" to L10n.s(R.string.net_normal_960b44), "1.15" to L10n.s(R.string.net_besar_c8741d), "1.3" to L10n.s(R.string.net_xl_a7a4cc)).forEach { (v, label) ->
                 SegButton(label, s?.fontScale?.toFloatOrNull() == v.toFloatOrNull(), enabled, Modifier.weight(1f)) {
-                    doAction("Skala font") { listOf(Optimizer.setFontScale(context, v)) }
+                    doAction(L10n.s(R.string.opt_skala_font_044740)) { listOf(Optimizer.setFontScale(context, v)) }
                 }
             }
         }
@@ -264,28 +262,20 @@ fun NetDisplaySection(
     Spacer(Modifier.height(12.dp))
 
     NeoCard(fill = WarnFill) {
-        Text("Refresh Rate — Eksperimental", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L10n.s(R.string.net_refresh_rate_eksperimental_fa614d), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-            "Saat ini: puncak ${s?.peakHz ?: "bawaan"} • minimum ${s?.minHz ?: "bawaan"}" +
-                if (s?.isTranssion == true) {
-                    " • mode XOS ${s?.tranRefreshMode ?: "tidak terbaca"}"
+            L10n.s(R.string.net_saat_ini_puncak_minimum_340a1f, s?.peakHz ?: L10n.s(R.string.misc_bawaan_0b7aed), s?.minHz ?: L10n.s(R.string.misc_bawaan_0b7aed), if (s?.isTranssion == true) {
+                    L10n.s(R.string.misc_mode_xos_f8fd39, s?.tranRefreshMode ?: L10n.s(R.string.misc_tidak_terbaca_5af912))
                 } else {
-                    " • jalur vendor merek ini belum didukung"
-                },
+                    L10n.s(R.string.misc_jalur_vendor_merek_ini_d5cc9c)
+                }),
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
         var refreshDetail by rememberSaveable { mutableStateOf(false) }
         if (refreshDetail) {
             Text(
-                "Menulis jalur generik Android (peak_refresh_rate). Jalur vendor " +
-                    "Transsion/XOS (tran_refresh_mode dkk) HANYA ditulis di HP " +
-                    "Transsion (Infinix/Tecno/itel) atau bila kuncinya sudah ada; " +
-                    "di merek lain kunci tran_* dilewati dan dilaporkan dilewati, " +
-                    "bukan pura-pura berhasil. Hasil tiap kunci terverifikasi satu-satu.\n" +
-                    "Catatan terverifikasi di Infinix (XOS): pengaturan ini menentukan PLAFON refresh. " +
-                    "Di tampilan umum, XOS menahan refresh di 90Hz dari pabriknya (dari Pengaturan bawaan pun sama); " +
-                    "120/144Hz-nya aktif di game & aplikasi terpilih. Jadi plafon 144 di sini = plafon 144 di Pengaturan bawaan.",
+                L10n.s(R.string.net_menulis_jalur_generik_android_f3eaa0),
                 color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 8.dp),
             )
@@ -295,7 +285,7 @@ fun NetDisplaySection(
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(
-                if (refreshDetail) "Tutup rincian" else "Kenapa plafon 90Hz? Baca rincian",
+                if (refreshDetail) L10n.s(R.string.net_tutup_rincian_46fcf7) else L10n.s(R.string.net_kenapa_plafon_90hz_baca_eec365),
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -309,11 +299,11 @@ fun NetDisplaySection(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowHz.forEach { hz ->
                             SegButton(
-                                "${hz}Hz",
+                                L10n.s(R.string.net_hz_cfdbb7, hz),
                                 s?.peakHz?.toFloatOrNull() == hz.toFloatOrNull(),
                                 enabled, Modifier.weight(1f),
                             ) {
-                                doAction("Refresh rate $hz") {
+                                doAction(L10n.s(R.string.net_refresh_rate_41fe24, hz)) {
                                     Optimizer.setPeakRefreshRate(context, hz)
                                 }
                             }
@@ -324,27 +314,27 @@ fun NetDisplaySection(
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 hzOptions.forEach { hz ->
-                    SegButton("${hz}Hz", s?.peakHz?.toFloatOrNull() == hz.toFloatOrNull(), enabled, Modifier.weight(1f)) {
-                        doAction("Refresh rate $hz") { Optimizer.setPeakRefreshRate(context, hz) }
+                    SegButton(L10n.s(R.string.net_hz_cfdbb7, hz), s?.peakHz?.toFloatOrNull() == hz.toFloatOrNull(), enabled, Modifier.weight(1f)) {
+                        doAction(L10n.s(R.string.net_refresh_rate_41fe24, hz)) { Optimizer.setPeakRefreshRate(context, hz) }
                     }
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeoButton("Lepas Semua", fill = CardSurface, enabled = enabled, modifier = Modifier.weight(1f)) {
-                doAction("Refresh rate lepas") { Optimizer.clearPeakRefreshRate(context) }
+            NeoButton(L10n.s(R.string.net_lepas_semua_acdcdd), fill = CardSurface, enabled = enabled, modifier = Modifier.weight(1f)) {
+                doAction(L10n.s(R.string.net_refresh_rate_lepas_242a89)) { Optimizer.clearPeakRefreshRate(context) }
             }
-            NeoButton("Diagnosis ke Log", fill = CardSurface, enabled = enabled, modifier = Modifier.weight(1f)) {
-                doAction("Diagnosis refresh") { listOf(Optimizer.diagnoseRefreshRate(context)) }
+            NeoButton(L10n.s(R.string.net_diagnosis_ke_log_b36ba3), fill = CardSurface, enabled = enabled, modifier = Modifier.weight(1f)) {
+                doAction(L10n.s(R.string.net_diagnosis_refresh_53d764)) { listOf(Optimizer.diagnoseRefreshRate(context)) }
             }
         }
         Spacer(Modifier.height(8.dp))
         NeoButton(
-            if (s?.minHz != null) "Matikan Paksa Refresh Tetap" else "Paksa Refresh Tetap (Boros Baterai)",
+            if (s?.minHz != null) L10n.s(R.string.net_matikan_paksa_refresh_tetap_ec53fe) else L10n.s(R.string.net_paksa_refresh_tetap_boros_54743e),
             fill = CardSurface, enabled = enabled,
         ) {
-            doAction("Paksa refresh tetap") {
+            doAction(L10n.s(R.string.opt_paksa_refresh_tetap_27f34d)) {
                 listOf(Optimizer.setForceConstantRefresh(context, s?.minHz == null))
             }
         }
@@ -353,15 +343,14 @@ fun NetDisplaySection(
 
     var lanjutanOpen by rememberSaveable { mutableStateOf(false) }
     NeoAccordion(
-        title = "Lanjutan — Kepadatan & Ukuran Layar (wm)",
+        title = L10n.s(R.string.net_lanjutan_kepadatan_ukuran_layar_51f3a4),
         expanded = lanjutanOpen,
         onToggle = { lanjutanOpen = !lanjutanOpen },
     ) {
     NeoCard {
-        Text("Kepadatan Layar (wm density)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L10n.s(R.string.net_kepadatan_layar_wm_density_375963), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-            "Fisik: ${s?.densityPhysical ?: "?"} dpi • Override: ${s?.densityOverride ?: "tidak ada (bawaan)"}\n" +
-                "Mengubah dpi mengubah ukuran tampilan seketika. Tombol Reset selalu tersedia.",
+            L10n.s(R.string.net_fisik_dpi_override_mengubah_8bdab1, s?.densityPhysical ?: "?", s?.densityOverride ?: L10n.s(R.string.misc_tidak_ada_bawaan_3d8df1)),
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
@@ -370,13 +359,11 @@ fun NetDisplaySection(
                 val cur = (s?.densityOverride ?: s?.densityPhysical)?.toIntOrNull()
                 if (cur != null) {
                     val beforeOverride = s?.densityOverride?.toIntOrNull()
-                    wmConfirm = "Kepadatan jadi ${cur - 20} dpi? Tampilan akan berubah " +
-                        "seketika. Sesudahnya kamu punya 15 detik mengonfirmasi " +
-                        "tampilan terbaca; tanpa konfirmasi, tampilan kembali sendiri." to {
+                    wmConfirm = L10n.s(R.string.net_kepadatan_jadi_dpi_tampilan_893aeb, cur - 20) to {
                         doAction(
-                            "Kepadatan layar",
+                            L10n.s(R.string.opt_kepadatan_layar_699ba6),
                             onSuccess = {
-                                wmRevert = "Kepadatan layar ${cur - 20} dpi" to {
+                                wmRevert = L10n.s(R.string.net_kepadatan_layar_dpi_e08b6e, cur - 20) to {
                                     val r = Optimizer.revertWmDensity(context, beforeOverride)
                                     if (r.success) listOf(r)
                                     else listOf(r, Optimizer.resetWmDensity(context))
@@ -390,13 +377,11 @@ fun NetDisplaySection(
                 val cur = (s?.densityOverride ?: s?.densityPhysical)?.toIntOrNull()
                 if (cur != null) {
                     val beforeOverride = s?.densityOverride?.toIntOrNull()
-                    wmConfirm = "Kepadatan jadi ${cur + 20} dpi? Tampilan akan berubah " +
-                        "seketika. Sesudahnya kamu punya 15 detik mengonfirmasi " +
-                        "tampilan terbaca; tanpa konfirmasi, tampilan kembali sendiri." to {
+                    wmConfirm = L10n.s(R.string.net_kepadatan_jadi_dpi_tampilan_80547f, cur + 20) to {
                         doAction(
-                            "Kepadatan layar",
+                            L10n.s(R.string.opt_kepadatan_layar_699ba6),
                             onSuccess = {
-                                wmRevert = "Kepadatan layar ${cur + 20} dpi" to {
+                                wmRevert = L10n.s(R.string.net_kepadatan_layar_dpi_362b0b, cur + 20) to {
                                     val r = Optimizer.revertWmDensity(context, beforeOverride)
                                     if (r.success) listOf(r)
                                     else listOf(r, Optimizer.resetWmDensity(context))
@@ -406,31 +391,28 @@ fun NetDisplaySection(
                     }
                 }
             }
-            SegButton("Reset", false, enabled, Modifier.weight(1f)) {
-                doAction("Kepadatan reset") { listOf(Optimizer.resetWmDensity(context)) }
+            SegButton(L10n.s(R.string.net_reset_526d68), false, enabled, Modifier.weight(1f)) {
+                doAction(L10n.s(R.string.net_kepadatan_reset_3bcba7)) { listOf(Optimizer.resetWmDensity(context)) }
             }
         }
     }
     Spacer(Modifier.height(12.dp))
 
     NeoCard {
-        Text("Ukuran Layar (wm size)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L10n.s(R.string.net_ukuran_layar_wm_size_50f0f2), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-            "Fisik: ${s?.sizePhysical ?: "?"} • Override: ${s?.sizeOverride ?: "tidak ada (bawaan)"}\n" +
-                "Mode 90% memberi sedikit ruang ekstra & bisa membantu sebagian game. Reset untuk kembali.",
+            L10n.s(R.string.net_fisik_override_mode_90_9c05d9, s?.sizePhysical ?: "?", s?.sizeOverride ?: L10n.s(R.string.misc_tidak_ada_bawaan_3d8df1)),
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SegButton("90%", false, enabled, Modifier.weight(1f)) {
                 val beforeOverride = s?.sizeOverride
-                wmConfirm = "Ukuran layar jadi 90% dari fisik? Tampilan akan berubah " +
-                    "seketika. Sesudahnya kamu punya 15 detik mengonfirmasi " +
-                    "tampilan terbaca; tanpa konfirmasi, tampilan kembali sendiri." to {
+                wmConfirm = L10n.s(R.string.net_ukuran_layar_jadi_90_1d76be) to {
                     doAction(
-                        "Ukuran layar",
+                        L10n.s(R.string.opt_ukuran_layar_e937c4),
                         onSuccess = {
-                            wmRevert = "Ukuran layar 90%" to {
+                            wmRevert = L10n.s(R.string.net_ukuran_layar_90_4e5a2b) to {
                                 val r = Optimizer.revertWmSize(context, beforeOverride)
                                 if (r.success) listOf(r)
                                 else listOf(r, Optimizer.resetWmSize(context))
@@ -439,8 +421,8 @@ fun NetDisplaySection(
                     ) { listOf(Optimizer.setWmSizePercent(context, 90)) }
                 }
             }
-            SegButton("Reset", false, enabled, Modifier.weight(1f)) {
-                doAction("Ukuran reset") { listOf(Optimizer.resetWmSize(context)) }
+            SegButton(L10n.s(R.string.net_reset_526d68), false, enabled, Modifier.weight(1f)) {
+                doAction(L10n.s(R.string.net_ukuran_reset_cf63ca)) { listOf(Optimizer.resetWmSize(context)) }
             }
         }
     }
@@ -449,28 +431,23 @@ fun NetDisplaySection(
     if (dnsPreset != null) {
         NeoDialog(
             onDismissRequest = { dnsPresetConfirm = null },
-            title = { Text("Pakai DNS ${dnsPreset.first}?") },
+            title = { Text(L10n.s(R.string.net_pakai_dns_7ff12f, dnsPreset.first)) },
             text = {
                 Text(
-                    "DNS Pribadi diatur ke mode Hostname ketat dengan hostname " +
-                        "${dnsPreset.second}. Preset ini netral (tanpa penyaring " +
-                        "iklan/konten). Bila jaringanmu memblokir DNS-over-TLS, " +
-                        "internet bisa tampak mati — pulihkan dari sini (mode " +
-                        "Otomatis/Pulihkan Semua) atau Pengaturan > DNS Pribadi. " +
-                        "Nilai asal dicatat dan ikut Pulihkan Semua.",
+                    L10n.s(R.string.net_dns_pribadi_diatur_ke_eb5c59, dnsPreset.second),
                 )
             },
             confirmButton = {
                 NeoDialogButton(primary = true, onClick = {
                     dnsPresetConfirm = null
                     dnsHost = dnsPreset.second
-                    doAction("DNS preset ${dnsPreset.first}") {
+                    doAction(L10n.s(R.string.net_dns_preset_f29f03, dnsPreset.first)) {
                         Optimizer.setPrivateDnsHost(context, dnsPreset.second)
                     }
-                }) { Text("Ya, Terapkan", fontWeight = FontWeight.Bold) }
+                }) { Text(L10n.s(R.string.hidden_ya_terapkan_ce4b4e), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { dnsPresetConfirm = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { dnsPresetConfirm = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             },
         )
     }
@@ -478,15 +455,15 @@ fun NetDisplaySection(
     if (confirm != null) {
         NeoDialog(
             onDismissRequest = { wmConfirm = null },
-            title = { Text("Ubah Tampilan?") },
+            title = { Text(L10n.s(R.string.net_ubah_tampilan_3c8273)) },
             text = { Text(confirm.first) },
             confirmButton = {
                 NeoDialogButton(primary = true, onClick = {
                     wmConfirm = null
                     confirm.second()
-                }) { Text("Ya, Ubah", fontWeight = FontWeight.Bold) }
+                }) { Text(L10n.s(R.string.net_ya_ubah_220a36), fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { NeoDialogButton(onClick = { wmConfirm = null }) { Text("Batal") } }
+            dismissButton = { NeoDialogButton(onClick = { wmConfirm = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) } }
         )
     }
     val revert = wmRevert
@@ -495,26 +472,24 @@ fun NetDisplaySection(
             onDismissRequest = {
                 // Menutup dialog tanpa konfirmasi = kembalikan sekarang.
                 wmRevert = null
-                doAction("Kembalikan tampilan") { revert.second() }
+                doAction(L10n.s(R.string.net_kembalikan_tampilan_c25cf5)) { revert.second() }
             },
-            title = { Text("Tampilan Terbaca?") },
+            title = { Text(L10n.s(R.string.net_tampilan_terbaca_85f754)) },
             text = {
                 Text(
-                    "${revert.first} diterapkan. Bila tampilan ini terbaca dan " +
-                        "terketuk, ketuk Tetap Pakai. Tanpa konfirmasi, tampilan " +
-                        "kembali sendiri dalam $wmSecondsLeft detik.",
+                    L10n.s(R.string.net_diterapkan_bila_tampilan_ini_35797e, revert.first, wmSecondsLeft),
                 )
             },
             confirmButton = {
                 NeoDialogButton(primary = true, onClick = { wmRevert = null }) {
-                    Text("Tetap Pakai", fontWeight = FontWeight.Bold)
+                    Text(L10n.s(R.string.net_tetap_pakai_010ae5), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 NeoDialogButton(onClick = {
                     wmRevert = null
-                    doAction("Kembalikan tampilan") { revert.second() }
-                }) { Text("Kembalikan Sekarang") }
+                    doAction(L10n.s(R.string.net_kembalikan_tampilan_c25cf5)) { revert.second() }
+                }) { Text(L10n.s(R.string.net_kembalikan_sekarang_44d4db)) }
             },
         )
     }
@@ -551,9 +526,9 @@ private fun ToggleRowV03(
                 Text(desc, color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
                 Text(
                     when (on) {
-                        true -> "Status: Aktif ✓"
-                        false -> "Status: Mati"
-                        null -> "Status: belum terbaca"
+                        true -> L10n.s(R.string.app_status_aktif_b4f016)
+                        false -> L10n.s(R.string.app_status_mati_2f99c0)
+                        null -> L10n.s(R.string.app_status_belum_terbaca_8df63f)
                     },
                     fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
                 )
@@ -564,9 +539,9 @@ private fun ToggleRowV03(
 }
 
 private fun dnsModeLabel(mode: String?): String = when (mode) {
-    "off" -> "Mati"
-    "hostname" -> "Hostname"
-    "opportunistic" -> "Otomatis"
-    null -> "Otomatis (bawaan)"
+    "off" -> L10n.s(R.string.app_mati_8dfba9)
+    "hostname" -> L10n.s(R.string.net_hostname_c8f4b8)
+    "opportunistic" -> L10n.s(R.string.net_otomatis_99abde)
+    null -> L10n.s(R.string.net_otomatis_bawaan_65b05b)
     else -> mode
 }

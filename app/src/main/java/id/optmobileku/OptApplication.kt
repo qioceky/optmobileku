@@ -8,6 +8,9 @@ import id.optmobileku.shizuku.ShizukuCtl
 class OptApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Bahasa aktif (sistem/pilihan user) untuk semua teks pengguna,
+        // termasuk pesan core dan notifikasi restart.
+        L10n.init(this)
         // Migrasi v0.9.1: tema tunggal Kuning Dirapikan. Pilihan tema
         // lama (termasuk yang dulu memilih tema lain) dibersihkan agar
         // tidak ada sisa preferensi yang membingungkan; tampilan selalu

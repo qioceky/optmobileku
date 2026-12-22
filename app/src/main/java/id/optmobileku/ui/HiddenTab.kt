@@ -1,5 +1,8 @@
 package id.optmobileku.ui
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,7 +69,7 @@ private object HiddenSession {
 }
 
 private fun scanClock(): String =
-    java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+    java.text.SimpleDateFormat("HH:mm", L10n.locale()).format(java.util.Date())
 
 /**
  * Tab Tersembunyi (v0.6): pemindai fitur tersembunyi.
@@ -126,9 +129,9 @@ fun HiddenTab(
         val ok = HiddenScanner.launchActivity(context, a)
         results = listOf(
             Optimizer.TweakResult(
-                "Buka ${a.shortName}", ok,
-                if (ok) "Intent terkirim — cek layar HP (aplikasi tujuan bisa saja langsung menutup)"
-                else "Gagal membuka — aktivitas mungkin menolak dibuka dari luar",
+                L10n.s(R.string.hidden_buka_5fbc80, a.shortName), ok,
+                if (ok) L10n.s(R.string.hidden_intent_terkirim_cek_layar_9970e2)
+                else L10n.s(R.string.hidden_gagal_membuka_aktivitas_mungkin_e76c29),
             )
         )
     }
@@ -153,14 +156,13 @@ fun HiddenTab(
             } catch (e: Exception) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     id.optmobileku.data.OptStore.addLog(
-                        context, "$name GAGAL tak terduga: ${e.message}",
+                        context, L10n.s(R.string.app_gagal_tak_terduga_a20997, name, e.message),
                     )
                 }
                 listOf(
                     Optimizer.TweakResult(
                         name, false,
-                        "Gagal tak terduga — tidak ada yang diklaim berhasil. " +
-                            "Coba lagi; rincian teknis ada di Log.",
+                        L10n.s(R.string.app_gagal_tak_terduga_tidak_d1384a),
                     ),
                 )
             }
@@ -174,15 +176,13 @@ fun HiddenTab(
 
     Column(Modifier.fillMaxSize()) {
         Text(
-            "Kunci pengaturan di luar Pengaturan dan menu/layar rahasia aplikasi. " +
-                "Mengubah kunci selalu dicatat nilai asalnya dulu (ikut Pulihkan Semua) dan terverifikasi.",
+            L10n.s(R.string.hidden_kunci_pengaturan_di_luar_a1b4d0),
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
         )
         Spacer(Modifier.height(12.dp))
         if (!ready) {
             NeoBanner(
-                "Hanya bisa dilihat-lihat — pindai kunci & kode rahasia butuh Shizuku aktif. " +
-                    "Pindai menu aplikasi tetap jalan.",
+                L10n.s(R.string.hidden_hanya_bisa_dilihat_lihat_ea0072),
             )
             Spacer(Modifier.height(12.dp))
         }
@@ -190,7 +190,7 @@ fun HiddenTab(
             ResultsCard(busy = busy, results = results)
         }
         NeoSegmented(
-            options = listOf("Kunci Pengaturan", "Menu Tersembunyi"),
+            options = listOf(L10n.s(R.string.hidden_kunci_pengaturan_83ad40), L10n.s(R.string.hidden_menu_tersembunyi_7d3cf9)),
             selected = segment,
         ) { segment = it }
         Spacer(Modifier.height(12.dp))
@@ -199,16 +199,15 @@ fun HiddenTab(
             // ---------- Kunci setting: cari lengket di atas daftar ----------
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    NeoSectionTitle("KUNCI PENGATURAN TERSEMBYI")
+                    NeoSectionTitle(L10n.s(R.string.hidden_kunci_pengaturan_tersembyi_35b2e7))
                     Text(
-                        "Dari system/secure/global, disaring pola menarik " +
-                            "(refresh, GPU, game, vendor tran_*/miui_*/samsung_*/oplus_*/vivo_*…).",
+                        L10n.s(R.string.hidden_dari_system_secure_global_79c49b),
                         color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
                 NeoButton(
-                    if (keys == null) "Pindai" else "Pindai Ulang",
+                    if (keys == null) L10n.s(R.string.hidden_pindai_3d4f56) else L10n.s(R.string.hidden_pindai_ulang_61cbf1),
                     modifier = Modifier.width(130.dp),
                     fill = CardSurface,
                     enabled = ready && busy == null,
@@ -218,7 +217,7 @@ fun HiddenTab(
             NeoTextField(
                 value = query,
                 onValueChange = { query = it },
-                label = { Text("Cari kunci / nilai") },
+                label = { Text(L10n.s(R.string.hidden_cari_kunci_nilai_e59939)) },
                 singleLine = true,
                 trailingIcon = if (query.isNotEmpty()) {
                     {
@@ -226,7 +225,7 @@ fun HiddenTab(
                             onClick = { query = "" },
                             modifier = Modifier
                                 .size(48.dp)
-                                .semantics { contentDescription = "Bersihkan pencarian" },
+                                .semantics { contentDescription = L10n.s(R.string.apps_bersihkan_pencarian_0ac4d4) },
                         ) { Text("×", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
                     }
                 } else {
@@ -246,10 +245,9 @@ fun HiddenTab(
                 if (keysScanFailed) {
                     item {
                         NeoEmptyState(
-                            title = "Pindai kunci gagal",
-                            desc = "Ini bukan 0 hasil — pemindaian tidak selesai. " +
-                                "Periksa Shizuku di Beranda, lalu coba lagi.",
-                            actionLabel = "Coba Pindai Lagi",
+                            title = L10n.s(R.string.hidden_pindai_kunci_gagal_905fa3),
+                            desc = L10n.s(R.string.hidden_ini_bukan_0_hasil_a5787b),
+                            actionLabel = L10n.s(R.string.hidden_coba_pindai_lagi_712849),
                             actionEnabled = ready,
                         ) { refreshKeys() }
                     }
@@ -259,10 +257,9 @@ fun HiddenTab(
                     if (!keysScanFailed) {
                         item {
                             NeoEmptyState(
-                                title = "Belum dipindai",
-                                desc = "Aktifkan Shizuku, lalu ketuk Pindai untuk membaca " +
-                                    "kunci tersembunyi dari system/secure/global.",
-                                actionLabel = "Pindai Sekarang",
+                                title = L10n.s(R.string.hidden_belum_dipindai_da9f59),
+                                desc = L10n.s(R.string.hidden_aktifkan_shizuku_lalu_ketuk_b3e21e),
+                                actionLabel = L10n.s(R.string.hidden_pindai_sekarang_fe9a1b),
                                 actionEnabled = ready,
                             ) { refreshKeys() }
                         }
@@ -272,9 +269,7 @@ fun HiddenTab(
                     if (scan.failedNamespaces.isNotEmpty()) {
                         item {
                             NeoBanner(
-                                "Sebagian namespace gagal dibaca: " +
-                                    scan.failedNamespaces.joinToString(", ") +
-                                    ". Hasil di bawah tidak lengkap — bukan berarti kuncinya tidak ada.",
+                                L10n.s(R.string.hidden_sebagian_namespace_gagal_dibaca_0aa92c, scan.failedNamespaces.joinToString(", ")),
                             )
                         }
                     }
@@ -286,10 +281,7 @@ fun HiddenTab(
                     }
                     item {
                         Text(
-                            "${filtered.size} dari ${ks.size} kunci menarik " +
-                                "(dari ${scan.totalScanned} kunci terbaca) • " +
-                                "${ks.count { it.editable }} bisa diubah (titik hijau)" +
-                                (keysScannedAt?.let { " • dipindai $it" } ?: ""),
+                            L10n.s(R.string.hidden_dari_kunci_menarik_dari_a1f8e7, filtered.size, ks.size, scan.totalScanned, ks.count { it.editable }, (keysScannedAt?.let { " • dipindai $it" } ?: "")),
                             color = Muted, fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             lineHeight = 17.sp,
@@ -301,10 +293,9 @@ fun HiddenTab(
                     if (filtered.isEmpty()) {
                         item {
                             NeoEmptyState(
-                                title = "Tidak ada kunci yang cocok",
-                                desc = "Tidak ada hasil untuk pencarian ini. " +
-                                    "Bersihkan pencarian untuk melihat semua kunci lagi.",
-                                actionLabel = "Bersihkan Pencarian",
+                                title = L10n.s(R.string.hidden_tidak_ada_kunci_yang_2fc7bb),
+                                desc = L10n.s(R.string.hidden_tidak_ada_hasil_untuk_c55218),
+                                actionLabel = L10n.s(R.string.hidden_bersihkan_pencarian_6abbbc),
                             ) { query = "" }
                         }
                     }
@@ -318,9 +309,7 @@ fun HiddenTab(
                                     detailTarget = k
                                     editValue = k.value ?: ""
                                 },
-                                contentDescription = "Kunci ${k.namespace} ${k.key}, " +
-                                    "nilai ${k.value ?: "tidak ada"}" +
-                                    if (k.editable) ", bisa diubah" else "",
+                                contentDescription = L10n.s(R.string.hidden_kunci_nilai_edbc27, k.namespace, k.key, k.value ?: L10n.s(R.string.misc_tidak_ada_368ab0), if (k.editable) L10n.s(R.string.misc_bisa_diubah_2d9043) else ""),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (k.editable) {
@@ -335,7 +324,7 @@ fun HiddenTab(
                                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            "= ${k.value ?: "(tidak ada)"}",
+                                            "= ${k.value ?: L10n.s(R.string.feat_tidak_ada_92ac0d)}",
                                             color = Muted, fontSize = 12.5.sp,
                                             fontFamily = FontFamily.Monospace,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -362,11 +351,9 @@ fun HiddenTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    NeoSectionTitle("KODE RAHASIA")
+                    NeoSectionTitle(L10n.s(R.string.hidden_kode_rahasia_cc9f38))
                     Text(
-                        "Kode dikirim sebagai broadcast SECRET_CODE lewat shell — setara mengetik " +
-                            "*#*#kode#*#* di dialer. Tidak semua HP punya penerimanya; aplikasi " +
-                            "tidak bisa memastikan layarnya muncul.",
+                        L10n.s(R.string.hidden_kode_dikirim_sebagai_broadcast_8c84ea),
                         color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -389,9 +376,9 @@ fun HiddenTab(
                                 )
                                 Text(
                                     when (hasReceiver) {
-                                        true -> "Penerima kode terdeteksi di HP ini."
-                                        false -> "Tidak ada penerima kode ini terdeteksi di HP ini — kemungkinan tidak akan membuka apa-apa."
-                                        null -> "Penerima kode tidak bisa dipastikan dari sini."
+                                        true -> L10n.s(R.string.hidden_penerima_kode_terdeteksi_di_3a40f8)
+                                        false -> L10n.s(R.string.hidden_tidak_ada_penerima_kode_1cf3a8)
+                                        null -> L10n.s(R.string.hidden_penerima_kode_tidak_bisa_1b90fa)
                                     },
                                     color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                                     lineHeight = 16.sp,
@@ -400,7 +387,7 @@ fun HiddenTab(
                             }
                             Spacer(Modifier.width(12.dp))
                             NeoButton(
-                                "Kirim Kode",
+                                L10n.s(R.string.hidden_kirim_kode_8815c7),
                                 modifier = Modifier.width(118.dp),
                                 fill = CardSurface,
                                 enabled = ready && busy == null,
@@ -412,16 +399,15 @@ fun HiddenTab(
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            NeoSectionTitle("LAYAR APLIKASI")
+                            NeoSectionTitle(L10n.s(R.string.hidden_layar_aplikasi_d971b2))
                             Text(
-                                "Aktivitas exported yang namanya berpola engineer/test/debug/hidden/dll. " +
-                                    "Ketuk untuk mencoba membuka.",
+                                L10n.s(R.string.hidden_aktivitas_exported_yang_namanya_ab855f),
                                 color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
                             )
                         }
                         Spacer(Modifier.width(12.dp))
                         NeoButton(
-                            "Pindai Ulang",
+                            L10n.s(R.string.hidden_pindai_ulang_61cbf1),
                             modifier = Modifier.width(130.dp),
                             fill = CardSurface,
                             enabled = busy == null,
@@ -431,9 +417,9 @@ fun HiddenTab(
                 if (actsScanFailed) {
                     item {
                         NeoEmptyState(
-                            title = "Pindai layar aplikasi gagal",
-                            desc = "Ini bukan 0 hasil — pemindaian tidak selesai. Coba pindai ulang.",
-                            actionLabel = "Coba Pindai Lagi",
+                            title = L10n.s(R.string.hidden_pindai_layar_aplikasi_gagal_b60a42),
+                            desc = L10n.s(R.string.hidden_ini_bukan_0_hasil_eaa64a),
+                            actionLabel = L10n.s(R.string.hidden_coba_pindai_lagi_712849),
                         ) { refreshActs(forceRefresh = true) }
                     }
                 }
@@ -441,16 +427,15 @@ fun HiddenTab(
                 if (actScan == null) {
                     if (!actsScanFailed) {
                         item {
-                            Text("Memindai layar aplikasi…", color = Muted, fontSize = 12.5.sp)
+                            Text(L10n.s(R.string.hidden_memindai_layar_aplikasi_ab70d0), color = Muted, fontSize = 12.5.sp)
                         }
                     }
                 } else if (actScan.activities.isEmpty()) {
                     if (!actScan.failed) {
                         item {
                             NeoEmptyState(
-                                title = "Tidak ada layar tersembunyi ditemukan",
-                                desc = "Tidak ditemukan layar berpola rahasia yang exported " +
-                                    "(dari ${actScan.packagesScanned} aplikasi dipindai).",
+                                title = L10n.s(R.string.hidden_tidak_ada_layar_tersembunyi_478d4f),
+                                desc = L10n.s(R.string.hidden_tidak_ditemukan_layar_berpola_b36293, actScan.packagesScanned),
                             )
                         }
                     }
@@ -458,8 +443,7 @@ fun HiddenTab(
                     val ac = actScan.activities
                     item {
                         Text(
-                            "${ac.size} layar ditemukan dari ${actScan.packagesScanned} aplikasi" +
-                                (actsScannedAt?.let { " • dipindai $it" } ?: ""),
+                            L10n.s(R.string.hidden_layar_ditemukan_dari_aplikasi_3f0a35, ac.size, actScan.packagesScanned, (actsScannedAt?.let { " • dipindai $it" } ?: "")),
                             color = Muted, fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -470,7 +454,7 @@ fun HiddenTab(
                                 if (a.risky) pendingActivity = a else launchHidden(a)
                             },
                             contentDescription = "${a.appLabel}, ${a.shortName}" +
-                                if (a.risky) ", layar factory atau engineer, konfirmasi dulu" else "",
+                                if (a.risky) L10n.s(R.string.hidden_cd_factory) else "",
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -480,9 +464,9 @@ fun HiddenTab(
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        a.pkg + " • " + (if (a.isSystem) "Sistem" else "Pengguna") +
-                                            (if (a.risky) " • factory/engineer — konfirmasi dulu" else "") +
-                                            (a.permission?.let { " • butuh izin $it" } ?: ""),
+                                        a.pkg + " • " + (if (a.isSystem) L10n.s(R.string.apps_sistem_4aaa29) else L10n.s(R.string.apps_pengguna_a354cc)) +
+                                            (if (a.risky) L10n.s(R.string.hidden_factory_confirm) else "") +
+                                            (a.permission?.let { L10n.s(R.string.hidden_needs_permission, it) } ?: ""),
                                         color = Muted, fontSize = 11.5.sp, lineHeight = 15.sp,
                                     )
                                 }
@@ -517,13 +501,13 @@ fun HiddenTab(
                         .imePadding()
                         .verticalScroll(rememberScrollState())
                 ) {
-                    Text("Namespace: ${target.namespace}\nNilai sekarang: ${target.value ?: "(tidak ada)"}", fontSize = 13.sp)
+                    Text(L10n.s(R.string.hidden_namespace_nilai_sekarang_766bba, target.namespace, target.value ?: L10n.s(R.string.feat_tidak_ada_92ac0d)), fontSize = 13.sp)
                     if (editableNow) {
                         Spacer(Modifier.height(12.dp))
                         NeoTextField(
                             value = editValue,
                             onValueChange = { editValue = it },
-                            label = { Text("Nilai baru (angka / true / false)") },
+                            label = { Text(L10n.s(R.string.hidden_nilai_baru_angka_true_6796f6)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Ascii,
@@ -541,14 +525,12 @@ fun HiddenTab(
                             )
                         }
                         Text(
-                            "Perubahan: ${target.value ?: "(tidak ada)"} → ${editValue.ifBlank { "…" }}\n" +
-                                "Nilai asal dicatat dulu dan ikut Pulihkan Semua. " +
-                                "Perhatian: sebagian kunci adalah cerminan sistem — diubah pun bisa ditimpa lagi oleh HP; verifikasi akan membuktikannya.",
+                            L10n.s(R.string.hidden_perubahan_nilai_asal_dicatat_0dfbfa, target.value ?: L10n.s(R.string.feat_tidak_ada_92ac0d), editValue.ifBlank { "…" }),
                             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 8.dp)
                         )
                     } else {
                         Text(
-                            "Nilai ini bukan angka/boolean sederhana (teks/JSON/daftar) — hanya bisa dilihat dan disalin namanya, demi keamanan.",
+                            L10n.s(R.string.hidden_nilai_ini_bukan_angka_436cad),
                             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 8.dp)
                         )
                     }
@@ -567,12 +549,12 @@ fun HiddenTab(
                                 // ekstra berisi asal → baru + alasannya.
                                 pendingRiskKey = t to v
                             } else {
-                                runAction("Ubah kunci", after = { refreshKeys() }) {
+                                runAction(L10n.s(R.string.hidden_ubah_kunci_35d0da), after = { refreshKeys() }) {
                                     listOf(HiddenScanner.setKey(context, t.namespace, t.key, v))
                                 }
                             }
                         },
-                    ) { Text("Terapkan", fontWeight = FontWeight.Bold) }
+                    ) { Text(L10n.s(R.string.hidden_terapkan_032347), fontWeight = FontWeight.Bold) }
                 }
             },
             dismissButton = {
@@ -580,11 +562,11 @@ fun HiddenTab(
                     NeoDialogButton(
                         modifier = Modifier.weight(1f),
                         onClick = { onCopyText(target.key) },
-                    ) { Text("Salin Nama") }
+                    ) { Text(L10n.s(R.string.hidden_salin_nama_d43058)) }
                     NeoDialogButton(
                         modifier = Modifier.weight(1f),
                         onClick = { detailTarget = null },
-                    ) { Text("Tutup") }
+                    ) { Text(L10n.s(R.string.app_tutup_348c43)) }
                 }
             },
         )
@@ -597,20 +579,20 @@ fun HiddenTab(
         val verdict = HiddenScanner.validateValue(t.key, t.value, v)
         NeoDialog(
             onDismissRequest = { pendingRiskKey = null },
-            title = { Text("Kunci tidak dikenal — yakin?") },
+            title = { Text(L10n.s(R.string.hidden_kunci_tidak_dikenal_yakin_fe8396)) },
             text = {
                 Text(
-                    "${t.namespace}/${t.key}\n" +
-                        "Nilai asal: ${t.value ?: "(tidak ada)"} → baru: $v\n\n" +
-                        (verdict.reason ?: "") +
-                        "\n\nNilai asal tetap dicatat dan ikut Pulihkan Semua, " +
-                        "tetapi akibat nilai ini pada HP tidak terdokumentasi."
+                    L10n.s(
+                        R.string.hidden_risk_dialog, t.namespace, t.key,
+                        t.value ?: L10n.s(R.string.feat_tidak_ada_92ac0d), v,
+                        verdict.reason ?: "",
+                    )
                 )
             },
             confirmButton = {
                 NeoDialogButton(primary = true, onClick = {
                     pendingRiskKey = null
-                    runAction("Ubah kunci", after = { refreshKeys() }) {
+                    runAction(L10n.s(R.string.hidden_ubah_kunci_35d0da), after = { refreshKeys() }) {
                         listOf(
                             HiddenScanner.setKey(
                                 context, t.namespace, t.key, v,
@@ -618,10 +600,10 @@ fun HiddenTab(
                             )
                         )
                     }
-                }) { Text("Ya, Terapkan", fontWeight = FontWeight.Bold) }
+                }) { Text(L10n.s(R.string.hidden_ya_terapkan_ce4b4e), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { pendingRiskKey = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingRiskKey = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             },
         )
     }
@@ -631,23 +613,20 @@ fun HiddenTab(
     if (pendingAct != null) {
         NeoDialog(
             onDismissRequest = { pendingActivity = null },
-            title = { Text("Buka layar factory/engineer?") },
+            title = { Text(L10n.s(R.string.hidden_buka_layar_factory_engineer_ab0033)) },
             text = {
                 Text(
-                    "${pendingAct.appLabel}\n${pendingAct.pkg}\n${pendingAct.activity}\n\n" +
-                        "Layar factory/aging/kalibrasi/engineer bisa memulai tes perangkat, " +
-                        "menampilkan info sensitif (mis. IMEI), atau mengubah keadaan HP. " +
-                        "Aplikasi ini tidak bisa membatalkan apa pun yang kamu lakukan di layar itu."
+                    L10n.s(R.string.hidden_layar_factory_aging_kalibrasi_13d0b5, pendingAct.appLabel, pendingAct.pkg, pendingAct.activity)
                 )
             },
             confirmButton = {
                 NeoDialogButton(primary = true, onClick = {
                     pendingActivity = null
                     launchHidden(pendingAct)
-                }) { Text("Ya, Buka", fontWeight = FontWeight.Bold) }
+                }) { Text(L10n.s(R.string.hidden_ya_buka_4e1128), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { pendingActivity = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingActivity = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             },
         )
     }
@@ -657,25 +636,22 @@ fun HiddenTab(
     if (pendingCode != null) {
         NeoDialog(
             onDismissRequest = { pendingSecretCode = null },
-            title = { Text("Kirim kode *#*#${pendingCode.code}#*#*?") },
+            title = { Text(L10n.s(R.string.hidden_kirim_kode_8d2b2c, pendingCode.code)) },
             text = {
                 Text(
-                    "${pendingCode.title}\n${pendingCode.desc}\n\n" +
-                        "Kode dikirim sebagai broadcast SECRET_CODE lewat shell. " +
-                        "Layar yang muncul (bila ada) adalah menu pengujian sistem — " +
-                        "hati-hati mengubah apa pun di dalamnya."
+                    L10n.s(R.string.hidden_kode_dikirim_sebagai_broadcast_19d1b2, pendingCode.title, pendingCode.desc)
                 )
             },
             confirmButton = {
                 NeoDialogButton(primary = true, onClick = {
                     pendingSecretCode = null
-                    runAction("Kode ${pendingCode.code}") {
+                    runAction(L10n.s(R.string.hidden_kode_3154c6, pendingCode.code)) {
                         listOf(HiddenScanner.sendSecretCode(context, pendingCode.code))
                     }
-                }) { Text("Ya, Kirim", fontWeight = FontWeight.Bold) }
+                }) { Text(L10n.s(R.string.hidden_ya_kirim_73a0c9), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                NeoDialogButton(onClick = { pendingSecretCode = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingSecretCode = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
             },
         )
     }

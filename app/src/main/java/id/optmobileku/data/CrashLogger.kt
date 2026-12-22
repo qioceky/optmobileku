@@ -1,5 +1,8 @@
 package id.optmobileku.data
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.content.Context
 import java.io.File
 import java.io.PrintWriter
@@ -32,11 +35,11 @@ object CrashLogger {
                 throwable.printStackTrace(PrintWriter(sw))
                 val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
                 val text = OptStore.redactSecrets(
-                    "Opt Mobileku crash $time (thread: ${thread.name})\n\n$sw",
+                    L10n.s(R.string.crash_opt_mobileku_crash_thread_0fe3c9, time, thread.name, sw),
                 )
                 File(appContext.filesDir, FILE_NAME).writeText(
                     if (text.length > MAX_CHARS) {
-                        text.take(MAX_CHARS) + "\n…(log crash dipotong di batas 64 KB)"
+                        text.take(MAX_CHARS) + L10n.s(R.string.crash_log_crash_dipotong_di_333409)
                     } else {
                         text
                     },

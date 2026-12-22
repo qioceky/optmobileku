@@ -1,5 +1,8 @@
 package id.optmobileku.tile
 
+import id.optmobileku.L10n
+import id.optmobileku.R
+
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -40,8 +43,15 @@ class PresetTileService : TileService() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        val wrapped = id.optmobileku.LanguagePref.wrap(newBase)
+        L10n.init(wrapped)
+        super.attachBaseContext(wrapped)
+    }
+
     override fun onStartListening() {
         super.onStartListening()
+        L10n.init(applicationContext)
         refreshTile()
     }
 
@@ -63,7 +73,7 @@ class PresetTileService : TileService() {
         if (isLocked) {
             OptStore.addLog(
                 applicationContext,
-                "Tile: ketukan saat layar terkunci — preset tidak diputar, aplikasi dibuka",
+                L10n.s(R.string.tile_tile_ketukan_saat_layar_39c337),
             )
             openApp()
             return
@@ -89,12 +99,12 @@ class PresetTileService : TileService() {
 
     private fun cyclePreset() {
         val ctx = applicationContext
-        // Label "(sebagian)" tetap dihitung preset yang terakhir dicoba,
-        // agar siklus lanjut dari sana, bukan melompat ke Hemat.
-        val stored = OptStore.getPreset(ctx)
-        val current = Optimizer.Preset.entries.firstOrNull {
-            stored == it.label || stored == it.label + " (sebagian)"
-        }
+        // Siklus membaca KODE preset tersimpan, bukan teks label:
+        // flag sebagian tetap dihitung preset yang terakhir dicoba,
+        // agar siklus lanjut dari sana, bukan melompat ke Hemat —
+        // dan ganti bahasa tidak mengubah siklus.
+        val (storedState, _) = OptStore.getPresetState(ctx)
+        val current = Optimizer.Preset.entries.firstOrNull { it.state == storedState }
         val next = when (current) {
             Optimizer.Preset.HEMAT -> Optimizer.Preset.SEIMBANG
             Optimizer.Preset.SEIMBANG -> Optimizer.Preset.PERFORMA
@@ -107,12 +117,11 @@ class PresetTileService : TileService() {
                 if (results == null || results.any { !it.success }) {
                     OptStore.addLog(
                         ctx,
-                        "Tile: preset ${next.label} " +
-                            if (results == null) {
-                                "GAGAL (error tak terduga)"
+                        L10n.s(R.string.tile_tile_preset_9968e4, next.label, if (results == null) {
+                                L10n.s(R.string.misc_gagal_error_tak_terduga_29468c)
                             } else {
-                                "sebagian (${results.count { it.success }}/${results.size})"
-                            },
+                                L10n.s(R.string.misc_sebagian_89bb35, results.count { it.success }, results.size)
+                            }),
                     )
                 }
             } finally {
@@ -131,12 +140,12 @@ class PresetTileService : TileService() {
         val tile = runCatching { qsTile }.getOrNull() ?: return
         val ctx = applicationContext
         val ready = ShizukuCtl.state(ctx) == ShizukuCtl.State.READY
-        tile.label = "Preset Opt Mobileku"
+        tile.label = L10n.s(R.string.tile_preset_opt_mobileku_107dbe)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                inFlight.get() -> "Menerapkan…"
+                inFlight.get() -> L10n.s(R.string.tile_applying)
                 ready -> OptStore.getPreset(ctx)
-                else -> "Shizuku belum siap"
+                else -> L10n.s(R.string.appmgr_shizuku_belum_siap_ccdab2)
             }
         }
         tile.state = if (ready) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
