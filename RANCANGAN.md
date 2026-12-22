@@ -1,6 +1,18 @@
 # RANCANGAN — Opt Mobileku (settingan optimasi Android via Shizuku)
 
-Tanggal: 2026-11-13. Status: **v1.0.4 RILIS 2026-12-22** (code 18) —
+Tanggal: 2026-11-13. Status: **v1.1.0 RILIS 2026-12-22** (code 19) —
+https://github.com/qioceky/optmobileku/releases/tag/v1.1.0
+CI `50981958327` success, APK 7.982.306 byte SHA-256
+`01fb64a8…13db`, signer pin sama, tanpa INTERNET. Upgrade
+tampilan dari audit 15 jalur: token tipografi/spacing/radius
+dipakai nyata, komponen disabled/focus/press/switch, dialog dan
+sheet bisa digulir, urutan log eksekusi per entri, vonis APK dan
+peringatan impor menonjol, busy Optimasi tunggal, chrome
+Aplikasi/Rahasia/Terminal ringkas, teks ID/EN dirapikan. Logika
+Shizuku dan fallback proses langsung tidak diubah; R8 tetap mati.
+Menunggu uji lapangan Infinix HOT 60 Pro termasuk font besar,
+landscape, mode English, dialog, sheet bahasa, Log, dan batch.
+Sebelumnya **v1.0.4 RILIS 2026-12-22** (code 18) —
 https://github.com/qioceky/optmobileku/releases/tag/v1.0.4
 CI `50978550985` success, APK 7.951.390 byte SHA-256
 `b4b06475…9495`, signer pin sama, tanpa INTERNET. Log lapangan
