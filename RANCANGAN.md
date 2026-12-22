@@ -1,6 +1,10 @@
 # RANCANGAN — Opt Mobileku (settingan optimasi Android via Shizuku)
 
-Tanggal: 2026-11-13. Status: **v0.9.1** (code 13) — tema tunggal
+Tanggal: 2026-11-13. Status: **v0.9.1 RILIS 2026-12-22** (code 13) —
+https://github.com/qioceky/optmobileku/releases/tag/v0.9.1
+CI `50942961434` success, APK 6.915.504 byte SHA-256
+`a224069c…0586`, signer pin sama, tanpa INTERNET; belum teruji
+lapangan. Tema tunggal
 Kuning Dirapikan atas keputusan user sesudah v0.9.0: tema lain
 dihapus beserta pemilihnya di Pengaturan (entri Pengaturan ikut
 dihapus dari sheet Lainnya), pilihan tema lama dibersihkan saat
