@@ -1,222 +1,150 @@
 # Opt Mobileku
 
-Settingan optimasi Android **tanpa root** lewat [Shizuku](https://shizuku.rikka.app/)
-(hak shell/ADB, uid 2000) — Bahasa Indonesia, tanpa iklan, tanpa analytics,
-**tanpa izin INTERNET**. Semua perubahan hanya di HP pengguna sendiri.
+[English](README.en.md) · Bahasa Indonesia
 
-Dibangun lengkap secara bertahap: v0.1 fondasi + preset, menuju manajemen
-aplikasi/bloatware (v0.2), tampilan & jaringan (v0.3), dan profil per
-aplikasi (v0.4). Rancangan lengkap ada di [`RANCANGAN.md`](RANCANGAN.md).
+Opt Mobileku adalah aplikasi optimasi Android **tanpa root** lewat
+[Shizuku](https://shizuku.rikka.app/) (hak shell/ADB, uid 2000), berbahasa
+Indonesia, tanpa iklan, tanpa analytics, dan **tanpa izin INTERNET**.
+Semua perubahan hanya terjadi di HP pengguna sendiri dan dicatat di log
+lokal.
 
-## Perbaikan v0.3.3 — Diagnosis refresh tanpa potongan
+Versi terkini **v0.8.0**: fondasi snapshot dan keamanan aksi diperkuat,
+ditambah ekspor/impor cadangan ke berkas, ukuran aplikasi, compile
+speed-profile per aplikasi, diagnosa baterai/Doze baca-saja, pulihkan
+massal aplikasi tercopot, dan label bloatware "Umum dicopot". Cocok
+untuk debloat Android via Shizuku — menonaktifkan atau mencopot
+bloatware tanpa root dengan jalan pulang yang jelas.
 
-Temuan dari log diagnosis v0.3.2 di Infinix user: panel memang punya
-mode asli 60/90/120/144Hz; `mDesiredDisplayModeSpecs` ikut bergerak ke
-120 saat `peak_refresh_rate=120`, tapi `baseModeId` & mode aktif
-SurfaceFlinger tetap 90Hz, dan XOS menulis ulang `peak_refresh_rate`
-jadi 90.0 dari waktu ke waktu — gerbangnya ada di pemilihan mode
-display versi vendor, bukan di settings. Diagnosis v0.3.2 terpotong
-tepat 40 kunci sehingga ekor daftar (yang bisa memuat kunci penentu)
-hilang. v0.3.3: daftar kunci diagnosis **tanpa cap** + pola tambahan
-"preferred", dan grep dumpsys diperluas ke baris preferred/baseMode/
-activeMode/desiredDisplay.
+## Fitur
 
-## Perbaikan v0.3.2 — Log Eksekusi rinci
+- **Preset 1-tap** Hemat / Seimbang / Performa, plus tile Quick Settings
+  untuk memutar preset tanpa membuka aplikasi.
+- **Optimasi manual**: skala animasi, penghemat baterai, baterai
+  adaptif, optimasi ART (`bg-dexopt`), pangkas cache semua aplikasi.
+- **Jaringan & tampilan**: DNS Pribadi (Mati / Otomatis / Hostname yang
+  kamu isi sendiri), penghemat data global, scan WiFi selalu aktif,
+  skala font, refresh rate, serta `wm density`/`wm size` dengan reset.
+  Kunci refresh vendor Transsion (`tran_*`) hanya ditulis di perangkat
+  Transsion atau bila kuncinya memang sudah ada.
+- **Tab Aplikasi**: daftar aplikasi pengguna + sistem (termasuk yang
+  sudah tercopot untuk user ini), cari, filter, sortir ukuran APK,
+  label "Umum dicopot" dari daftar bloatware terkurasi konservatif.
+  Per aplikasi: ukuran APK (data/cache bila kamu memberi Akses
+  penggunaan), bucket standby, whitelist Doze, batasi background,
+  paksa berhenti, bekukan/cairkan, nonaktifkan/aktifkan, copot untuk
+  user ini (aplikasi sistem, reversibel), pulihkan, compile
+  speed-profile, dan profil Mode Game / Mode Tidur dengan snapshot
+  keadaan asal. Daftar tercopot bisa dipulihkan massal sesudah
+  pratinjau daftar dan konfirmasi.
+- **Diagnosa baterai & Doze** baca-saja di Beranda: level, status,
+  kesehatan, suhu, keadaan Doze, dan jumlah whitelist. Tidak mengubah
+  apa pun dan tidak mengklaim hemat sekian persen.
+- **Tab Rahasia**: pemindai kunci setting tersembunyi dan menu
+  tersembunyi, dengan pagar rentang/tipe/denylist dan snapshot nilai
+  asal yang ikut Pulihkan Semua.
+- **Tab Terminal**: konsol shell Shizuku (uid 2000) dengan riwayat,
+  perintah cepat, klasifikasi perintah destruktif, dan tombol Berhenti.
+- **Log**: log perubahan + log eksekusi (perintah, exit, output dengan
+  pola rahasia tersamar), ekspor ke berkas dengan pratinjau, dan log
+  crash lokal.
+- **Cadangan berkas**: ekspor snapshot + profil ke berkas JSON
+  berversi dengan checksum lewat pemilih berkas sistem; impor
+  memvalidasi ketat, menampilkan pratinjau, dan hanya memulihkan data
+  — setting tidak langsung diterapkan.
+- **Panduan Shizuku per merek** di tab Info (Infinix/Tecno/itel,
+  Xiaomi, Samsung, Oppo/Realme/OnePlus, Vivo/iQOO, Pixel/AOSP).
 
-Atas permintaan user, log tidak lagi cuma ringkasan teks. Tab Log kini
-punya **Log Eksekusi**: SETIAP perintah shell yang dijalankan aplikasi
-dicatat apa adanya — teks perintahnya, **kode exit**, durasi, dan
-**output mentah** (stdout+stderr memang sudah digabung di ShellService).
-Perintah yang tidak sempat jalan tercatat `exit=TIDAK-JALAN (Shizuku
-belum siap)`. Output raksasa dipotong 1.000 karakter dengan penanda
-jumlah totalnya. Tombol Salin Log menggabungkan Log Perubahan + Log
-Eksekusi dalam satu teks. Implementasi: hook `execLogger` di
-`ShizukuCtl.execBlocking` (satu-satunya gerbang eksekusi) → file
-`exec_log.txt` terpisah via `OptStore`.
+Tanpa Shizuku aktif, aplikasi berjalan mode lihat saja: daftar dan
+panduan tetap bisa ditelusuri, tombol pengubah dimatikan daripada
+pura-pura jalan.
 
-## Fitur v0.7.0 — Terminal shell (tab Terminal)
+## Instalasi
 
-Atas permintaan user ("tambahkan fitur terminal"):
+Prasyarat:
 
-- **Konsol shell** lewat jalur Shizuku yang sama dengan seluruh
-  aplikasi (uid shell 2000, bukan root): ketik perintah, output +
-  `[exit N]` tampil di konsol monospace gelap. Isi konsol bertahan
-  saat berpindah tab (sesi di memori proses).
-- **Riwayat perintah** persisten (50 terakhir, file lokal) dengan
-  tombol ▲/▼; **perintah cepat** sekali ketuk-isi: info perangkat,
-  baterai, proses teratas, penyimpanan, aplikasi user, refresh rate,
-  jaringan, log sistem.
-- **Konfirmasi destruktif**: pola `rm -rf`, `pm uninstall/clear/
-  disable`, `settings delete`, `reboot`, `wipe`, `dd if=`, dll
-  memunculkan dialog sebelum jalan.
-- Semua perintah terminal **tercatat di Log Eksekusi** (hook yang
-  sama sejak v0.3.2) dan ikut terekspor.
-- Batas jujur di UI: bukan sesi interaktif — perintah yang
-  menggantung dipotong service di 120 detik (pakai `top -n 1`,
-  `ping -c 3`, `logcat -d`); output tampilan dipotong di 20.000
-  karakter per perintah dengan penanda.
+- Android 8.0 ke atas (minSdk 26). Pairing Wireless Debugging butuh
+  Android 11 ke atas; Android 8–10 hanya bisa start Shizuku lewat PC
+  (ADB) atau root.
+- Aplikasi **Shizuku** terpasang dan aktif. Sesudah HP restart, Shizuku
+  tanpa root mati dan harus distart ulang — itu batas Shizuku.
 
-## Fitur v0.6.0 — Pemindai fitur tersembunyi (tab Rahasia)
+Langkah:
 
-Atas permintaan user ("cari fitur tersembunyi", keduanya dipilih):
+1. Unduh APK Opt Mobileku dari halaman
+   [Releases](https://github.com/qioceky/optmobileku/releases) dan
+   pasang. Memasang menimpa versi lama aman karena signer-nya sama.
+2. Pasang Shizuku, aktifkan Opsi Pengembang, nyalakan Debugging
+   nirkabel, lalu pairing dan Start Shizuku (langkah rinci per merek
+   ada di tab Info aplikasi).
+3. Buka Opt Mobileku, ketuk **Minta Izin Shizuku**, setujui dialognya.
+4. Bila Shizuku sering mati sendiri, setel baterai Shizuku ke "Tanpa
+   batasan" dan kunci Shizuku di layar aplikasi terakhir.
 
-- **Kunci setting tersembunyi**: pindai `settings list` di
-  system/secure/global, disaring pola menarik (refresh/fps, GPU &
-  render, animasi, thermal, game, layar, baterai, vendor `tran_*`…).
-  Tampil nama + namespace + nilai sekarang, dengan pencarian. Ketuk
-  kunci untuk detail: nilai angka/boolean bisa **diubah** — nilai asal
-  disnapshot generik (`hidden:<ns>:<key>`, ikut **Pulihkan Semua**),
-  penulisan dibaca-balik; nilai teks/JSON hanya bisa dilihat & disalin
-  namanya. `Optimizer.restoreAll` diperluas memulihkan entri
-  `hidden:` secara generik.
-- **Menu tersembunyi**: (a) kode rahasia — 4636 (Testing), 8255,
-  7594 — dikirim sebagai broadcast `SECRET_CODE` lewat shell, setara
-  mengetik di dialer; (b) pemindai aktivitas **exported** berpola
-  engineer/test/debug/hidden/secret/factory/diagnosa/kalibrasi dari
-  semua aplikasi terpasang, ketuk untuk membuka langsung.
-- Batas jujur dinyatakan di UI: aplikasi tidak bisa memverifikasi
-  layar tujuan benar-benar tampil (kode bisa tak punya penerima;
-  aktivitas bisa langsung menutup).
+## Pengaman: snapshot & Pulihkan Semua
 
-## Fitur v0.5.0 — Ekspor log, ringkasan, tile Quick Settings
+Sebelum setting pertama kali diubah, nilai asalnya dicatat ke snapshot
+lokal. Gagal membaca nilai asal membatalkan perubahan (fail-closed),
+bukan dicatat sebagai "tidak ada". Snapshot ditulis atomik dengan
+berkas cadangan; berkas korup dikarantina dan perubahan baru diblokir
+sampai kamu memilih jalan keluarnya dengan sadar. Setiap penulisan
+dibaca-balik: bila HP mengabaikan sebuah setting, aplikasi bilang
+terus terang, bukan mengklaim berhasil.
 
-Dipilih user dari daftar usulan (opsi 2 + 3; ekspor/impor data tidak
-diambil kali ini):
+**Pulihkan Semua** mengembalikan setting yang punya snapshot (animasi,
+baterai, DNS Pribadi, scan WiFi, font, refresh, kunci tersembunyi,
+penghemat data, `wm density`/`size`) ke nilai asal, dengan hasil per
+butir. Di luar cakupannya: profil per aplikasi (lepas lewat tab
+Aplikasi), pangkas cache dan optimasi ART/compile (tidak bisa
+dibatalkan), serta aplikasi yang dinonaktifkan/dicopot (pulihkan lewat
+tab Aplikasi). Data lokal tidak ikut backup Android — ekspor cadangan
+berkas dari tab Info sebelum ganti HP atau mencopot aplikasi. Berkas
+cadangan berisi daftar aplikasi berprofil dan nilai asal setting;
+simpan seperti data pribadi.
 
-- **Ekspor Log ke file**: tombol Simpan (pemilih file sistem) dan
-  Bagikan (lembar berbagi Android) di tab Log. Isi file: header info
-  HP (model, versi Android, versi aplikasi, preset aktif) + Log
-  Perubahan + Log Eksekusi lengkap — menggantikan pola tempel-ke-chat
-  yang rawan terpotong. Berbagi berjalan lewat FileProvider terbatas
-  folder cache ekspor.
-- **Ringkasan log**: kartu hitungan di tab Log — perubahan berhasil
-  (✓) vs gagal (GAGAL) dan total baris kedua log.
-- **Tile Quick Settings**: tile "Preset Opt Mobileku" untuk panel
-  notifikasi — ketuk untuk memutar Hemat → Seimbang → Performa tanpa
-  membuka aplikasi. Syarat jujur: Shizuku harus sedang jalan & izin
-  ada; bila belum siap, ketukan membuka aplikasi utama dan subtitle
-  tile menyatakan "Shizuku belum siap". Subtitle selalu menampilkan
-  preset yang benar-benar tersimpan (hanya berubah bila penerapan
-  sukses penuh).
+Aplikasi inti sistem dan peran kritis aktif (launcher, keyboard,
+dialer, SMS/browser bawaan, WebView, aksesibilitas, admin perangkat,
+VPN always-on, Shizuku, Opt Mobileku sendiri) dilindungi di lapisan
+inti: aksi membatasi/menghapus ditolak, bukan hanya disembunyikan.
+Semua aksi hanya menyasar profil utama (user 0); profil kerja, Private
+Space, Secure Folder, ruang kedua, dan aplikasi kloning di luar
+sasaran.
 
-Izin aplikasi TIDAK berubah (tile memakai izin sistem
-BIND_QUICK_SETTINGS_TILE khusus service QS, bukan izin runtime).
+## Izin
 
-## Fitur v0.4.0 — Profil per aplikasi
-
-Di tab Aplikasi, setiap aplikasi (selain daftar lindung) kini bisa
-diberi **profil** — tiga knob v0.2 diterapkan sekaligus:
-
-- **🎮 Mode Game**: bucket standby Aktif + whitelist Doze + background
-  diizinkan.
-- **😴 Mode Tidur**: bucket Dibatasi + whitelist dicabut + background
-  ignore (hemat maksimal; notifikasi bisa telat, dinyatakan di UI).
-- Sebelum profil pertama diterapkan, keadaan asal trio aplikasi itu
-  **disnapshot**; tombol **Lepas Profil** memulihkannya persis.
-  Penanda profil hanya disimpan bila 3/3 aksi terbaca-balik sukses.
-- Kartu **Terapkan Ulang Semua Profil** di daftar aplikasi untuk
-  menerapkan ulang seluruh profil tersimpan sekaligus (berguna sesudah
-  restart HP).
-- **Ekspor snapshot**: tombol Salin Snapshot (JSON) di tab Info.
-- Kartu refresh rate kini memuat catatan terverifikasi XOS: plafon
-  120/144Hz aktif di game/aplikasi terpilih, UI umum ditahan 90Hz dari
-  pabrik — sama seperti Pengaturan bawaan (kasus ditutup 2026-11-14).
-
-Yang belum masuk v0.4 (jujur): grafik riwayat perubahan — riwayat teks
-di tab Log tetap tersedia.
-
-## Perbaikan v0.3.1 — Refresh rate jalur Transsion
-
-Uji lapangan v0.3.0 di Infinix: refresh rate ditolak & tetap lock 60Hz
-meski panel support s.d. 144Hz. Penyebabnya: XOS memakai kunci vendor
-Transsion sebagai master, bukan `peak_refresh_rate` generik. v0.3.1:
-
-- Tombol refresh rate kini menulis **dua jalur**: generik
-  (`peak_refresh_rate` format desimal) + vendor (`tran_refresh_mode`,
-  `last_tran_refresh_mode_in_refresh_setting`,
-  `tran_transform_refresh_mode_in_refresh_setting`,
-  `tran_need_recovery_refresh_mode`) — tiap kunci dibaca-balik dan
-  dilaporkan satu per satu; semua ikut snapshot & Pulihkan Semua.
-- Tombol **144Hz**; kartu refresh menampilkan mode XOS saat ini.
-- Tombol **Diagnosis ke Log**: membuang semua kunci settings yang
-  mengandung "refresh"/"tran_" (system/secure/global) + ringkasan
-  `dumpsys display` ke tab Log untuk bahan diagnosis.
-
-## Fitur v0.3.0 — Tampilan & jaringan
-
-Di tab Optimasi, dua seksi baru — semua ikut **snapshot & Pulihkan Semua**:
-
-- **Jaringan**: DNS Pribadi (Mati / Otomatis / Hostname + kolom hostname),
-  Penghemat Data global (`cmd netpolicy set restrict-background`),
-  Scan WiFi selalu aktif ON/OFF.
-- **Tampilan**: skala font (0.85–1.3), **refresh rate eksperimental**
-  (peak 60/90/120 + lepas, paksa-tetap min=peak; selalu dibaca-balik —
-  bila HP menolak, UI bilang menolak), kepadatan layar (`wm density`
-  ±20 / Reset, dengan konfirmasi), ukuran layar (`wm size` 90% / Reset,
-  dengan konfirmasi).
-- Catatan kejujuran: status penghemat data tidak punya jalur baca-balik
-  yang stabil di semua HP; bila tidak terbaca, UI menyatakannya apa
-  adanya, bukan mengklaim terverifikasi.
-
-## Fitur v0.2.0 — Manajemen aplikasi & bloatware
-
-- **Tab Aplikasi**: daftar semua aplikasi (pengguna + sistem), cari nama /
-  package, filter Semua / Pengguna / Sistem / Nonaktif.
-- **Per aplikasi** (semua dibaca-balik & tercatat di log):
-  - Bucket standby: Aktif / Sering dipakai / Kadang / Jarang / Dibatasi
-  - Whitelist Doze: masukkan / cabut
-  - Background: batasi (AppOps ignore) / izinkan
-  - Paksa berhenti, Bekukan (suspend) / Cairkan
-  - Nonaktifkan / Aktifkan (konfirmasi dua langkah)
-  - **Copot untuk user ini saja** (`pm uninstall --user 0`, konfirmasi dua
-    langkah) + **Pulihkan** (`install-existing`) dari layar yang sama
-- **Daftar lindung**: aplikasi inti sistem + launcher/keyboard/dialer
-  bawaan (dideteksi dari perannya) + Shizuku + Opt Mobileku sendiri tidak
-  punya tombol destruktif sama sekali.
-- Izin baru v0.2: `QUERY_ALL_PACKAGES` — memang inti tab ini; dinyatakan
-  terbuka di sini. Tetap tanpa INTERNET.
-
-## Fitur v0.1.0 — Fondasi + Preset
-
-- **Onboarding Shizuku 5 status**: belum terpasang / belum jalan / belum
-  izin / menghubungkan / siap — plus panduan mengaktifkan Shizuku lewat
-  Wireless Debugging di tab Info. Tanpa Shizuku, aplikasi masuk mode
-  lihat-saja (tombol optimasi mati, bukan pura-pura jalan).
-- **Preset 1-tap**:
-  - 🔋 **Hemat Baterai** — animasi 0.5x, penghemat baterai ON, baterai adaptif ON
-  - ⚖️ **Seimbang** — animasi 0.5x, penghemat OFF, adaptif ON
-  - 🎮 **Performa / Game** — animasi mati (0), penghemat OFF, adaptif OFF
-- **Optimasi manual**: skala animasi (0 / 0.5x / 1x), penghemat baterai
-  (`cmd power set-mode`), baterai adaptif, optimasi ART (`bg-dexopt`,
-  dipicu di latar), pangkas cache semua aplikasi (`pm trim-caches`).
-
-## Pengaman (sejak v0.1, bukan menyusul)
-
-- **Snapshot & Pulihkan Semua**: nilai asal setiap setting dicatat sebelum
-  perubahan pertama; satu tombol mengembalikan semuanya, terverifikasi
-  baca-balik per kunci.
-- **Read-back verification**: setiap penulisan dibaca balik. Bila HP/OEM
-  mengabaikan sebuah setting, UI bilang terus terang — tidak mengklaim
-  berhasil.
-- **Log perubahan lokal** (tab Log, bisa disalin) + penangkap crash lokal.
+- Izin API Shizuku (`rikka.shizuku.manager.permission.API_V23`).
+- `QUERY_ALL_PACKAGES` — inti tab Aplikasi dan pemindai menu
+  tersembunyi; dinyatakan terbuka di sini dan di tab Info.
+- **Tanpa izin INTERNET**, tanpa iklan, tanpa analytics. Daftar
+  aplikasi, snapshot, dan log tidak dikirim ke mana pun.
+- Ukuran data/cache per aplikasi hanya terbaca bila kamu sendiri
+  memberi "Akses penggunaan" ke Opt Mobileku di Pengaturan Android.
+  Aplikasi ini tidak mendeklarasikan izin statistik penggunaan dan
+  tidak memintanya diam-diam; tanpa akses itu angkanya ditampilkan
+  "tidak diketahui".
 
 ## Batas jujur
 
 Shizuku adalah hak shell, **bukan root**: tidak ada governor CPU/GPU,
-kernel, build.prop, atau klaim "FPS unlock". Tidak ada "RAM booster" yang
-menutup aplikasi berulang-ulang (itu justru memperlambat HP).
-
-## Izin
-
-Izin API Shizuku (`rikka.shizuku.manager.permission.API_V23`) + sejak v0.2
-`QUERY_ALL_PACKAGES` (inti tab Aplikasi). Tidak ada `INTERNET`.
+kernel, build.prop, atau klaim "FPS unlock". Tidak ada "RAM booster"
+yang menutup aplikasi berulang-ulang — itu justru membuat HP lebih
+lambat. Tidak ada otomatisasi terjadwal yang berjalan tanpa
+sepengetahuanmu, dan tidak ada copot bloatware massal sekali ketuk:
+label "Umum dicopot" hanya petunjuk, copot tetap per aplikasi dengan
+konfirmasi.
 
 ## Build
 
-Build hanya lewat GitHub Actions (`.github/workflows/build.yml`): keystore
-tetap dipulihkan dari secret repo, APK release dibangun lalu diverifikasi
-dengan `apksigner` resmi — sidik jari penanda tangan harus sama dengan
-keystore yang di-pin:
+Build rilis lewat GitHub Actions (`.github/workflows/build.yml`):
+keystore tetap dipulihkan dari secret repo, APK release dibangun lalu
+diverifikasi dengan `apksigner` resmi. Sidik jari penanda tangan harus
+sama dengan keystore yang di-pin:
 
 - Signer SHA-256: `A34A3196F98848AF36A5EC8A217E5E69189FADE495A21084C21AAEA84267764D`
 - Package: `id.optmobileku`
+- compileSdk/targetSdk 35, minSdk 26, Kotlin + Jetpack Compose.
+
+Rancangan dan catatan keputusan ada di [`RANCANGAN.md`](RANCANGAN.md).
+
+## Lisensi
+
+[MIT](LICENSE) © 2026 xeyaro.
