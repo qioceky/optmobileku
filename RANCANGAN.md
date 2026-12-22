@@ -1,28 +1,29 @@
 # RANCANGAN — Opt Mobileku (settingan optimasi Android via Shizuku)
 
-Tanggal: 2026-11-13. Status: **menuju v0.8.0 (2026-12-22)** —
-implementasi Paket A (fondasi snapshot fail-closed/atomik), B
-(keamanan aksi), C (UI/platform), dan D (fitur baru + keterlihatan
-repo) selesai di working tree, **belum commit/build CI/rilis**.
-v0.8.0 direncanakan memuat: snapshot atomik + `.bak` + karantina
-korup, Pulihkan jujur per butir dengan cakupan eksplisit, perintah
-internal argv + validasi, cap output, binder rebind, serialisasi
-aksi; aplikasi tercopot tetap tampil + filter Tercopot, daftar
-lindung + tier risiko di lapisan inti, Terminal dengan klasifikator
-perintah + tombol Berhenti, pagar tab Rahasia, redaksi log; insets/
-IME, kontras, tab 4+Lainnya, gerbang `tran_*`, cakupan user 0
-dinyatakan, panduan Shizuku per merek; ekspor/impor cadangan
+Tanggal: 2026-11-13. Status: **v0.8.0 RILIS 2026-12-22** —
+https://github.com/qioceky/optmobileku/releases/tag/v0.8.0
+Paket A (fondasi snapshot fail-closed/atomik), B (keamanan aksi),
+C (UI/platform), dan D (fitur baru + keterlihatan repo) terimplementasi
+dan terbit sebagai v0.8.0 code 11: snapshot atomik + `.bak` +
+karantina korup, Pulihkan jujur per butir dengan cakupan eksplisit,
+perintah internal argv + validasi, cap output, binder rebind,
+serialisasi aksi; aplikasi tercopot tetap tampil + filter Tercopot,
+daftar lindung + tier risiko di lapisan inti, Terminal dengan
+klasifikator perintah + tombol Berhenti, pagar tab Rahasia, redaksi
+log; insets/IME, kontras, tab 4+Lainnya, gerbang `tran_*`, cakupan
+user 0 dinyatakan, panduan Shizuku per merek; ekspor/impor cadangan
 snapshot+profil ke berkas (envelope berversi + checksum, validasi
 ketat, pratinjau, impor hanya memulihkan data), ukuran aplikasi +
 sortir (data/cache hanya dengan Akses penggunaan yang diberikan
 user, tanpa izin statistik baru), compile speed-profile per
 aplikasi, diagnosa baterai/Doze baca-saja, pulihkan massal
 tercopot, label bloatware terkurasi konservatif "Umum dicopot"
-(tanpa copot massal), README dirapikan + README.en.md, lisensi MIT.
-targetSdk tetap 35. Berikutnya: coordinator menaikkan versi ke
-11/0.8.0, commit, build CI, verifikasi artefak/signer, rilis, dan
-topics repo. Status rilis v0.8.0 di dokumen ini difinalisasi
-sesudah rilis benar-benar terbit. **v0.7.0 RILIS 2026-11-14** atas
+(tanpa copot massal), README dirapikan + README.en.md, lisensi MIT,
+topics repo terpasang. targetSdk tetap 35. CI `50933496864`
+success, APK 6.849.968 byte, SHA-256
+`aa95cb58458a219a1d4221cee72660c36a32fe3b6c3a34f695e670fff698dbd2`,
+signer sama `A34A3196…764D` (menimpa v0.7.0), tanpa izin INTERNET.
+Menunggu uji lapangan user di Infinix HOT 60 Pro. **v0.7.0 RILIS 2026-11-14** atas
 permintaan user ("tambahkan fitur terminal") — tab Terminal: konsol
 shell Shizuku (sesi `TermSession` di luar komposisi agar tak hilang
 saat ganti tab), riwayat persisten 50 (term_history.txt) ▲/▼, 8
