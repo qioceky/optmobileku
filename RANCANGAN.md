@@ -1,24 +1,22 @@
 # RANCANGAN — Opt Mobileku (settingan optimasi Android via Shizuku)
 
-Tanggal: 2026-11-13. Status: **v1.0.2 RILIS 2026-12-22** (code 16) —
-https://github.com/qioceky/optmobileku/releases/tag/v1.0.2
-CI `50975842105` success, APK 2.277.699 byte SHA-256
-`bd8073a6…5ecb`, signer pin sama, tanpa INTERNET. Perbaikan lanjutan
-bug lapangan "Menghubungkan…" (v1.0.1 masih gagal di Infinix user):
-tag record user-service diganti + record lama dibuang, executor bind
-tidak lagi satu thread, tahap bind tampil di Beranda dan tercatat di
-Log. Akar pasti belum terbukti tanpa tahap/log dari HP user;
-menunggu uji ulang lapangan. Hasil audit
-menyeluruh v0.9.1 dalam enam tahap: validasi impor/shell/daftar
-lindung diperkuat, R8 + cache daftar/ikon + muat lokal async, dialog
-dan kolom teks bertema + pratinjau preset + ceklis onboarding, aksi
-aplikasi massal + jurnal urungkan + pembatasan per aplikasi +
-pengingat sesudah restart, bahasa Indonesia/English mengikuti sistem
-dengan pemilih di aplikasi, dan pengumuman update tahap 1 (cek manual
-membuka halaman rilis di browser, dialog "Baru di versi ini" sekali
-tampil, pemeriksa APK unduhan via SAF) — tetap tanpa izin INTERNET;
-cek update otomatis tahap 2 tidak diambil karena mengubah janji
-tanpa-internet.
+Tanggal: 2026-11-13. Status: **v1.0.3 RILIS 2026-12-22** (code 17) —
+https://github.com/qioceky/optmobileku/releases/tag/v1.0.3
+CI `50977354609` success, APK 7.950.418 byte SHA-256
+`2aa1fef8…10e5`, signer pin sama, tanpa INTERNET. Log lapangan
+v1.0.2 (Infinix user): ping/izin/server/uid sehat, peek -1/-1,
+bindUserService dipanggil tapi onServiceConnected tidak pernah
+tiba, plus spam puluhan bind semenit. Keputusan v1.0.3: isolasi
+variabel terbesar sejak v0.9.1 — R8 minify+shrinkResources
+DIMATIKAN sementara kembali ke konfigurasi v0.9.1 (APK membesar
+lagi, dinyatakan jujur di catatan rilis; keep rules disimpan untuk
+percobaan R8 kelak dengan uji bind wajib di perangkat asli).
+Spam bind diperbaiki: satu bind in-flight mutlak (Segarkan/listener
+hanya antre callback, generasi tidak dibatalkan), cooldown 10
+detik sesudah gagal untuk pemicu otomatis, satu baris log gagal
+per percobaan, diagnostik tahap tetap. Menunggu uji lapangan:
+pasang menimpa, buka sekali, hero ready atau log tahap satu
+percobaan bersih.
 Sebelumnya **v0.9.1 RILIS 2026-12-22** (code 13) —
 https://github.com/qioceky/optmobileku/releases/tag/v0.9.1
 CI `50942961434` success, APK 6.915.504 byte SHA-256
