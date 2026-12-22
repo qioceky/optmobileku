@@ -6,21 +6,40 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.DeadObjectException
 import android.os.IBinder
+import android.os.RemoteException
 import id.optmobileku.BuildConfig
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 import rikka.shizuku.Shizuku.UserServiceArgs
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.locks.ReentrantLock
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.concurrent.withLock as withReentrantLock
 
 /**
  * Pengatur integrasi Shizuku: status, minta izin, dan bind ke
  * ShellService (user-service, UID shell).
  *
  * Panggilan binder (ensureBound/exec) JANGAN dari main thread.
- * Pola meniru ShizukuCtl RuangApung yang terbukti jalan di lapangan.
+ * Pola dasar meniru ShizukuCtl RuangApung yang terbukti jalan di
+ * lapangan, ditambah pengaman siklus hidup:
+ * - linkToDeath pada binder user-service + listener binder Shizuku:
+ *   service mati terdeteksi, state tidak lagi READY palsu, dan bind
+ *   ulang bisa tanpa restart aplikasi.
+ * - ensureBound anti bind-ganda: panggilan bersamaan (UI vs tile)
+ *   mengantre callback pada satu bind yang sama.
+ * - eksekusi internal (argv) diserialisasi per perintah, dan aksi
+ *   mutasi utuh (preset, Pulihkan Semua, profil) diserialisasi lewat
+ *   [serialized] agar UI vs tile tidak saling menyela.
  */
 object ShizukuCtl {
 
@@ -32,20 +51,84 @@ object ShizukuCtl {
         READY,         // siap dipakai
     }
 
-    data class ShellResult(val output: String, val exitCode: Int) {
+    data class ShellResult(
+        val output: String,
+        val exitCode: Int,
+        /** Output dipotong batas service (256 KB) — jangan percaya kelengkapannya. */
+        val truncated: Boolean = false,
+        /** Perintah dipotong timeout service; efeknya mungkin sebagian. */
+        val timedOut: Boolean = false,
+        /** Binder user-service mati di tengah perintah; hasil tidak pasti. */
+        val binderDead: Boolean = false,
+        /** Dihentikan user lewat tombol Berhenti Terminal. */
+        val cancelled: Boolean = false,
+    ) {
         val ok: Boolean get() = exitCode == 0
     }
 
     private const val SHIZUKU_PKG = "moe.shizuku.privileged.api"
     const val REQUEST_CODE = 1001
 
-    private val binderThreads = Executors.newCachedThreadPool()
+    /** Timeout bawaan perintah internal (baca/tulis setting dsb). */
+    const val TIMEOUT_INTERNAL_MS = 15_000
+
+    /** Timeout perintah internal yang wajar lebih lama (trim cache, dumpsys besar). */
+    const val TIMEOUT_LONG_MS = 60_000
+
+    /** Timeout Terminal (shell bebas user). */
+    const val TIMEOUT_TERMINAL_MS = 120_000
+
+    /** Timeout compile speed-profile satu aplikasi (bisa beberapa menit). */
+    const val TIMEOUT_COMPILE_MS = 600_000
+
+    private val binderThreads = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "optmobileku-binder").apply { isDaemon = true }
+    }
 
     @Volatile
     private var service: IShellService? = null
 
     @Volatile
     private var bound = false
+
+    @Volatile
+    private var appContext: Context? = null
+
+    // --- Keadaan bind (semua diakses di bawah bindLock) ---
+    private val bindLock = ReentrantLock()
+    private var bindingInFlight = false
+    private var pendingCallbacks = mutableListOf<(Boolean, String?) -> Unit>()
+    private var activeConnection: ServiceConnection? = null
+    private var activeArgs: UserServiceArgs? = null
+    private var activeBinder: IBinder? = null
+    private var deathRecipient: IBinder.DeathRecipient? = null
+    private var bindGeneration = 0
+
+    /**
+     * Pasang listener binder Shizuku sekali (dari OptApplication).
+     * Binder mati -> state dibersihkan; binder diterima lagi + izin ada
+     * -> bind ulang proaktif, tanpa restart aplikasi.
+     */
+    fun init(context: Context) {
+        appContext = context.applicationContext
+        runCatching {
+            Shizuku.addBinderDeadListener {
+                clearService(null, unbindOld = false)
+            }
+        }
+        runCatching {
+            Shizuku.addBinderReceivedListenerSticky {
+                val ctx = appContext
+                if (ctx != null) {
+                    val perm = runCatching { Shizuku.checkSelfPermission() }
+                        .getOrDefault(PackageManager.PERMISSION_DENIED)
+                    if (perm == PackageManager.PERMISSION_GRANTED && !isReady()) {
+                        ensureBound(ctx) { _, _ -> }
+                    }
+                }
+            }
+        }
+    }
 
     fun isShizukuAppInstalled(context: Context): Boolean =
         runCatching {
@@ -55,17 +138,28 @@ object ShizukuCtl {
         }.getOrDefault(false)
 
     fun state(context: Context): State {
-        if (!isShizukuAppInstalled(context)) return State.NOT_INSTALLED
-        if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) return State.NOT_RUNNING
+        // Binder yang sudah mati tidak boleh menyamar READY.
+        val svc = service
+        if (bound && svc != null && !runCatching { svc.asBinder().isBinderAlive }.getOrDefault(false)) {
+            clearService(svc.asBinder(), unbindOld = false)
+        }
+        if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
+            return if (isShizukuAppInstalled(context)) State.NOT_RUNNING else State.NOT_INSTALLED
+        }
         val perm = runCatching { Shizuku.checkSelfPermission() }.getOrDefault(PackageManager.PERMISSION_DENIED)
         if (perm != PackageManager.PERMISSION_GRANTED) return State.DENIED
         if (!bound || service == null) return State.NOT_BOUND
         return State.READY
     }
 
-    fun isReady(): Boolean = bound && service != null
+    fun isReady(): Boolean {
+        val svc = service ?: return false
+        if (!bound) return false
+        return runCatching { svc.asBinder().isBinderAlive }.getOrDefault(false)
+    }
 
     fun requestPermission() {
+        if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) return
         runCatching { Shizuku.requestPermission(REQUEST_CODE) }
     }
 
@@ -85,70 +179,211 @@ object ShizukuCtl {
         }
     }
 
-    /** Pastikan user-service ter-bind. Callback tiba di thread binder. */
+    /**
+     * Pastikan user-service ter-bind. Callback tiba di thread binder
+     * (atau thread pemanggil bila sudah siap/gagal seketika) tepat
+     * sekali. Panggilan bersamaan mengantre pada bind yang sama —
+     * tidak ada bind ganda UI vs tile.
+     */
     fun ensureBound(context: Context, cb: (ok: Boolean, err: String?) -> Unit) {
+        appContext = context.applicationContext
+        if (isReady()) {
+            cb(true, null)
+            return
+        }
+        val generation: Int
+        bindLock.withReentrantLock {
+            if (bindingInFlight) {
+                pendingCallbacks += cb
+                return
+            }
+            bindingInFlight = true
+            pendingCallbacks = mutableListOf(cb)
+            generation = ++bindGeneration
+        }
         binderThreads.execute {
+            var failure: String? = null
             try {
                 if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
-                    cb(false, "Service Shizuku belum jalan")
-                    return@execute
-                }
-                val perm = runCatching { Shizuku.checkSelfPermission() }.getOrDefault(PackageManager.PERMISSION_DENIED)
-                if (perm != PackageManager.PERMISSION_GRANTED) {
-                    cb(false, "Izin Shizuku belum diberikan")
-                    return@execute
-                }
-                if (bound && service != null) {
-                    cb(true, null)
-                    return@execute
-                }
-                val latch = CountDownLatch(1)
-                val ref = AtomicReference<IBinder?>()
-                val conn = object : ServiceConnection {
-                    override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-                        ref.set(binder)
-                        latch.countDown()
-                    }
-
-                    override fun onServiceDisconnected(name: ComponentName?) {
-                        service = null
-                        bound = false
+                    failure = "Service Shizuku belum jalan"
+                } else {
+                    val perm = runCatching { Shizuku.checkSelfPermission() }
+                        .getOrDefault(PackageManager.PERMISSION_DENIED)
+                    if (perm != PackageManager.PERMISSION_GRANTED) {
+                        failure = "Izin Shizuku belum diberikan"
+                    } else if (isReady()) {
+                        finishBind(generation, true, null)
+                        return@execute
+                    } else {
+                        failure = bindOnce(context, generation)
+                        if (failure == null) return@execute // sukses sudah di-finishBind
                     }
                 }
-                val args = UserServiceArgs(
-                    ComponentName(context.packageName, ShellService::class.java.name),
-                )
-                    .version(BuildConfig.VERSION_CODE)
-                    .processNameSuffix("shell")
-                    .daemon(false)
-                    .debuggable(BuildConfig.DEBUG)
-                Shizuku.bindUserService(args, conn)
-                if (!latch.await(20, TimeUnit.SECONDS)) {
-                    cb(false, "Timeout menghubungkan service Shizuku")
-                    return@execute
-                }
-                val binder = ref.get()
-                if (binder == null) {
-                    cb(false, "Binder Shizuku null")
-                    return@execute
-                }
-                val svc = IShellService.Stub.asInterface(binder)
-                    ?: run { cb(false, "Binder Shizuku null"); return@execute }
-                service = svc
-                bound = true
-                cb(true, null)
             } catch (e: Exception) {
-                cb(false, e.message ?: e.toString())
+                failure = e.message ?: e.toString()
             }
+            finishBind(generation, false, failure ?: "Gagal menghubungkan service Shizuku")
         }
     }
 
+    /** Satu percobaan bind; null = sukses (callback sudah dipanggil). */
+    private fun bindOnce(context: Context, generation: Int): String? {
+        // Lepas koneksi lama yang sudah mati agar tidak bocor.
+        val (oldArgs, oldConn) = bindLock.withReentrantLock {
+            val pair = activeArgs to activeConnection
+            activeArgs = null
+            activeConnection = null
+            pair
+        }
+        if (oldArgs != null && oldConn != null) {
+            runCatching { Shizuku.unbindUserService(oldArgs, oldConn, false) }
+        }
+
+        val latch = CountDownLatch(1)
+        val ref = AtomicReference<IBinder?>()
+        val args = UserServiceArgs(
+            ComponentName(context.packageName, ShellService::class.java.name),
+        )
+            .version(BuildConfig.VERSION_CODE)
+            .processNameSuffix("shell")
+            .daemon(false)
+            .debuggable(BuildConfig.DEBUG)
+            .tag("shell")
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                // Koneksi basi (bind sudah timeout/diganti generasi):
+                // langsung unbind, jangan isi state.
+                val stale = bindLock.withReentrantLock {
+                    generation != bindGeneration || activeConnection !== this
+                }
+                if (stale) {
+                    runCatching { Shizuku.unbindUserService(args, this, false) }
+                    return
+                }
+                ref.set(binder)
+                latch.countDown()
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                // Hanya koneksi aktif yang boleh membersihkan state;
+                // disconnect koneksi lama tidak membunuh yang baru.
+                val isActive = bindLock.withReentrantLock { activeConnection === this }
+                if (isActive) clearService(null, unbindOld = false)
+            }
+        }
+        bindLock.withReentrantLock {
+            activeConnection = conn
+            activeArgs = args
+        }
+        Shizuku.bindUserService(args, conn)
+        if (!latch.await(20, TimeUnit.SECONDS)) {
+            // Lepas penanda koneksi aktif: onServiceConnected yang
+            // terlambat akan melihat dirinya bukan koneksi aktif lalu
+            // meng-unbind dirinya; koneksi pending tidak bocor.
+            bindLock.withReentrantLock {
+                if (activeConnection === conn) {
+                    activeConnection = null
+                    activeArgs = null
+                }
+            }
+            runCatching { Shizuku.unbindUserService(args, conn, false) }
+            return "Timeout menghubungkan service Shizuku"
+        }
+        val binder = ref.get() ?: return "Binder Shizuku null"
+        val svc = IShellService.Stub.asInterface(binder) ?: return "Binder Shizuku null"
+        val recipient = IBinder.DeathRecipient {
+            clearService(binder, unbindOld = false)
+        }
+        val linked = runCatching { binder.linkToDeath(recipient, 0); true }.getOrDefault(false)
+        if (!linked || !binder.isBinderAlive) {
+            return "Binder Shizuku mati sebelum siap"
+        }
+        bindLock.withReentrantLock {
+            service = svc
+            bound = true
+            activeBinder = binder
+            deathRecipient = recipient
+        }
+        finishBind(generation, true, null)
+        return null
+    }
+
+    private fun finishBind(generation: Int, ok: Boolean, err: String?) {
+        val callbacks: List<(Boolean, String?) -> Unit>
+        bindLock.withReentrantLock {
+            // Hanya bind yang sedang in-flight yang boleh menyelesaikan
+            // antrean; generasi lain berarti antrean ini sudah diganti.
+            if (!bindingInFlight || generation != bindGeneration) return
+            callbacks = pendingCallbacks
+            pendingCallbacks = mutableListOf()
+            bindingInFlight = false
+        }
+        callbacks.forEach { runCatching { it(ok, err) } }
+    }
+
     /**
-     * Hook log eksekusi (v0.3.2): dipanggil untuk SETIAP perintah yang
-     * lewat execBlocking — (perintah, kode exit, output mentah, durasi ms).
-     * Kode exit null = perintah tidak sempat jalan (service belum siap).
-     * Diisi OptApplication dengan penulis ke OptStore; ShizukuCtl sendiri
-     * tidak tahu-menahu soal penyimpanan.
+     * Bersihkan state service. Bila [expectedBinder] diisi, hanya
+     * bersihkan bila binder aktif masih yang itu (kematian koneksi lama
+     * tidak membunuh koneksi baru yang sehat).
+     */
+    private fun clearService(expectedBinder: IBinder?, unbindOld: Boolean) {
+        var oldArgs: UserServiceArgs? = null
+        var oldConn: ServiceConnection? = null
+        bindLock.withReentrantLock {
+            if (expectedBinder != null && activeBinder !== expectedBinder) return
+            val binder = activeBinder
+            val recipient = deathRecipient
+            if (binder != null && recipient != null) {
+                runCatching { binder.unlinkToDeath(recipient, 0) }
+            }
+            service = null
+            bound = false
+            activeBinder = null
+            deathRecipient = null
+            if (unbindOld) {
+                oldArgs = activeArgs
+                oldConn = activeConnection
+                activeArgs = null
+                activeConnection = null
+            }
+        }
+        val a = oldArgs
+        val c = oldConn
+        if (a != null && c != null) {
+            runCatching { Shizuku.unbindUserService(a, c, false) }
+        }
+    }
+
+    // ---------- Serialisasi aksi ----------
+
+    private val actionMutex = Mutex()
+
+    private class ActionLockElement : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<ActionLockElement>
+    }
+
+    /**
+     * Jalankan satu AKSI mutasi utuh (preset, Pulihkan Semua, profil,
+     * tweak) secara serial terhadap aksi mutasi lain dari UI/tile/tab
+     * mana pun. Panggilan bersarang di korutin yang sama (applyPreset
+     * memanggil setAnimationScale dst.) tidak deadlock: elemen konteks
+     * menandai kunci sudah dipegang.
+     */
+    suspend fun <T> serialized(block: suspend () -> T): T {
+        if (currentCoroutineContext()[ActionLockElement.Key] != null) return block()
+        return actionMutex.withLock {
+            withContext(ActionLockElement()) { block() }
+        }
+    }
+
+    // ---------- Eksekusi ----------
+
+    /**
+     * Hook log eksekusi: dipanggil untuk SETIAP perintah yang lewat
+     * execBlocking/execArgvBlocking — (perintah, kode exit, output
+     * mentah, durasi ms). Kode exit null = perintah tidak sempat jalan
+     * (service belum siap). Diisi OptApplication dengan penulis ke
+     * OptStore; ShizukuCtl sendiri tidak tahu-menahu soal penyimpanan.
      */
     @Volatile
     var execLogger: ((cmd: String, exitCode: Int?, output: String, durationMs: Long) -> Unit)? = null
@@ -159,33 +394,131 @@ object ShizukuCtl {
         }
     }
 
+    /** Kuotasi satu argumen untuk tampilan log / perintah shell konstan. */
+    fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+
+    // Perintah internal diserialisasi per perintah juga, sebagai pagar
+    // kedua di bawah serialisasi aksi (mis. baca status vs tulis).
+    private val execLock = ReentrantLock()
+
     /**
-     * Jalankan perintah shell dan tunggu hasilnya. HARUS dipanggil dari
+     * Jalankan perintah shell bebas dan tunggu hasilnya. HARUS dari
      * background thread. Null bila service belum siap.
+     * Jalur ini untuk Terminal + perintah konstan internal TANPA nilai
+     * interpolasi; fitur internal wajib [execArgvBlocking].
      */
-    fun execBlocking(cmd: String): ShellResult? {
+    fun execBlocking(cmd: String, timeoutMs: Int = TIMEOUT_TERMINAL_MS): ShellResult? {
         val startedAt = System.currentTimeMillis()
         val s = service
         if (s == null || !bound) {
             logExec(cmd, null, "", startedAt)
             return null
         }
-        val raw = runCatching { s.exec(cmd) }.getOrElse {
-            val res = ShellResult("ERROR: ${it.message}", -1)
+        val raw = try {
+            s.execTimed(cmd, timeoutMs)
+        } catch (e: DeadObjectException) {
+            return binderDeadResult(cmd, s, e, startedAt)
+        } catch (e: RemoteException) {
+            return binderDeadResult(cmd, s, e, startedAt)
+        } catch (e: Exception) {
+            val res = ShellResult("ERROR: ${e.message}", -1)
             logExec(cmd, res.exitCode, res.output, startedAt)
             return res
         }
-        val marker = "<<<EXIT:"
-        val idx = raw.lastIndexOf(marker)
-        if (idx < 0) {
-            val res = ShellResult(raw.trim(), -1)
-            logExec(cmd, res.exitCode, res.output, startedAt)
-            return res
-        }
-        val codeStr = raw.substring(idx + marker.length).removeSuffix(">>>").trim()
-        val output = raw.substring(0, idx).trim()
-        val res = ShellResult(output, codeStr.toIntOrNull() ?: -1)
+        val res = parseResult(raw)
         logExec(cmd, res.exitCode, res.output, startedAt)
         return res
+    }
+
+    /**
+     * Jalankan perintah internal sebagai argv (tanpa shell): setiap
+     * nilai adalah satu argumen utuh, metakarakter shell tidak berarti
+     * apa-apa. HARUS dari background thread. Null bila belum siap.
+     */
+    fun execArgvBlocking(argv: List<String>, timeoutMs: Int = TIMEOUT_INTERNAL_MS): ShellResult? {
+        val display = argv.joinToString(" ") { shellQuote(it) }
+        val startedAt = System.currentTimeMillis()
+        return execLock.withReentrantLock {
+            val s = service
+            if (s == null || !bound) {
+                logExec(display, null, "", startedAt)
+                null
+            } else {
+                var failure: ShellResult? = null
+                val raw: String? = try {
+                    s.execArgv(argv.toTypedArray(), timeoutMs)
+                } catch (e: DeadObjectException) {
+                    failure = binderDeadResult(display, s, e, startedAt)
+                    null
+                } catch (e: RemoteException) {
+                    failure = binderDeadResult(display, s, e, startedAt)
+                    null
+                } catch (e: Exception) {
+                    val res = ShellResult("ERROR: ${e.message}", -1)
+                    logExec(display, res.exitCode, res.output, startedAt)
+                    failure = res
+                    null
+                }
+                if (raw != null) {
+                    val res = parseResult(raw)
+                    logExec(display, res.exitCode, res.output, startedAt)
+                    res
+                } else {
+                    failure
+                }
+            }
+        }
+    }
+
+    /**
+     * Tombol Berhenti Terminal: minta service membunuh pohon proses
+     * shell bebas yang sedang jalan. False bila tidak ada yang jalan
+     * atau service versi lama belum mengenal transaksi ini (hasil
+     * perintah yang jalan tetap kembali lewat execBlocking).
+     * Panggil dari background thread.
+     */
+    fun cancelTerminal(): Boolean {
+        val s = service ?: return false
+        if (!bound) return false
+        return runCatching { s.cancelCurrent() }.getOrDefault(false)
+    }
+
+    private fun binderDeadResult(
+        display: String,
+        svc: IShellService,
+        e: Exception,
+        startedAt: Long,
+    ): ShellResult {
+        // Binder mati: bersihkan state agar ensureBound berikutnya
+        // benar-benar bind ulang (bukan READY palsu), dan laporkan
+        // hasil tidak pasti — perintah mungkin sempat jalan.
+        clearService(runCatching { svc.asBinder() }.getOrNull(), unbindOld = false)
+        val res = ShellResult(
+            "ERROR: Shizuku terputus di tengah perintah (${e.message})",
+            -2,
+            binderDead = true,
+        )
+        logExec(display, res.exitCode, res.output, startedAt)
+        return res
+    }
+
+    private fun parseResult(raw: String): ShellResult {
+        val marker = "<<<EXIT:"
+        val idx = raw.lastIndexOf(marker)
+        if (idx < 0) return ShellResult(raw.trim(), -1)
+        val codeStr = raw.substring(idx + marker.length).removeSuffix(">>>").trim()
+        var output = raw.substring(0, idx).trim()
+        var truncated = false
+        if (output.endsWith("<<<TRUNCATED>>>")) {
+            truncated = true
+            output = output.removeSuffix("<<<TRUNCATED>>>").trim()
+        }
+        val code = codeStr.toIntOrNull() ?: -1
+        return ShellResult(
+            output, code,
+            truncated = truncated,
+            timedOut = code == -998,
+            cancelled = code == -996,
+        )
     }
 }

@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- statusBarColor/navigationBarColor sengaja TIDAK disetel:
+         diabaikan sejak Android 15 untuk targetSdk 35 (edge-to-edge
+         paksa). Warna/ikon bar diatur enableEdgeToEdge() di
+         MainActivity; windowLight* menjaga ikon gelap di Android
+         lama. Tema terang dikunci sadar (identitas kertas). -->
     <style name="Theme.OptMobileku" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#FFFDF7</item>
-        <item name="android:statusBarColor">#FFFDF7</item>
-        <item name="android:navigationBarColor">#FFFDF7</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>

@@ -1,8 +1,8 @@
 package id.optmobileku.ui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,18 +23,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -40,53 +42,75 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.optmobileku.core.CommandGuard
 import id.optmobileku.data.OptStore
 import id.optmobileku.shizuku.ShizukuCtl
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Sesi terminal disimpan di luar komposisi supaya isi konsol tidak
- * hilang saat user berpindah tab (tab dirender kondisional di App).
+ * Seluruh state sesi terminal disimpan di luar komposisi: konsol,
+ * draf input, status berjalan, riwayat, dan dialog yang menunggu
+ * tidak hilang saat user berpindah tab, dan eksekusi berjalan di
+ * scope sesi (bukan scope komposisi tab) sehingga hasil perintah
+ * panjang tetap masuk konsol walau tab ditinggal.
  */
 private object TermSession {
     val lines = mutableStateListOf<String>()
     var welcomed = false
+    val input = mutableStateOf("")
+    val running = mutableStateOf(false)
+    val runningCmd = mutableStateOf<String?>(null)
+    val history = mutableStateOf<List<String>>(emptyList())
+    val histIdx = mutableStateOf(-1)
+    val pendingDanger = mutableStateOf<Pair<String, CommandGuard.Verdict>?>(null)
+    val pendingPaste = mutableStateOf<String?>(null)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    var job: Job? = null
+    var appContext: Context? = null
 }
 
 /**
  * Tab Terminal (v0.7): konsol shell lewat Shizuku (uid shell 2000,
- * BUKAN root) memakai jalur eksekusi yang sama dengan seluruh fitur
- * aplikasi — jadi semua perintah ikut tercatat di Log Eksekusi.
+ * BUKAN root). Perintah dicatat di Log Eksekusi dengan redaksi
+ * rahasia; riwayat persisten juga tersamar.
  *
  * Batas jujur: perintah berjalan satu kali lalu selesai (bukan sesi
  * interaktif); perintah yang tidak kunjung selesai dipotong service
- * di 120 detik. Pakai bentuk sekali-jalan: `top -n 1`, `ping -c 3`,
- * `logcat -d`.
+ * di 120 detik, atau dihentikan tombol Berhenti. Pakai bentuk
+ * sekali-jalan: `top -n 1`, `ping -c 3`, `logcat -d`.
+ * Perintah destruktif dinilai klasifikator token dan meminta
+ * konfirmasi berisi akibat spesifiknya.
  */
 @Composable
 fun TerminalTab(ready: Boolean) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    TermSession.appContext = context.applicationContext
     val lines = TermSession.lines
-
-    var input by remember { mutableStateOf("") }
-    var running by remember { mutableStateOf(false) }
-    var history by remember { mutableStateOf(OptStore.readTermHistory(context)) }
-    var histIdx by remember { mutableStateOf(-1) }
-    var pendingDanger by remember { mutableStateOf<String?>(null) }
+    var input by TermSession.input
+    var running by TermSession.running
+    var history by TermSession.history
+    var histIdx by TermSession.histIdx
+    var pendingDanger by TermSession.pendingDanger
+    var pendingPaste by TermSession.pendingPaste
     val listState = rememberLazyListState()
 
     if (!TermSession.welcomed) {
         TermSession.welcomed = true
         lines += "Terminal Opt Mobileku — shell via Shizuku (uid 2000, bukan root)."
-        lines += "Semua perintah tercatat di Log Eksekusi (tab Log)."
+        lines += "Perintah tercatat di Log Eksekusi dengan rahasia tersamar."
         lines += "Contoh: getprop ro.product.model • dumpsys battery • top -n 1"
     }
-
+    LaunchedEffect(Unit) { history = OptStore.readTermHistory(context) }
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) listState.animateScrollToItem(lines.size - 1)
     }
@@ -103,25 +127,64 @@ fun TerminalTab(ready: Boolean) {
     fun execute(cmdRaw: String, confirmed: Boolean = false) {
         val cmd = cmdRaw.trim()
         if (cmd.isEmpty() || running) return
-        if (!confirmed && DANGER_PATTERNS.any { cmd.lowercase().contains(it) }) {
-            pendingDanger = cmd
-            return
+        if (!confirmed) {
+            val verdict = CommandGuard.classify(cmd)
+            if (verdict.needsConfirm) {
+                pendingDanger = cmd to verdict
+                return
+            }
         }
+        val ctx = TermSession.appContext ?: context.applicationContext
         running = true
+        TermSession.runningCmd.value = cmd
         input = ""
         histIdx = -1
         lines += "$ $cmd"
-        OptStore.addTermHistory(context, cmd)
-        history = OptStore.readTermHistory(context)
-        scope.launch {
-            val r = withContext(Dispatchers.IO) { ShizukuCtl.execBlocking(cmd) }
-            if (r == null) {
-                lines += "(Shizuku belum siap — perintah tidak jalan)"
-            } else {
-                pushOutput(r.output)
-                lines += "[exit ${r.exitCode}]"
+        OptStore.addTermHistory(ctx, cmd)
+        history = OptStore.readTermHistory(ctx)
+        TermSession.job = TermSession.scope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { ShizukuCtl.execBlocking(cmd) }
+                if (r == null) {
+                    lines += "(Shizuku belum siap — perintah tidak jalan)"
+                } else {
+                    pushOutput(r.output)
+                    if (r.truncated) lines += "[output dipotong di batas service 256 KB]"
+                    if (r.cancelled) lines += "[dihentikan user — pohon proses dimatikan service]"
+                    if (r.timedOut) lines += "[timeout 120 detik — proses dan anaknya dimatikan service]"
+                    if (r.binderDead) lines += "[Shizuku terputus di tengah perintah — hasil tidak pasti]"
+                    lines += when (r.exitCode) {
+                        -996 -> "[exit -996: dihentikan user]"
+                        -998 -> "[exit -998: dipotong timeout]"
+                        -997 -> "[exit -997: ditolak service (kosong/terlalu panjang)]"
+                        -999, -1 -> "[exit ${r.exitCode}: gagal menjalankan]"
+                        else -> "[exit ${r.exitCode}]"
+                    }
+                }
+            } catch (e: CancellationException) {
+                lines += "[dihentikan user]"
+                throw e
+            } finally {
+                running = false
+                TermSession.runningCmd.value = null
+                TermSession.job = null
             }
-            running = false
+        }
+    }
+
+    fun stopRunning() {
+        if (!running) return
+        TermSession.scope.launch {
+            val killed = withContext(Dispatchers.IO) { ShizukuCtl.cancelTerminal() }
+            if (killed) {
+                // Service membunuh pohon proses; execBlocking kembali
+                // dengan exit -996 dan hasil tetap masuk konsol. Job
+                // tidak dibatalkan paksa agar output parsial tidak hilang.
+                lines += "[meminta service menghentikan perintah…]"
+            } else {
+                lines += "(gagal menghentikan — service tidak menemukan prosesnya; " +
+                    "perintah tetap jalan sampai selesai/timeout 120 detik)"
+            }
         }
     }
 
@@ -131,13 +194,14 @@ fun TerminalTab(ready: Boolean) {
             Text(
                 "Jalankan perintah shell Android lewat Shizuku. Bukan sesi interaktif: perintah " +
                     "yang menggantung dipotong di 120 detik — pakai bentuk sekali-jalan " +
-                    "(top -n 1, ping -c 3, logcat -d). Perintah destruktif meminta konfirmasi dulu.",
+                    "(top -n 1, ping -c 3, logcat -d). Perintah destruktif meminta konfirmasi " +
+                    "berisi akibatnya; rahasia di perintah/output tersamar di log & riwayat.",
                 color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
             )
         }
         if (!ready) {
             Spacer(Modifier.height(9.dp))
-            NeoCard(fill = Color(0xFFFFF3C4)) {
+            NeoCard(fill = WarnFill) {
                 Text(
                     "Shizuku belum siap — terminal hanya bisa dipakai setelah Shizuku tersambung (tab Beranda).",
                     fontSize = 12.5.sp, fontWeight = FontWeight.Bold
@@ -152,14 +216,7 @@ fun TerminalTab(ready: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             QUICK_COMMANDS.forEach { (label, cmd) ->
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(Color.White)
-                        .border(2.dp, Ink, RoundedCornerShape(99.dp))
-                        .clickable { input = cmd }
-                        .padding(horizontal = 11.dp, vertical = 5.dp)
-                ) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold) }
+                NeoChip(label = label) { input = cmd }
             }
         }
         Spacer(Modifier.height(9.dp))
@@ -170,7 +227,7 @@ fun TerminalTab(ready: Boolean) {
                 .weight(1f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF14181D))
+                .background(ConsoleBg)
                 .border(2.5.dp, Ink, RoundedCornerShape(12.dp))
                 .padding(10.dp)
         ) {
@@ -178,9 +235,9 @@ fun TerminalTab(ready: Boolean) {
                 itemsIndexed(lines) { _, line ->
                     val color = when {
                         line.startsWith("$ ") -> OptYellow
-                        line.startsWith("[exit") -> Color(0xFF9AA5B1)
-                        line.startsWith("(") -> Color(0xFFFFB3B3)
-                        else -> Color(0xFFE8ECF1)
+                        line.startsWith("[exit") -> ConsoleDim
+                        line.startsWith("(") -> ConsoleError
+                        else -> ConsoleFg
                     }
                     Text(
                         line,
@@ -195,15 +252,31 @@ fun TerminalTab(ready: Boolean) {
         }
         Spacer(Modifier.height(9.dp))
 
+        if (running) {
+            NeoButton(
+                "⏹ Berhenti — ${TermSession.runningCmd.value?.take(40) ?: "perintah berjalan"}",
+                fill = OptRed, textColor = Ink,
+            ) { stopRunning() }
+            Spacer(Modifier.height(9.dp))
+        }
+
         // Baris input + navigasi riwayat
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            NeoButton("▲", modifier = Modifier.width(46.dp), fill = Color.White, enabled = history.isNotEmpty() && !running) {
+            NeoButton(
+                "▲", modifier = Modifier.width(52.dp), fill = Color.White,
+                enabled = history.isNotEmpty() && !running,
+                contentDescription = "Perintah sebelumnya",
+            ) {
                 if (history.isNotEmpty()) {
                     histIdx = if (histIdx == -1) history.lastIndex else maxOf(0, histIdx - 1)
                     input = history[histIdx]
                 }
             }
-            NeoButton("▼", modifier = Modifier.width(46.dp), fill = Color.White, enabled = history.isNotEmpty() && !running) {
+            NeoButton(
+                "▼", modifier = Modifier.width(52.dp), fill = Color.White,
+                enabled = history.isNotEmpty() && !running,
+                contentDescription = "Perintah berikutnya",
+            ) {
                 if (history.isNotEmpty() && histIdx != -1) {
                     histIdx = minOf(history.lastIndex, histIdx + 1)
                     input = history[histIdx]
@@ -211,23 +284,39 @@ fun TerminalTab(ready: Boolean) {
             }
             OutlinedTextField(
                 value = input,
-                onValueChange = { input = it },
+                onValueChange = { new ->
+                    // Tempel multi-baris tidak diratakan diam-diam:
+                    // pratinjau dulu, user memilih cara menjalankannya.
+                    if (new.contains('\n')) {
+                        pendingPaste = new
+                    } else {
+                        input = new
+                    }
+                },
                 placeholder = { Text("Perintah shell…", fontSize = 13.sp) },
                 singleLine = true,
                 enabled = ready && !running,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Send,
+                ),
                 keyboardActions = KeyboardActions(onSend = { execute(input) }),
                 modifier = Modifier.weight(1f),
             )
             NeoButton(
                 if (running) "…" else "Kirim",
-                modifier = Modifier.width(84.dp),
+                modifier = Modifier.width(88.dp),
                 enabled = ready && !running && input.isNotBlank(),
             ) { execute(input) }
         }
         Spacer(Modifier.height(7.dp))
         Row {
-            TextButton(onClick = { lines.clear() }) { Text("Bersihkan Konsol", fontWeight = FontWeight.Bold) }
+            TextButton(
+                onClick = { lines.clear() },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text("Bersihkan Konsol", fontWeight = FontWeight.Bold) }
             Spacer(Modifier.weight(1f))
             Text(
                 if (running) "Menjalankan…" else "${history.size} perintah di riwayat",
@@ -236,32 +325,142 @@ fun TerminalTab(ready: Boolean) {
         }
     }
 
+    // ---------- Konfirmasi perintah destruktif ----------
     val danger = pendingDanger
     if (danger != null) {
+        val (cmd, verdict) = danger
+        var typed by remember(cmd) { mutableStateOf("") }
+        val strongOk = !verdict.strong || typed.trim() == "JALANKAN"
         AlertDialog(
             onDismissRequest = { pendingDanger = null },
-            title = { Text("Perintah berpotensi destruktif", fontWeight = FontWeight.Black) },
-            text = {
+            title = {
                 Text(
-                    "Perintah ini termasuk pola yang bisa menghapus/menonaktifkan sesuatu:\n\n$danger\n\nJalankan juga?",
-                    fontFamily = FontFamily.Monospace, fontSize = 12.5.sp
+                    if (verdict.strong) "Perintah sangat destruktif" else "Perintah berpotensi destruktif",
+                    fontWeight = FontWeight.Black,
                 )
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingDanger = null
-                    execute(danger, confirmed = true)
-                }) { Text("Ya, Jalankan", fontWeight = FontWeight.Black) }
+            text = {
+                Column(
+                    Modifier
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text("Akibat yang terdeteksi:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    verdict.reasons.forEach { reason ->
+                        Text("• $reason", fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Perintah lengkap:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ConsoleBg)
+                            .verticalScroll(rememberScrollState())
+                            .horizontalScroll(rememberScrollState())
+                            .padding(9.dp)
+                    ) {
+                        Text(
+                            cmd,
+                            color = ConsoleFg,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    if (verdict.strong) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Ini tidak bisa dibatalkan. Ketik JALANKAN untuk mengaktifkan tombolnya.",
+                            fontSize = 12.5.sp, color = Muted,
+                        )
+                        OutlinedTextField(
+                            value = typed,
+                            onValueChange = { typed = it },
+                            singleLine = true,
+                            placeholder = { Text("JALANKAN") },
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Characters,
+                                autoCorrectEnabled = false,
+                            ),
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        )
+                    }
+                }
             },
-            dismissButton = { TextButton(onClick = { pendingDanger = null }) { Text("Batal") } }
+            confirmButton = {
+                TextButton(
+                    enabled = strongOk,
+                    onClick = {
+                        pendingDanger = null
+                        execute(cmd, confirmed = true)
+                    },
+                ) { Text("Ya, Jalankan", fontWeight = FontWeight.Black) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDanger = null }) {
+                    Text("Batal", fontWeight = FontWeight.Black)
+                }
+            }
+        )
+    }
+
+    // ---------- Pratinjau tempel multi-baris ----------
+    val paste = pendingPaste
+    if (paste != null) {
+        val pasteLines = paste.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        AlertDialog(
+            onDismissRequest = { pendingPaste = null },
+            title = { Text("Tempelan ${pasteLines.size} baris", fontWeight = FontWeight.Black) },
+            text = {
+                Column(
+                    Modifier
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        "Teks yang ditempel berisi beberapa baris perintah. " +
+                            "Tidak ada yang dijalankan sebelum kamu memilih:",
+                        fontSize = 13.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ConsoleBg)
+                            .verticalScroll(rememberScrollState())
+                            .horizontalScroll(rememberScrollState())
+                            .padding(9.dp)
+                    ) {
+                        Text(
+                            paste,
+                            color = ConsoleFg,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Column {
+                    TextButton(onClick = {
+                        pendingPaste = null
+                        execute(pasteLines.joinToString("; "))
+                    }) { Text("Jalankan Berurutan (;)", fontWeight = FontWeight.Black) }
+                    TextButton(onClick = {
+                        pendingPaste = null
+                        input = pasteLines.joinToString(" && ")
+                    }) { Text("Gabung ke Input (&&)", fontWeight = FontWeight.Black) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPaste = null }) { Text("Batal") }
+            }
         )
     }
 }
-
-private val DANGER_PATTERNS = listOf(
-    "rm -rf", "rm -fr", "pm uninstall", "pm clear", "pm disable",
-    "settings delete", "reboot", "wipe", "mkfs", "dd if=", "powerctl",
-)
 
 private val QUICK_COMMANDS = listOf(
     "Info perangkat" to "getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release",

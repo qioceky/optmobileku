@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import id.optmobileku.MainActivity
@@ -14,7 +16,9 @@ import id.optmobileku.shizuku.ShizukuCtl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Tile Quick Settings (v0.5): ketuk tile untuk MEMUTAR preset
@@ -24,8 +28,11 @@ import kotlinx.coroutines.launch
  * sedang jalan dan izinnya ada. Bila belum siap (atau belum ter-bind),
  * ketukan membuka aplikasi utama supaya user menyambungkan Shizuku
  * dulu — tile tidak pura-pura berhasil: subtitle-nya menampilkan
- * preset yang BENAR-BENAR tersimpan (OptStore), yang hanya berubah
- * bila applyPreset sukses penuh.
+ * preset yang BENAR-BENAR tersimpan (OptStore).
+ *
+ * Ketukan ganda dijaga flag in-flight (satu siklus dalam satu waktu)
+ * dan penerapan preset diserialisasi terhadap UI lewat
+ * ShizukuCtl.serialized di Optimizer.
  *
  * Tambahkan tile lewat editor panel Quick Settings HP (ikon pensil →
  * cari "Preset" / Opt Mobileku).
@@ -33,27 +40,48 @@ import kotlinx.coroutines.launch
 class PresetTileService : TileService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inFlight = AtomicBoolean(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onStartListening() {
         super.onStartListening()
         refreshTile()
     }
 
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
     override fun onClick() {
         super.onClick()
+        if (!inFlight.compareAndSet(false, true)) return // ketukan ganda: abaikan
         val ctx = applicationContext
         when (ShizukuCtl.state(ctx)) {
             ShizukuCtl.State.READY -> cyclePreset()
             ShizukuCtl.State.NOT_BOUND -> ShizukuCtl.ensureBound(ctx) { ok, _ ->
-                if (ok) cyclePreset() else openApp()
+                if (ok) {
+                    cyclePreset()
+                } else {
+                    inFlight.set(false)
+                    openApp()
+                }
             }
-            else -> openApp() // NOT_INSTALLED / NOT_RUNNING / DENIED: perlu layar aplikasi
+            else -> {
+                inFlight.set(false)
+                openApp() // NOT_INSTALLED / NOT_RUNNING / DENIED: perlu layar aplikasi
+            }
         }
     }
 
     private fun cyclePreset() {
         val ctx = applicationContext
-        val current = Optimizer.Preset.entries.firstOrNull { it.label == OptStore.getPreset(ctx) }
+        // Label "(sebagian)" tetap dihitung preset yang terakhir dicoba,
+        // agar siklus lanjut dari sana, bukan melompat ke Hemat.
+        val stored = OptStore.getPreset(ctx)
+        val current = Optimizer.Preset.entries.firstOrNull {
+            stored == it.label || stored == it.label + " (sebagian)"
+        }
         val next = when (current) {
             Optimizer.Preset.HEMAT -> Optimizer.Preset.SEIMBANG
             Optimizer.Preset.SEIMBANG -> Optimizer.Preset.PERFORMA
@@ -61,18 +89,42 @@ class PresetTileService : TileService() {
             null -> Optimizer.Preset.HEMAT // "Belum ada"/"Kustom" → mulai dari Hemat
         }
         scope.launch {
-            runCatching { Optimizer.applyPreset(ctx, next) }
-            refreshTile()
+            try {
+                val results = runCatching { Optimizer.applyPreset(ctx, next) }.getOrNull()
+                if (results == null || results.any { !it.success }) {
+                    OptStore.addLog(
+                        ctx,
+                        "Tile: preset ${next.label} " +
+                            if (results == null) {
+                                "GAGAL (error tak terduga)"
+                            } else {
+                                "sebagian (${results.count { it.success }}/${results.size})"
+                            },
+                    )
+                }
+            } finally {
+                inFlight.set(false)
+                refreshTile()
+            }
         }
     }
 
     private fun refreshTile() {
+        // updateTile dari thread mana pun diarahkan ke main thread.
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { refreshTile() }
+            return
+        }
         val tile = qsTile ?: return
         val ctx = applicationContext
         val ready = ShizukuCtl.state(ctx) == ShizukuCtl.State.READY
         tile.label = "Preset"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (ready) OptStore.getPreset(ctx) else "Shizuku belum siap"
+            tile.subtitle = when {
+                inFlight.get() -> "Menerapkan…"
+                ready -> OptStore.getPreset(ctx)
+                else -> "Shizuku belum siap"
+            }
         }
         tile.state = if (ready) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.updateTile()

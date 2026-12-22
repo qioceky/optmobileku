@@ -1,30 +1,27 @@
 package id.optmobileku.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +40,7 @@ import kotlinx.coroutines.launch
 fun NetDisplaySection(
     ready: Boolean,
     onAfterAction: () -> Unit,
+    onBusyChange: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -62,6 +60,9 @@ fun NetDisplaySection(
     }
 
     LaunchedEffect(ready) { if (ready) reload() }
+    // Busy seksi ini dilaporkan ke strip status di root agar umpan
+    // balik terlihat dekat tab bar, bukan hanya di ujung seksi.
+    LaunchedEffect(busy) { onBusyChange(busy) }
 
     fun doAction(name: String, block: suspend () -> List<Optimizer.TweakResult>) {
         if (busy != null) return
@@ -79,15 +80,24 @@ fun NetDisplaySection(
     val enabled = ready && busy == null
     val s = state
 
-    // ---------------- JARINGAN ----------------
+    // Hasil seksi ini di atas, dekat awal seksi — bukan terkubur
+    // sesudah kartu wm di paling bawah.
     Spacer(Modifier.height(14.dp))
-    Text("JARINGAN", fontWeight = FontWeight.Black, fontSize = 12.5.sp)
+    ResultsCard(busy = busy, results = results)
+
+    // ---------------- JARINGAN ----------------
+    NeoSectionTitle("JARINGAN")
     Spacer(Modifier.height(7.dp))
 
     NeoCard {
         Text("DNS Pribadi", fontWeight = FontWeight.Black, fontSize = 15.sp)
         Text(
-            "Mode saat ini: ${dnsModeLabel(s?.dnsMode)}${s?.dnsHost?.let { " • $it" } ?: ""}",
+            if (s == null) {
+                "Mode saat ini: belum terbaca" +
+                    if (ready) " — sedang membaca…" else " — aktifkan Shizuku dulu."
+            } else {
+                "Mode saat ini: ${dnsModeLabel(s.dnsMode)}${s.dnsHost?.let { " • $it" } ?: ""}"
+            },
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
         )
         Spacer(Modifier.height(9.dp))
@@ -95,23 +105,52 @@ fun NetDisplaySection(
             SegButton("Mati", s?.dnsMode == "off", enabled, Modifier.weight(1f)) {
                 doAction("DNS mode Mati") { listOf(Optimizer.setPrivateDnsMode(context, "off", "Mati")) }
             }
-            SegButton("Otomatis", s?.dnsMode == null || s?.dnsMode == "opportunistic", enabled, Modifier.weight(1f)) {
+            SegButton("Otomatis", s != null && (s.dnsMode == null || s.dnsMode == "opportunistic"), enabled, Modifier.weight(1f)) {
                 doAction("DNS mode Otomatis") { listOf(Optimizer.setPrivateDnsMode(context, "opportunistic", "Otomatis")) }
             }
-            SegButton("Hostname", s?.dnsMode == "hostname", enabled, Modifier.weight(1f)) {
-                doAction("DNS mode Hostname") { listOf(Optimizer.setPrivateDnsMode(context, "hostname", "Hostname")) }
+            // Mode Hostname strict: hanya bisa dipilih bila hostname di
+            // kolom sah, dan menerapkannya sekaligus (host dulu, baru
+            // mode) — tidak ada mode strict tanpa hostname.
+            SegButton(
+                "Hostname", s?.dnsMode == "hostname",
+                enabled && Optimizer.isValidDnsHostname(dnsHost),
+                Modifier.weight(1f),
+            ) {
+                doAction("DNS hostname") { Optimizer.setPrivateDnsHost(context, dnsHost) }
             }
         }
         Spacer(Modifier.height(9.dp))
         OutlinedTextField(
             value = dnsHost,
             onValueChange = { dnsHost = it },
-            label = { Text("Hostname DNS (mis. dns.google / one.one.one.one)") },
+            label = { Text("Hostname DNS (mis. dns.contoh.com)") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
-        NeoButton("Terapkan Hostname DNS", fill = Color.White, enabled = enabled && dnsHost.isNotBlank()) {
+        if (dnsHost.isNotBlank() && !Optimizer.isValidDnsHostname(dnsHost)) {
+            Text(
+                "Hostname belum sah: pakai nama host saja tanpa spasi, port, path, " +
+                    "atau karakter shell.",
+                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        Text(
+            "Mode Hostname bersifat strict: hostname salah/tidak mendukung " +
+                "DNS-over-TLS membuat internet tampak mati. Pulihkan dari sini " +
+                "(mode Otomatis/Pulihkan Semua) atau Pengaturan > DNS Pribadi.",
+            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        NeoButton(
+            "Terapkan Hostname DNS", fill = Color.White,
+            enabled = enabled && Optimizer.isValidDnsHostname(dnsHost),
+        ) {
             doAction("DNS hostname") { Optimizer.setPrivateDnsHost(context, dnsHost) }
         }
     }
@@ -134,7 +173,7 @@ fun NetDisplaySection(
 
     // ---------------- TAMPILAN ----------------
     Spacer(Modifier.height(14.dp))
-    Text("TAMPILAN", fontWeight = FontWeight.Black, fontSize = 12.5.sp)
+    NeoSectionTitle("TAMPILAN")
     Spacer(Modifier.height(7.dp))
 
     NeoCard {
@@ -154,16 +193,23 @@ fun NetDisplaySection(
     }
     Spacer(Modifier.height(11.dp))
 
-    NeoCard(fill = Color(0xFFFFF3C4)) {
+    NeoCard(fill = WarnFill) {
         Text("Refresh Rate — EKSPERIMENTAL ⚠️", fontWeight = FontWeight.Black, fontSize = 15.sp)
         Text(
-            "Menulis DUA jalur sekaligus — generik Android (peak_refresh_rate) dan jalur " +
-                "vendor Transsion/XOS (tran_refresh_mode dkk). Hasil tiap kunci dibaca-balik satu-satu di bawah.\n" +
+            "Menulis jalur generik Android (peak_refresh_rate). Jalur vendor " +
+                "Transsion/XOS (tran_refresh_mode dkk) HANYA ditulis di HP " +
+                "Transsion (Infinix/Tecno/itel) atau bila kuncinya sudah ada; " +
+                "di merek lain kunci tran_* dilewati dan dilaporkan dilewati, " +
+                "bukan pura-pura berhasil. Hasil tiap kunci dibaca-balik satu-satu di bawah.\n" +
                 "Catatan terverifikasi di Infinix (XOS): setting ini menentukan PLAFON refresh. " +
                 "Di tampilan umum, XOS menahan refresh di 90Hz dari pabriknya (dari Pengaturan bawaan pun sama); " +
                 "120/144Hz-nya aktif di game & aplikasi terpilih. Jadi plafon 144 di sini = plafon 144 di Pengaturan bawaan.\n" +
-                "Saat ini: puncak ${s?.peakHz ?: "bawaan"} • minimum ${s?.minHz ?: "bawaan"} • " +
-                "mode XOS ${s?.tranRefreshMode ?: "tidak terbaca"}",
+                "Saat ini: puncak ${s?.peakHz ?: "bawaan"} • minimum ${s?.minHz ?: "bawaan"}" +
+                if (s?.isTranssion == true) {
+                    " • mode XOS ${s?.tranRefreshMode ?: "tidak terbaca"}"
+                } else {
+                    " • jalur vendor merek ini belum didukung"
+                },
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
         )
         Spacer(Modifier.height(9.dp))
@@ -246,10 +292,6 @@ fun NetDisplaySection(
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
-
-    ResultsCard(busy = busy, results = results)
-
     val confirm = wmConfirm
     if (confirm != null) {
         AlertDialog(
@@ -275,17 +317,13 @@ private fun SegButton(
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isCurrent) OptYellow else Color.White)
-            .border(2.5.dp, Ink, RoundedCornerShape(10.dp))
-            .then(if (enabled) Modifier.clickable { onClick() } else Modifier)
-            .padding(vertical = 8.dp),
-        contentAlignment = androidx.compose.ui.Alignment.Center
-    ) {
-        Text(label, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, color = if (enabled) Ink else Muted)
-    }
+    NeoChip(
+        label = label,
+        selected = isCurrent,
+        enabled = enabled,
+        modifier = modifier,
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -310,17 +348,7 @@ private fun ToggleCardV03(
                     fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
                 )
             }
-            val target = !(on ?: false)
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(if (on == true) OptGreen else Color.White)
-                    .border(2.5.dp, Ink, RoundedCornerShape(99.dp))
-                    .then(if (enabled) Modifier.clickable { onChange(target) } else Modifier)
-                    .padding(horizontal = 13.dp, vertical = 7.dp)
-            ) {
-                Text(if (on == true) "ON" else "OFF", fontWeight = FontWeight.Black, fontSize = 12.5.sp)
-            }
+            NeoSwitchPill(title = title, on = on, enabled = enabled, onChange = onChange)
         }
     }
 }

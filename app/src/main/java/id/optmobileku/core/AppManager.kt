@@ -1,12 +1,22 @@
 package id.optmobileku.core
 
+import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
+import android.app.usage.StorageStatsManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.Process
+import android.os.storage.StorageManager
 import android.provider.Settings
+import android.provider.Telephony
 import android.telecom.TelecomManager
+import android.webkit.WebView
+import java.io.File
 import id.optmobileku.core.Optimizer.TweakResult
 import id.optmobileku.data.OptStore
 import id.optmobileku.shizuku.ShizukuCtl
@@ -24,12 +34,42 @@ import kotlinx.coroutines.withContext
  */
 object AppManager {
 
+    /** Tier risiko aksi destruktif/pembatas untuk satu aplikasi. */
+    enum class RiskTier(val label: String) {
+        TERKUNCI("Terkunci"),
+        TINGGI("Risiko tinggi"),
+        SEDANG("Risiko sedang"),
+        AMAN("Risiko rendah"),
+    }
+
     data class AppEntry(
         val pkg: String,
         val label: String,
         val isSystem: Boolean,
         val enabled: Boolean,
         val protectedReason: String?,
+        /** False = tercopot untuk user 0 (APK sistem masih ada, bisa dipulihkan). */
+        val installedForUser0: Boolean = true,
+        val riskTier: RiskTier = RiskTier.AMAN,
+        val riskReason: String? = null,
+        /** Ukuran berkas APK (+split) nyata di disk; null = tidak terbaca. */
+        val apkSizeBytes: Long? = null,
+        /**
+         * Alasan label "Umum dicopot" (daftar terkurasi konservatif),
+         * atau null. Hanya terisi untuk aplikasi sistem yang tidak
+         * terlindungi dan tier-nya bukan TINGGI/TERKUNCI — daftar
+         * lindung + tier selalu menang atas label ini.
+         */
+        val bloatwareReason: String? = null,
+    )
+
+    /** Ukuran satu aplikasi: APK selalu diusahakan nyata; data/cache
+     *  hanya bila akses statistik penggunaan diberikan user. */
+    data class AppSize(
+        val apkBytes: Long?,
+        val dataBytes: Long?,
+        val cacheBytes: Long?,
+        val usageAccessGranted: Boolean,
     )
 
     data class AppDetailState(
@@ -61,61 +101,377 @@ object AppManager {
         "moe.shizuku.privileged.api",
         "com.android.keychain",
         "com.android.certinstaller",
+        "com.google.android.permissioncontroller",
+        "com.google.android.providers.media.module",
+        "com.android.providers.telephony",
+        "com.android.providers.contacts",
+        "com.android.bluetooth",
+        "com.android.nfc",
+        "com.android.documentsui",
+        "com.android.externalstorage",
+        "com.android.captiveportallogin",
+        "com.android.emergency",
+        "com.android.cellbroadcastreceiver",
+        "com.android.stk",
+        "com.android.carrierconfig",
+        "com.android.inputdevices",
+        "com.android.managedprovisioning",
     )
 
-    private fun shell(cmd: String): ShizukuCtl.ShellResult? = ShizukuCtl.execBlocking(cmd)
+    // sharedUserId yang menandakan komponen inti sistem.
+    private val SYSTEM_SHARED_UIDS = setOf(
+        "android.uid.system", "android.uid.phone", "android.uid.bluetooth",
+        "android.uid.nfc", "android.uid.shell",
+    )
+
+    // Semua perintah internal argv (tanpa shell): nama package adalah
+    // satu argumen utuh, tidak pernah ditafsirkan shell.
+    private fun shellArgv(vararg argv: String): ShizukuCtl.ShellResult? =
+        ShizukuCtl.execArgvBlocking(argv.toList(), ShizukuCtl.TIMEOUT_LONG_MS)
+
+    private val PACKAGE_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+    private val BUCKET_NAMES = setOf(
+        "active", "working_set", "frequent", "rare", "restricted", "never",
+    )
+
+    fun isValidPackage(pkg: String): Boolean = PACKAGE_REGEX.matches(pkg)
+
+    /**
+     * Daftar bloatware terkurasi KONSERVATIF (v0.8): hanya package
+     * pra-pasang yang dikenal luas sebagai bloatware, reversibel
+     * (aplikasi sistem, bisa install-existing), dan bukan komponen
+     * kritis/peran aktif. Label ini hanya petunjuk "umum dicopot" —
+     * tidak ada aksi otomatis/massal dari daftar ini; copot tetap per
+     * aplikasi dengan pratinjau+konfirmasi, dan daftar lindung +
+     * tier risiko selalu menang (label tidak tampil untuk yang
+     * terlindungi / tier TINGGI / TERKUNCI). Bila ragu, package tidak
+     * dimasukkan — daftar pendek yang aman lebih baik daripada
+     * panjang yang merusak HP orang.
+     */
+    private val CURATED_BLOATWARE: Map<String, String> = mapOf(
+        "com.google.android.music" to
+            "Play Musik — layanannya sudah ditutup Google, aplikasi sisa pra-pasang",
+        "com.google.android.videos" to
+            "Google TV/Film pra-pasang — jarang dipakai, bisa dipasang lagi dari Play Store",
+        "com.google.android.apps.tachyon" to
+            "Google Meet (Duo) lama pra-pasang — versi barunya terpisah di Play Store",
+        "com.google.android.apps.wellbeing" to
+            "Digital Wellbeing — pemantau waktu layar, tidak dibutuhkan fungsi HP lain",
+        "com.google.android.feedback" to
+            "Market Feedback Agent — pengirim laporan crash lama, tanpa fungsi pengguna",
+        "com.google.android.partnersetup" to
+            "Partner Setup — penyiapan mitra lama, tanpa fungsi pengguna",
+        "com.android.bookmarkprovider" to
+            "Bookmark Provider lama — sisa browser generasi lama",
+        "com.android.providers.partnerbookmarks" to
+            "Partner Bookmarks — bookmark promosi mitra pra-pasang",
+        "com.android.dreams.basic" to
+            "Screensaver bawaan (Daydream) — hiasan layar saat dicas",
+        "com.android.dreams.phototable" to
+            "Screensaver foto (Daydream) — hiasan layar saat dicas",
+        "com.android.egg" to
+            "Easter egg Android — mainan tersembunyi versi Android",
+        "com.facebook.katana" to
+            "Facebook pra-pasang dari pabrik — bisa dipasang lagi dari Play Store",
+        "com.facebook.system" to
+            "Facebook System — pendamping pra-pasang Facebook",
+        "com.facebook.appmanager" to
+            "Facebook App Manager — pengelola pra-pasang Facebook",
+        "com.facebook.services" to
+            "Facebook Services — layanan pendamping pra-pasang Facebook",
+        "com.miui.analytics" to
+            "MIUI Analytics — pengumpul statistik Xiaomi",
+        "com.miui.msa.global" to
+            "MSA Xiaomi — layanan iklan sistem MIUI/HyperOS",
+        "com.xiaomi.mipicks" to
+            "GetApps Xiaomi — toko aplikasi kedua pra-pasang",
+    )
+
+    /**
+     * Alasan label "Umum dicopot" untuk package ini, atau null.
+     * Syarat semua harus terpenuhi: ada di daftar terkurasi, aplikasi
+     * sistem (reversibel), tidak terlindungi, tier bukan
+     * TINGGI/TERKUNCI.
+     */
+    fun bloatwareReason(
+        pkg: String,
+        isSystem: Boolean,
+        protectedReason: String?,
+        riskTier: RiskTier,
+    ): String? {
+        if (!isSystem || protectedReason != null) return null
+        if (riskTier == RiskTier.TINGGI || riskTier == RiskTier.TERKUNCI) return null
+        return CURATED_BLOATWARE[pkg]
+    }
+
+    /**
+     * Peran kritis AKTIF saat ini: package -> alasan perlindungan.
+     * Dihitung dari keadaan perangkat sekarang (bukan daftar basi),
+     * tanpa izin baru: resolusi intent bawaan, Settings.Secure,
+     * Telephony/Telecom, WebView aktif, admin perangkat aktif, dan
+     * VPN always-on. Package VPN yang sedang aktif tapi bukan
+     * always-on tidak bisa diidentifikasi tanpa izin khusus, jadi
+     * tidak diklaim terdeteksi.
+     */
+    fun dynamicProtected(context: Context): Map<String, String> {
+        val out = mutableMapOf<String, String>()
+        fun protect(pkg: String?, reason: String) {
+            if (!pkg.isNullOrBlank() && pkg !in out) out[pkg] = reason
+        }
+        val pm = context.packageManager
+        fun resolvePkg(intent: Intent): String? = runCatching {
+            pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName
+        }.getOrNull()
+        protect(
+            resolvePkg(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)),
+            "Launcher bawaan",
+        )
+        protect(resolvePkg(Intent(Intent.ACTION_DIAL)), "Telepon bawaan")
+        protect(
+            resolvePkg(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))),
+            "Browser bawaan",
+        )
+        runCatching { Telephony.Sms.getDefaultSmsPackage(context) }
+            .getOrNull()?.let { protect(it, "SMS bawaan") }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            runCatching {
+                val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+                protect(tm?.defaultDialerPackage, "Dialer bawaan")
+            }
+        }
+        runCatching { WebView.getCurrentWebViewPackage()?.packageName }
+            .getOrNull()?.let { protect(it, "Penyedia WebView aktif") }
+        val resolver = context.contentResolver
+        fun secureString(key: String): String? =
+            runCatching { Settings.Secure.getString(resolver, key) }.getOrNull()
+        fun protectComponent(value: String?, reason: String) {
+            val cn = value?.let { ComponentName.unflattenFromString(it) }
+            protect(cn?.packageName ?: value?.substringBefore('/')?.takeIf { it.contains('.') }, reason)
+        }
+        protectComponent(secureString(Settings.Secure.DEFAULT_INPUT_METHOD), "Keyboard bawaan")
+        // Layanan aksesibilitas + pendengar notifikasi yang sedang aktif:
+        // daftar komponen dipisah ':' di Settings.Secure.
+        secureString(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.split(':')?.forEach { protectComponent(it, "Layanan aksesibilitas aktif") }
+        secureString("enabled_notification_listeners")
+            ?.split(':')?.forEach { protectComponent(it, "Pendengar notifikasi aktif") }
+        protectComponent(secureString("autofill_service"), "Layanan autofill bawaan")
+        protectComponent(secureString("voice_interaction_service"), "Asisten suara bawaan")
+        // VPN always-on: nama package-nya tercatat di Settings.Secure.
+        protect(secureString("always_on_vpn_app"), "VPN always-on aktif")
+        runCatching {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE)
+                as? DevicePolicyManager
+            dpm?.activeAdmins?.forEach { protect(it.packageName, "Admin perangkat aktif") }
+        }
+        return out
+    }
 
     /** Alasan perlindungan sebuah package, atau null bila boleh diubah. */
     fun protectedReason(context: Context, pkg: String): String? {
         if (pkg == context.packageName) return "Opt Mobileku sendiri"
         if (pkg in HARD_PROTECTED) return "Aplikasi inti sistem"
-        // Launcher bawaan (peran dinamis)
-        runCatching {
-            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-            val resolved = context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
-            if (resolved?.activityInfo?.packageName == pkg) return "Launcher bawaan"
-        }
-        // Keyboard bawaan (peran dinamis)
-        runCatching {
-            val ime = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-            if (ime != null && ime.startsWith("$pkg/")) return "Keyboard bawaan"
-        }
-        // Dialer bawaan (peran dinamis, API 23+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            runCatching {
-                val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-                if (tm?.defaultDialerPackage == pkg) return "Dialer bawaan"
-            }
-        }
-        return null
+        return dynamicProtected(context)[pkg]
     }
 
-    /** Muat daftar semua aplikasi (user + sistem). Berat — panggil dari IO. */
+    private fun protectedReason(
+        context: Context,
+        pkg: String,
+        dynamic: Map<String, String>,
+    ): String? = when {
+        pkg == context.packageName -> "Opt Mobileku sendiri"
+        pkg in HARD_PROTECTED -> "Aplikasi inti sistem"
+        else -> dynamic[pkg]
+    }
+
+    /**
+     * Gerbang inti daftar lindung. Mengembalikan hasil penolakan bila
+     * aksi ini dilarang untuk package terlindungi, atau null bila boleh
+     * jalan. Arah pemulihan (aktifkan, cairkan, izinkan, pulihkan)
+     * sengaja tetap boleh agar tidak ada keadaan terkunci tanpa jalan
+     * pulang; arah membatasi/menghapus yang ditolak di sini, di lapisan
+     * inti — bukan hanya disembunyikan UI.
+     */
+    private fun guardProtected(
+        context: Context,
+        pkg: String,
+        name: String,
+        recoveryDirection: Boolean,
+    ): TweakResult? {
+        if (recoveryDirection) return null
+        val reason = protectedReason(context, pkg) ?: return null
+        return result(context, name, false, "Dilindungi: $reason — aksi ditolak di lapisan inti")
+    }
+
+    /** Satu-satunya definisi "aktif" untuk daftar, detail, dan baca-balik. */
+    private fun isEnabledNow(context: Context, pkg: String, appInfo: ApplicationInfo?): Boolean {
+        val setting = runCatching {
+            context.packageManager.getApplicationEnabledSetting(pkg)
+        }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+        return setting != PackageManager.COMPONENT_ENABLED_STATE_DISABLED &&
+            setting != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER &&
+            setting != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED &&
+            (appInfo?.enabled ?: true)
+    }
+
+    private fun appInfoOrNull(context: Context, pkg: String): ApplicationInfo? =
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getApplicationInfo(
+                    pkg,
+                    PackageManager.ApplicationInfoFlags.of(
+                        PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong(),
+                    ),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getApplicationInfo(
+                    pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES,
+                )
+            }
+        }.getOrNull()
+
+    /**
+     * Muat daftar semua aplikasi (user + sistem), TERMASUK aplikasi
+     * sistem yang sudah tercopot untuk user 0
+     * (MATCH_UNINSTALLED_PACKAGES) agar tombol Pulihkan tetap
+     * terjangkau sesudah copot. Berat — panggil dari IO.
+     */
     suspend fun loadApps(context: Context): List<AppEntry> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
-        @Suppress("DEPRECATION")
-        val packages = runCatching { pm.getInstalledPackages(0) }.getOrDefault(emptyList())
+        val dynamic = dynamicProtected(context)
+        val packages = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledPackages(
+                    PackageManager.PackageInfoFlags.of(
+                        PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong(),
+                    ),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(PackageManager.MATCH_UNINSTALLED_PACKAGES)
+            }
+        }.getOrDefault(emptyList())
         packages.map { info ->
             val appInfo = info.applicationInfo
             val isSystem = appInfo != null &&
                 (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            val enabled = runCatching {
-                pm.getApplicationEnabledSetting(info.packageName)
-            }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT).let {
-                it != PackageManager.COMPONENT_ENABLED_STATE_DISABLED &&
-                    it != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER &&
-                    (appInfo?.enabled ?: true)
+            val installed = appInfo != null &&
+                (appInfo.flags and ApplicationInfo.FLAG_INSTALLED) != 0
+            val reason = protectedReason(context, info.packageName, dynamic)
+            val sharedUid = info.sharedUserId
+            val persistent = appInfo != null &&
+                (appInfo.flags and ApplicationInfo.FLAG_PERSISTENT) != 0
+            val (tier, riskReason) = when {
+                reason != null -> RiskTier.TERKUNCI to reason
+                sharedUid in SYSTEM_SHARED_UIDS ->
+                    RiskTier.TINGGI to "Berbagi UID sistem ($sharedUid)"
+                persistent -> RiskTier.TINGGI to "Proses persisten sistem"
+                isSystem -> RiskTier.SEDANG to "Aplikasi sistem — fitur lain bisa bergantung padanya"
+                else -> RiskTier.AMAN to null
             }
             AppEntry(
                 pkg = info.packageName,
                 label = runCatching { appInfo?.loadLabel(pm)?.toString() }
                     .getOrNull()?.takeIf { it.isNotBlank() } ?: info.packageName,
                 isSystem = isSystem,
-                enabled = enabled,
-                protectedReason = protectedReason(context, info.packageName),
+                enabled = installed && isEnabledNow(context, info.packageName, appInfo),
+                protectedReason = reason,
+                installedForUser0 = installed,
+                riskTier = tier,
+                riskReason = riskReason,
+                apkSizeBytes = apkSizeBytes(appInfo),
+                bloatwareReason = bloatwareReason(info.packageName, isSystem, reason, tier),
             )
         }.sortedWith(compareBy({ it.label.lowercase() }))
     }
+
+    // ---------- Ukuran aplikasi ----------
+
+    /**
+     * Ukuran berkas APK nyata (base + split) dari disk. Ini ukuran
+     * berkas pemasangan saja — bukan data/cache, dan tidak butuh izin
+     * apa pun. Null bila path tidak terbaca (jangan karang angka).
+     */
+    private fun apkSizeBytes(appInfo: ApplicationInfo?): Long? {
+        val base = appInfo?.sourceDir ?: return null
+        var total = 0L
+        var any = false
+        val paths = listOf(base) + (appInfo.splitSourceDirs?.toList() ?: emptyList())
+        for (path in paths) {
+            val len = runCatching { File(path).length() }.getOrDefault(0L)
+            if (len > 0L) {
+                total += len
+                any = true
+            }
+        }
+        return if (any) total else null
+    }
+
+    /**
+     * True bila user sudah memberi "Akses penggunaan" (Usage Access)
+     * ke Opt Mobileku di Pengaturan. Ini BUKAN izin manifest baru:
+     * aplikasi tidak mendeklarasikan PACKAGE_USAGE_STATS dan tidak
+     * memintanya diam-diam — tanpa akses ini, data/cache ditampilkan
+     * "tidak diketahui" dan user ditawari membuka pengaturannya.
+     */
+    fun hasUsageAccess(context: Context): Boolean = runCatching {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+            ?: return false
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName,
+            )
+        } else {
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName,
+            )
+        }
+        mode == AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
+
+    /** Buka Pengaturan > Akses penggunaan. False bila tidak terbuka. */
+    fun openUsageAccessSettings(context: Context): Boolean = runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrDefault(false)
+
+    /**
+     * Ukuran aplikasi untuk detail: APK dari berkas nyata; data +
+     * cache dari StorageStatsManager HANYA bila akses penggunaan
+     * diberikan (jalur sah Android untuk angka ini). Tanpa akses,
+     * data/cache null = "tidak diketahui", bukan tebakan.
+     */
+    suspend fun loadAppSize(context: Context, pkg: String): AppSize =
+        withContext(Dispatchers.IO) {
+            val apk = apkSizeBytes(appInfoOrNull(context, pkg))
+            val granted = hasUsageAccess(context)
+            if (!granted || !isValidPackage(pkg)) {
+                return@withContext AppSize(apk, null, null, granted)
+            }
+            val stats = runCatching {
+                val ssm = context.getSystemService(Context.STORAGE_STATS_SERVICE)
+                    as? StorageStatsManager ?: return@runCatching null
+                ssm.queryStatsForPackage(
+                    StorageManager.UUID_DEFAULT, pkg, Process.myUserHandle(),
+                )
+            }.getOrNull()
+            AppSize(
+                apkBytes = apk,
+                dataBytes = stats?.dataBytes,
+                cacheBytes = stats?.cacheBytes,
+                usageAccessGranted = true,
+            )
+        }
 
     // ---------- Baca status detail (read-back) ----------
 
@@ -130,21 +486,51 @@ object AppManager {
     }
 
     suspend fun loadDetail(pkg: String): AppDetailState = withContext(Dispatchers.IO) {
-        val bucket = shell("am get-standby-bucket $pkg")?.takeIf { it.ok }
+        if (!isValidPackage(pkg)) {
+            return@withContext AppDetailState(null, null, null, null, null)
+        }
+        val bucket = shellArgv("am", "get-standby-bucket", pkg)?.takeIf { it.ok }
             ?.output?.trim()?.lines()?.firstOrNull()?.trim()?.toIntOrNull()
-        val doze = shell("dumpsys deviceidle whitelist")?.takeIf { it.ok }?.output
+        val dozeResult = shellArgv("dumpsys", "deviceidle", "whitelist")?.takeIf { it.ok }
+        val dozeFound = dozeResult?.output
             ?.lines()?.map { it.trim().removePrefix("system-excidle,").removePrefix("user,") }
             ?.any { it == pkg || it.endsWith(",$pkg") || it == "user,$pkg" }
-        val appops = shell("cmd appops get $pkg RUN_ANY_IN_BACKGROUND")?.takeIf { it.ok }?.output
-        val bgIgnored = appops?.let {
-            it.contains("ignore", ignoreCase = true) && !it.contains("No operations", ignoreCase = true)
+        // Output terpotong + tidak ketemu = tidak diketahui, bukan "tidak".
+        val doze = if (dozeFound == false && dozeResult?.truncated == true) null else dozeFound
+        fun appopIgnored(op: String): Boolean? {
+            val out = shellArgv("cmd", "appops", "get", pkg, op)?.takeIf { it.ok }?.output
+                ?: return null
+            if (out.contains("No operations", ignoreCase = true)) return false
+            return out.contains("ignore", ignoreCase = true)
         }
-        val installed0 = shell("cmd package list packages --user 0 $pkg")?.takeIf { it.ok }?.output
+        // Dua op yang ditulis aksi Batasi Background harus dua-duanya
+        // terbaca; satu saja gagal baca = status tidak diketahui.
+        val bgAny = appopIgnored("RUN_ANY_IN_BACKGROUND")
+        val bgRun = appopIgnored("RUN_IN_BACKGROUND")
+        val bgIgnored = if (bgAny == null || bgRun == null) null else (bgAny || bgRun)
+        val installed0 = shellArgv("cmd", "package", "list", "packages", "--user", "0", pkg)?.takeIf { it.ok }?.output
             ?.lines()?.any { it.trim() == "package:$pkg" }
         // Status suspend tidak punya query list yang stabil antar OEM;
-        // cek lewat dumpsys package, cari "suspended=true" di blok user 0.
-        val suspended = shell("dumpsys package $pkg")?.takeIf { it.ok }?.output
-            ?.contains("suspended=true")
+        // cek lewat dumpsys package, HANYA di blok "User 0:" — blok user
+        // lain (profil kerja/kloning) tidak boleh menentukan status ini.
+        // Blok tidak ditemukan / output terpotong = tidak diketahui.
+        val dumpResult = shellArgv("dumpsys", "package", pkg)?.takeIf { it.ok }
+        val suspended = dumpResult?.output?.let { out ->
+            val startIdx = out.indexOf("User 0:")
+            if (startIdx < 0) {
+                null
+            } else {
+                val rest = out.substring(startIdx)
+                val nextUser = Regex("\\n\\s*User \\d+:").find(rest, 1)?.range?.first
+                val block = if (nextUser != null) rest.substring(0, nextUser) else rest
+                when {
+                    block.contains("suspended=true") -> true
+                    block.contains("suspended=false") -> false
+                    dumpResult.truncated -> null
+                    else -> null
+                }
+            }
+        }
         AppDetailState(
             bucketLabel = bucket?.let { bucketLabelFromCode(it) },
             dozeWhitelisted = doze,
@@ -162,25 +548,37 @@ object AppManager {
     }
 
     suspend fun setStandbyBucket(context: Context, pkg: String, bucket: String, bucketLabel: String): TweakResult =
-        withContext(Dispatchers.IO) {
+        ShizukuCtl.serialized { withContext(Dispatchers.IO) {
             val name = "Bucket standby $pkg → $bucketLabel"
-            val r = shell("am set-standby-bucket $pkg $bucket")
+            if (!isValidPackage(pkg) || bucket !in BUCKET_NAMES) {
+                return@withContext result(context, name, false, "Package/bucket tidak sah — ditolak")
+            }
+            guardProtected(
+                context, pkg, name,
+                recoveryDirection = bucket in setOf("active", "working_set", "frequent"),
+            )?.let { return@withContext it }
+            val r = shellArgv("am", "set-standby-bucket", pkg, bucket)
                 ?: return@withContext result(context, name, false, "Shizuku belum siap")
-            val back = shell("am get-standby-bucket $pkg")?.output?.trim()?.lines()?.firstOrNull()?.trim()
+            val back = shellArgv("am", "get-standby-bucket", pkg)?.output?.trim()?.lines()?.firstOrNull()?.trim()
             val backCode = back?.toIntOrNull()
             val ok = r.ok && backCode != null &&
                 bucketLabelFromCode(backCode).startsWith(bucketLabel.substringBefore(" ("))
             result(
                 context, name, ok,
-                if (ok) "Terbaca balik: ${bucketLabelFromCode(backCode!!)}"
+                if (ok) "Terbaca balik: ${bucketLabelFromCode(backCode!!)} (sistem bisa menggeser bucket lagi menurut statistik pemakaian)"
                 else "Terbaca balik: ${back ?: "gagal baca"} (exit ${r.exitCode})",
             )
-        }
+        } }
 
     suspend fun setDozeWhitelist(context: Context, pkg: String, add: Boolean): TweakResult =
-        withContext(Dispatchers.IO) {
+        ShizukuCtl.serialized { withContext(Dispatchers.IO) {
             val name = "Whitelist Doze $pkg → ${if (add) "ditambah" else "dicabut"}"
-            val r = shell("dumpsys deviceidle whitelist ${if (add) "+" else "-"}$pkg")
+            if (!isValidPackage(pkg)) {
+                return@withContext result(context, name, false, "Nama package tidak sah — ditolak")
+            }
+            guardProtected(context, pkg, name, recoveryDirection = add)
+                ?.let { return@withContext it }
+            val r = shellArgv("dumpsys", "deviceidle", "whitelist", (if (add) "+" else "-") + pkg)
                 ?: return@withContext result(context, name, false, "Shizuku belum siap")
             val detail = loadDetail(pkg)
             val ok = r.ok && detail.dozeWhitelisted == add
@@ -188,77 +586,241 @@ object AppManager {
                 context, name, ok,
                 if (ok) "Terbaca balik ✓" else "Terbaca balik: whitelist=${detail.dozeWhitelisted} — sebagian entri sistem memang tidak bisa dicabut",
             )
-        }
+        } }
 
     suspend fun setBackgroundIgnored(context: Context, pkg: String, ignore: Boolean): TweakResult =
-        withContext(Dispatchers.IO) {
+        ShizukuCtl.serialized { withContext(Dispatchers.IO) {
             val name = "Background $pkg → ${if (ignore) "dibatasi" else "diizinkan"}"
+            if (!isValidPackage(pkg)) {
+                return@withContext result(context, name, false, "Nama package tidak sah — ditolak")
+            }
+            guardProtected(context, pkg, name, recoveryDirection = !ignore)
+                ?.let { return@withContext it }
             val mode = if (ignore) "ignore" else "allow"
-            val r1 = shell("cmd appops set $pkg RUN_ANY_IN_BACKGROUND $mode")
+            val r1 = shellArgv("cmd", "appops", "set", pkg, "RUN_ANY_IN_BACKGROUND", mode)
                 ?: return@withContext result(context, name, false, "Shizuku belum siap")
-            shell("cmd appops set $pkg RUN_IN_BACKGROUND $mode")
+            val r2 = shellArgv("cmd", "appops", "set", pkg, "RUN_IN_BACKGROUND", mode)
             val detail = loadDetail(pkg)
-            val ok = r1.ok && detail.backgroundIgnored == ignore
+            val ok = r1.ok && r2?.ok == true && detail.backgroundIgnored == ignore
             result(context, name, ok, if (ok) "Terbaca balik ✓" else "Terbaca balik tidak cocok (appops=${detail.backgroundIgnored})")
-        }
+        } }
 
-    suspend fun forceStop(context: Context, pkg: String): TweakResult = withContext(Dispatchers.IO) {
+    suspend fun forceStop(context: Context, pkg: String): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
         val name = "Paksa berhenti $pkg"
-        val r = shell("am force-stop $pkg")
+        if (!isValidPackage(pkg)) {
+            return@withContext result(context, name, false, "Nama package tidak sah — ditolak")
+        }
+        guardProtected(context, pkg, name, recoveryDirection = false)
+            ?.let { return@withContext it }
+        val r = shellArgv("am", "force-stop", pkg)
             ?: return@withContext result(context, name, false, "Shizuku belum siap")
-        result(context, name, r.ok, if (r.ok) "Aplikasi dihentikan" else "Gagal (exit ${r.exitCode})")
-    }
+        // Tidak ada baca-balik proses yang stabil antar OEM (nama proses
+        // bisa beda dari package): label jujur "perintah terkirim".
+        result(
+            context, name, r.ok,
+            if (r.ok) "Perintah terkirim — aplikasi dihentikan sekarang, sistem bisa menjalankannya lagi nanti"
+            else "Gagal (exit ${r.exitCode})",
+        )
+    } }
 
     suspend fun setSuspended(context: Context, pkg: String, suspend: Boolean): TweakResult =
-        withContext(Dispatchers.IO) {
+        ShizukuCtl.serialized { withContext(Dispatchers.IO) {
             val name = if (suspend) "Bekukan (suspend) $pkg" else "Cairkan (unsuspend) $pkg"
-            val r = shell("pm ${if (suspend) "suspend" else "unsuspend"} --user 0 $pkg")
+            if (!isValidPackage(pkg)) {
+                return@withContext result(context, name, false, "Nama package tidak sah — ditolak")
+            }
+            guardProtected(context, pkg, name, recoveryDirection = !suspend)
+                ?.let { return@withContext it }
+            val r = shellArgv("pm", if (suspend) "suspend" else "unsuspend", "--user", "0", pkg)
                 ?: return@withContext result(context, name, false, "Shizuku belum siap")
             val detail = loadDetail(pkg)
             val ok = r.ok && detail.suspended == suspend
             result(context, name, ok, if (ok) "Terbaca balik ✓" else "Perintah jalan (exit ${r.exitCode}), baca-balik suspend=${detail.suspended}")
-        }
+        } }
 
     suspend fun setEnabled(context: Context, pkg: String, enable: Boolean): TweakResult =
-        withContext(Dispatchers.IO) {
+        ShizukuCtl.serialized { withContext(Dispatchers.IO) {
             val name = if (enable) "Aktifkan $pkg" else "Nonaktifkan $pkg"
-            val r = (if (enable) shell("pm enable --user 0 $pkg") else shell("pm disable-user --user 0 $pkg"))
-                ?: return@withContext result(context, name, false, "Shizuku belum siap")
-            val nowEnabled = runCatching {
-                context.packageManager.getApplicationEnabledSetting(pkg)
-            }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT).let {
-                it != PackageManager.COMPONENT_ENABLED_STATE_DISABLED &&
-                    it != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+            if (!isValidPackage(pkg)) {
+                return@withContext result(context, name, false, "Nama package tidak sah — ditolak")
             }
+            guardProtected(context, pkg, name, recoveryDirection = enable)
+                ?.let { return@withContext it }
+            val r = (if (enable) shellArgv("pm", "enable", "--user", "0", pkg) else shellArgv("pm", "disable-user", "--user", "0", pkg))
+                ?: return@withContext result(context, name, false, "Shizuku belum siap")
+            val nowEnabled = isEnabledNow(context, pkg, appInfoOrNull(context, pkg))
             val ok = r.ok && nowEnabled == enable
             result(context, name, ok, if (ok) "Terbaca balik ✓" else "Terbaca balik enabled=$nowEnabled (exit ${r.exitCode})")
-        }
+        } }
 
-    suspend fun uninstallUser0(context: Context, pkg: String): TweakResult = withContext(Dispatchers.IO) {
+    suspend fun uninstallUser0(context: Context, pkg: String): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
         val name = "Copot untuk user ini $pkg"
-        val r = shell("pm uninstall -k --user 0 $pkg")
+        if (!isValidPackage(pkg)) {
+            return@withContext result(context, name, false, "Nama package tidak sah — ditolak")
+        }
+        guardProtected(context, pkg, name, recoveryDirection = false)
+            ?.let { return@withContext it }
+        // install-existing HANYA bisa memulihkan aplikasi sistem.
+        // Aplikasi pengguna yang dicopot hilang permanen dari sini,
+        // jadi jalur ini menolaknya — copot aplikasi pengguna lewat
+        // Pengaturan Android agar akibatnya jelas di sana.
+        val info = appInfoOrNull(context, pkg)
+        val isSystem = info != null &&
+            (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        if (!isSystem) {
+            return@withContext result(
+                context, name, false,
+                "Ditolak: ini bukan aplikasi sistem — dicopot dari sini tidak bisa " +
+                    "dipulihkan dengan install-existing. Copot lewat Pengaturan Android bila memang mau.",
+            )
+        }
+        val r = shellArgv("pm", "uninstall", "-k", "--user", "0", pkg)
             ?: return@withContext result(context, name, false, "Shizuku belum siap")
         val detail = loadDetail(pkg)
         val ok = r.ok && detail.installedForUser0 == false
         result(
             context, name, ok,
-            if (ok) "Terbaca balik: sudah tidak terpasang untuk user 0 ✓ (bisa dipulihkan)"
+            if (ok) "Terbaca balik: tercopot untuk user 0 ✓ — APK sistem tetap ada, data dipertahankan (-k), bisa dipulihkan dari daftar Tercopot"
             else "Terbaca balik installed=${detail.installedForUser0} (exit ${r.exitCode}): ${r.output.take(100)}",
+        )
+    } }
+
+    /**
+     * Inti install-existing satu aplikasi (pemanggil memegang
+     * serialisasi aksi). Verifikasi baca-balik ramping: daftar package
+     * user 0 harus memuat package ini — perintah yang sama yang
+     * dipakai loadDetail untuk status terpasang.
+     */
+    private fun installExistingCore(context: Context, pkg: String): TweakResult {
+        val name = "Pulihkan (install-existing) $pkg"
+        if (!isValidPackage(pkg)) {
+            return result(context, name, false, "Nama package tidak sah — ditolak")
+        }
+        // Arah pemulihan: daftar lindung tidak menghalangi. Tapi
+        // install-existing hanya bekerja untuk aplikasi sistem yang
+        // APK-nya masih ada; selain itu katakan terus terang.
+        val info = appInfoOrNull(context, pkg)
+        val isSystem = info != null &&
+            (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        if (!isSystem) {
+            return result(
+                context, name, false,
+                "Tidak bisa dipulihkan dari sini: package ini bukan aplikasi sistem " +
+                    "yang tercopot (APK-nya tidak ada di sistem) — pasang ulang dari sumber aslinya.",
+            )
+        }
+        val r = shellArgv("cmd", "package", "install-existing", "--user", "0", pkg)
+            ?: return result(context, name, false, "Shizuku belum siap")
+        val installed = shellArgv("cmd", "package", "list", "packages", "--user", "0", pkg)
+            ?.takeIf { it.ok }?.output
+            ?.lines()?.any { it.trim() == "package:$pkg" }
+        val ok = installed == true
+        return result(
+            context, name, ok,
+            if (ok) "Terbaca balik: terpasang lagi untuk user 0 ✓"
+            else "Terbaca balik installed=$installed (exit ${r.exitCode}): ${r.output.take(100)}",
         )
     }
 
-    suspend fun installExisting(context: Context, pkg: String): TweakResult = withContext(Dispatchers.IO) {
-        val name = "Pulihkan (install-existing) $pkg"
-        val r = shell("cmd package install-existing --user 0 $pkg")
-            ?: return@withContext result(context, name, false, "Shizuku belum siap")
-        val detail = loadDetail(pkg)
-        val ok = detail.installedForUser0 == true
-        result(
-            context, name, ok,
-            if (ok) "Terbaca balik: terpasang lagi untuk user 0 ✓"
-            else "Terbaca balik installed=${detail.installedForUser0} (exit ${r.exitCode}): ${r.output.take(100)}",
-        )
+    suspend fun installExisting(context: Context, pkg: String): TweakResult =
+        ShizukuCtl.serialized { withContext(Dispatchers.IO) { installExistingCore(context, pkg) } }
+
+    /**
+     * Pulihkan massal daftar tercopot (v0.8): install-existing per
+     * aplikasi dari daftar yang sudah dipratinjau + dikonfirmasi user,
+     * hasil per butir, dalam satu serialisasi aksi. Shizuku mati di
+     * tengah = butir sisanya dilaporkan tidak dijalankan, bukan sukses
+     * palsu. Daftar kosong / duplikat dibersihkan di sini juga.
+     */
+    suspend fun restoreAllUninstalled(
+        context: Context,
+        pkgs: List<String>,
+    ): List<TweakResult> = ShizukuCtl.serialized {
+        withContext(Dispatchers.IO) {
+            val targets = pkgs.distinct()
+            if (targets.isEmpty()) {
+                return@withContext listOf(
+                    TweakResult("Pulihkan massal tercopot", false, "Daftar kosong — tidak ada yang dipulihkan"),
+                )
+            }
+            val out = mutableListOf<TweakResult>()
+            for (pkg in targets) {
+                if (!ShizukuCtl.isReady()) {
+                    out += TweakResult(
+                        "Pulihkan (install-existing) $pkg", false,
+                        "Tidak dijalankan — Shizuku belum siap/terputus di tengah pulihkan massal",
+                    )
+                    continue
+                }
+                out += runCatching { installExistingCore(context, pkg) }.getOrElse {
+                    TweakResult(
+                        "Pulihkan (install-existing) $pkg", false,
+                        "Error: ${it.message} — tidak terverifikasi",
+                    )
+                }
+            }
+            OptStore.addLog(
+                context,
+                "Pulihkan massal tercopot: ${out.count { it.success }}/${out.size} aplikasi kembali",
+            )
+            out
+        }
     }
+
+    /**
+     * Compile speed-profile satu aplikasi (v0.8):
+     * `cmd package compile -m speed-profile -f <pkg>` sebagai argv,
+     * timeout panjang. Jinak untuk aplikasi terlindungi (tidak
+     * mengubah keadaan aplikasi), tapi aplikasi tercopot ditolak.
+     * Hasil jujur dari exit + output; tidak ada klaim performa —
+     * Android sendiri yang memutuskan profil dipakai atau tidak.
+     */
+    suspend fun compileSpeedProfile(context: Context, pkg: String): TweakResult =
+        ShizukuCtl.serialized {
+            withContext(Dispatchers.IO) {
+                val name = "Compile speed-profile $pkg"
+                if (!isValidPackage(pkg)) {
+                    return@withContext result(context, name, false, "Nama package tidak sah — ditolak")
+                }
+                val info = appInfoOrNull(context, pkg)
+                val installed = info != null &&
+                    (info.flags and ApplicationInfo.FLAG_INSTALLED) != 0
+                if (!installed) {
+                    return@withContext result(
+                        context, name, false,
+                        "Ditolak: aplikasi tercopot untuk user ini (atau tidak dikenal) — " +
+                            "pulihkan dulu dari daftar Tercopot bila mau mengompilasinya.",
+                    )
+                }
+                val r = ShizukuCtl.execArgvBlocking(
+                    listOf("cmd", "package", "compile", "-m", "speed-profile", "-f", pkg),
+                    ShizukuCtl.TIMEOUT_COMPILE_MS,
+                ) ?: return@withContext result(context, name, false, "Shizuku belum siap")
+                val out = r.output.trim().replace(Regex("\\s+"), " ").take(200)
+                when {
+                    r.timedOut -> result(
+                        context, name, false,
+                        "Timeout sesudah ${ShizukuCtl.TIMEOUT_COMPILE_MS / 1000} detik — " +
+                            "proses compile dihentikan; hasilnya tidak terverifikasi. " +
+                            "Coba lagi saat HP dicas dan tidak dipakai.",
+                    )
+                    r.binderDead -> result(
+                        context, name, false,
+                        "Shizuku terputus di tengah compile — hasil tidak terverifikasi.",
+                    )
+                    r.ok -> result(
+                        context, name, true,
+                        "Selesai (exit 0${if (out.isNotEmpty()) ": $out" else ""}). " +
+                            "Android memakai profil ini menurut keputusannya sendiri; " +
+                            "aplikasi ini tidak mengklaim kenaikan performa tertentu.",
+                    )
+                    else -> result(
+                        context, name, false,
+                        "Gagal (exit ${r.exitCode}${if (out.isNotEmpty()) ": $out" else ""})",
+                    )
+                }
+            }
+        }
 
     // ================= v0.4 — Profil per aplikasi =================
     // Profil = kumpulan tiga knob yang sudah ada sejak v0.2 (bucket
@@ -283,12 +845,26 @@ object AppManager {
         else -> null
     }
 
-    private suspend fun ensureProfileSnapshot(context: Context, pkg: String) {
-        if (OptStore.getProfileSnapshot(context, pkg) != null) return
-        val bucketCode = shell("am get-standby-bucket $pkg")?.takeIf { it.ok }
+    /**
+     * Pastikan snapshot trio asal ada dan terverifikasi. False = salah
+     * satu keadaan asal tidak terbaca atau snapshot gagal disimpan:
+     * profil TIDAK boleh diterapkan (fail-closed), karena Lepas Profil
+     * tidak akan punya jalan pulang yang jujur.
+     */
+    private suspend fun ensureProfileSnapshot(context: Context, pkg: String): Boolean {
+        if (OptStore.getProfileSnapshot(context, pkg) != null) return true
+        if (OptStore.profileSnapshotCorrupt(context)) return false
+        val bucketCode = shellArgv("am", "get-standby-bucket", pkg)?.takeIf { it.ok }
             ?.output?.trim()?.lines()?.firstOrNull()?.trim()?.toIntOrNull()
         val detail = loadDetail(pkg)
-        OptStore.saveProfileSnapshotOnce(context, pkg, bucketCode, detail.dozeWhitelisted, detail.backgroundIgnored)
+        if (bucketCode == null || detail.dozeWhitelisted == null ||
+            detail.backgroundIgnored == null
+        ) {
+            return false
+        }
+        return OptStore.saveProfileSnapshotOnce(
+            context, pkg, bucketCode, detail.dozeWhitelisted, detail.backgroundIgnored,
+        )
     }
 
     private suspend fun applyProfileBundle(context: Context, pkg: String, profile: String): List<TweakResult> =
@@ -298,7 +874,7 @@ object AppManager {
                 setDozeWhitelist(context, pkg, true),
                 setBackgroundIgnored(context, pkg, false),
             )
-            else -> listOf( // TIDUR
+            else -> listOf( // TIDUR (sudah divalidasi pemanggil)
                 setStandbyBucket(context, pkg, "restricted", "Dibatasi"),
                 setDozeWhitelist(context, pkg, false),
                 setBackgroundIgnored(context, pkg, true),
@@ -306,15 +882,34 @@ object AppManager {
         }
 
     suspend fun applyProfile(context: Context, pkg: String, profile: String): List<TweakResult> =
-        withContext(Dispatchers.IO) {
+        ShizukuCtl.serialized { withContext(Dispatchers.IO) {
+            if (!isValidPackage(pkg) || profile !in setOf(PROFILE_GAME, PROFILE_TIDUR)) {
+                return@withContext listOf(
+                    result(context, "Profil $pkg", false, "Package/profil tidak sah — ditolak"),
+                )
+            }
             protectedReason(context, pkg)?.let {
                 return@withContext listOf(result(context, "Profil $pkg", false, "Dilindungi: $it"))
             }
-            ensureProfileSnapshot(context, pkg)
-            val results = applyProfileBundle(context, pkg, profile)
+            if (!ensureProfileSnapshot(context, pkg)) {
+                return@withContext listOf(
+                    result(
+                        context, "Profil $pkg", false,
+                        "Dibatalkan: keadaan asal (bucket/Doze/background) tidak terbaca lengkap " +
+                            "atau snapshot gagal disimpan — tidak ada yang diubah (fail-closed)",
+                    ),
+                )
+            }
+            val results = applyProfileBundle(context, pkg, profile).toMutableList()
             if (results.all { it.success }) {
-                OptStore.setAppProfile(context, pkg, profile)
-                OptStore.addLog(context, "Profil $profile diterapkan ke $pkg ✓ (3/3)")
+                if (OptStore.setAppProfile(context, pkg, profile)) {
+                    OptStore.addLog(context, "Profil $profile diterapkan ke $pkg ✓ (3/3)")
+                } else {
+                    results += result(
+                        context, "Penanda profil $pkg", false,
+                        "Profil diterapkan tapi penanda gagal disimpan — periksa tab Aplikasi",
+                    )
+                }
             } else {
                 OptStore.addLog(
                     context,
@@ -322,34 +917,83 @@ object AppManager {
                 )
             }
             results
-        }
+        } }
 
-    /** Lepas profil: pulihkan trio dari snapshot profil, lalu cabut penanda. */
+    /**
+     * Lepas profil: pulihkan trio dari snapshot profil. Penanda hanya
+     * dicabut bila pemulihan penuh sukses; kegagalan/ketidaktahuan
+     * dilaporkan per butir dan penanda dipertahankan agar jalan pulang
+     * tidak hilang diam-diam. Profil di luar cakupan Pulihkan Semua.
+     */
     suspend fun removeProfile(context: Context, pkg: String): List<TweakResult> =
-        withContext(Dispatchers.IO) {
+        ShizukuCtl.serialized { withContext(Dispatchers.IO) {
             val results = mutableListOf<TweakResult>()
+            if (!isValidPackage(pkg)) {
+                return@withContext listOf(
+                    result(context, "Lepas profil $pkg", false, "Nama package tidak sah — ditolak"),
+                )
+            }
             val snap = OptStore.getProfileSnapshot(context, pkg)
             if (snap == null) {
-                results += result(context, "Lepas profil $pkg", true, "Tidak ada snapshot trio — hanya penanda profil yang dicabut")
-            } else {
-                val (bucketCode, doze, bg) = snap
-                if (bucketCode != null) {
-                    val nl = bucketNameLabel(bucketCode)
-                    if (nl != null) results += setStandbyBucket(context, pkg, nl.first, nl.second)
-                    else results += result(context, "Pulihkan bucket $pkg", false, "Kode bucket asal ($bucketCode) tidak dikenal")
-                }
-                if (doze != null) results += setDozeWhitelist(context, pkg, doze)
-                if (bg != null) results += setBackgroundIgnored(context, pkg, bg)
-                if (results.isEmpty()) {
-                    results += result(context, "Lepas profil $pkg", true, "Snapshot trio kosong — tidak ada yang perlu dipulihkan")
-                }
+                results += result(
+                    context, "Lepas profil $pkg", false,
+                    if (OptStore.profileSnapshotCorrupt(context)) {
+                        "Snapshot trio rusak/terkarantina — tidak bisa dipulihkan otomatis; " +
+                            "penanda profil dipertahankan"
+                    } else {
+                        "Tidak ada snapshot trio — keadaan asal tidak diketahui, tidak bisa " +
+                            "dipulihkan otomatis; penanda profil dipertahankan"
+                    },
+                )
+                return@withContext results
             }
-            OptStore.setAppProfile(context, pkg, null)
+            val (bucketCode, doze, bg) = snap
+            if (bucketCode != null) {
+                val nl = bucketNameLabel(bucketCode)
+                if (nl != null) results += setStandbyBucket(context, pkg, nl.first, nl.second)
+                else results += result(context, "Pulihkan bucket $pkg", false, "Kode bucket asal ($bucketCode) tidak dikenal")
+            } else {
+                results += result(
+                    context, "Pulihkan bucket $pkg", false,
+                    "Bucket asal tidak tercatat di snapshot lama — tidak bisa dipulihkan otomatis",
+                )
+            }
+            if (doze != null) {
+                results += setDozeWhitelist(context, pkg, doze)
+            } else {
+                results += result(
+                    context, "Pulihkan whitelist Doze $pkg", false,
+                    "Keadaan asal tidak tercatat di snapshot lama — tidak bisa dipulihkan otomatis",
+                )
+            }
+            if (bg != null) {
+                results += setBackgroundIgnored(context, pkg, bg)
+            } else {
+                results += result(
+                    context, "Pulihkan background $pkg", false,
+                    "Keadaan asal tidak tercatat di snapshot lama — tidak bisa dipulihkan otomatis",
+                )
+            }
+            if (results.all { it.success }) {
+                if (OptStore.setAppProfile(context, pkg, null)) {
+                    OptStore.addLog(context, "Profil $pkg dilepas, trio kembali ke asal ✓")
+                } else {
+                    results += result(
+                        context, "Penanda profil $pkg", false,
+                        "Trio pulih tapi penanda gagal dicabut — coba lagi",
+                    )
+                }
+            } else {
+                OptStore.addLog(
+                    context,
+                    "Lepas profil $pkg SEBAGIAN (${results.count { it.success }}/${results.size}) — penanda dipertahankan",
+                )
+            }
             results
-        }
+        } }
 
     /** Terapkan ulang semua profil tersimpan sekaligus (mis. sesudah restart HP). */
-    suspend fun applyAllProfiles(context: Context): List<TweakResult> = withContext(Dispatchers.IO) {
+    suspend fun applyAllProfiles(context: Context): List<TweakResult> = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
         val profiles = OptStore.getAllAppProfiles(context)
         if (profiles.isEmpty()) {
             return@withContext listOf(
@@ -358,11 +1002,21 @@ object AppManager {
         }
         val out = mutableListOf<TweakResult>()
         for ((pkg, profile) in profiles.toSortedMap()) {
+            if (!isValidPackage(pkg) || profile !in setOf(PROFILE_GAME, PROFILE_TIDUR)) {
+                out += TweakResult("Profil $profile $pkg", false, "Package/profil tidak sah — dilewati")
+                continue
+            }
             if (protectedReason(context, pkg) != null) {
                 out += TweakResult("Profil $profile $pkg", false, "Dilindungi — dilewati")
                 continue
             }
-            ensureProfileSnapshot(context, pkg)
+            if (!ensureProfileSnapshot(context, pkg)) {
+                out += TweakResult(
+                    "Profil $profile $pkg", false,
+                    "Dibatalkan: keadaan asal tidak terbaca lengkap/snapshot gagal (fail-closed)",
+                )
+                continue
+            }
             val rs = applyProfileBundle(context, pkg, profile)
             val okCount = rs.count { it.success }
             out += TweakResult(
@@ -372,5 +1026,5 @@ object AppManager {
         }
         OptStore.addLog(context, "Terapkan ulang semua profil: ${out.count { it.success }}/${out.size} aplikasi penuh")
         out
-    }
+    } }
 }
