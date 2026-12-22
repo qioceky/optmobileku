@@ -98,11 +98,12 @@ fun ComfortSection(
     Box(modifier) {
     NeoAccordion(
         title = L10n.s(R.string.comfort_kenyamanan_layar_notifikasi_4394e5),
+        icon = OptIcons.Sun,
         expanded = comfortOpen,
         onToggle = { comfortOpen = !comfortOpen },
     ) {
     NeoCard {
-        Text(L10n.s(R.string.comfort_batas_waktu_layar_ee9e30), fontWeight = FontWeight.Bold, fontSize = OptType.title)
+        NeoSubTitle(OptIcons.Clock, L10n.s(R.string.comfort_batas_waktu_layar_ee9e30))
         Text(
             L10n.s(R.string.comfort_layar_mati_sendiri_sesudah_382507, FeatureLogic.screenOffLabel(s?.screenOffTimeout), if (s == null && !ready) L10n.s(R.string.misc_aktifkan_shizuku_dulu_fac32e) else ""),
             color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
@@ -131,6 +132,7 @@ fun ComfortSection(
         NeoDivider()
         Spacer(Modifier.height(OptSpace.md))
         ComfortToggle(
+            icon = OptIcons.Sun,
             title = L10n.s(R.string.comfort_tetap_menyala_saat_dicas_f4b9a6),
             desc = L10n.s(R.string.comfort_layar_tidak_mati_selama_cc186c),
             on = s?.stayOnWhilePlugged,
@@ -146,6 +148,7 @@ fun ComfortSection(
         NeoDivider()
         Spacer(Modifier.height(OptSpace.md))
         ComfortToggle(
+            icon = OptIcons.Bell,
             title = L10n.s(R.string.comfort_notifikasi_melayang_heads_up_8c845d),
             desc = L10n.s(R.string.comfort_notifikasi_penting_melayang_di_283c4e),
             on = s?.headsUpEnabled,
@@ -161,6 +164,7 @@ fun ComfortSection(
         NeoDivider()
         Spacer(Modifier.height(OptSpace.md))
         ComfortToggle(
+            icon = OptIcons.Rotate,
             title = L10n.s(R.string.comfort_rotasi_otomatis_4fe562),
             desc = L10n.s(R.string.comfort_layar_berputar_mengikuti_arah_05c79b),
             on = s?.rotationEnabled,
@@ -176,6 +180,7 @@ fun ComfortSection(
         NeoDivider()
         Spacer(Modifier.height(OptSpace.md))
         ComfortToggle(
+            icon = OptIcons.Sun,
             title = L10n.s(R.string.comfort_kecerahan_adaptif_7aae74),
             desc = L10n.s(R.string.comfort_kecerahan_layar_menyesuaikan_cahaya_c213ff),
             on = s?.adaptiveBrightness,
@@ -199,6 +204,7 @@ fun ComfortSection(
 
 @Composable
 private fun ComfortToggle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     desc: String,
     on: Boolean?,
@@ -206,6 +212,8 @@ private fun ComfortToggle(
     onChange: (Boolean) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        NeoIconBox(icon)
+        Spacer(Modifier.width(OptSpace.md))
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = OptType.title)
             Text(

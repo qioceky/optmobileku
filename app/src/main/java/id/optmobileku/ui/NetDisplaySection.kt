@@ -142,11 +142,11 @@ fun NetDisplaySection(
     ResultsCard(busy = busy, results = results)
 
     // ---------------- JARINGAN ----------------
-    NeoSectionTitle(L10n.s(R.string.net_jaringan_5ae5f9), modifier = jaringanModifier)
+    NeoSectionTitle(L10n.s(R.string.net_jaringan_5ae5f9), modifier = jaringanModifier, icon = OptIcons.Globe)
     Spacer(Modifier.height(OptSpace.sm))
 
     NeoCard {
-        Text(L10n.s(R.string.opt_dns_pribadi_954e78), fontWeight = FontWeight.Bold, fontSize = OptType.title)
+        NeoSubTitle(OptIcons.Globe, L10n.s(R.string.opt_dns_pribadi_954e78))
         Text(
             if (s == null) {
                 L10n.s(R.string.net_mode_saat_ini_belum_103f0c, if (ready) L10n.s(R.string.misc_sedang_membaca_8721bd) else L10n.s(R.string.misc_aktifkan_shizuku_dulu_fac32e))
@@ -208,7 +208,7 @@ fun NetDisplaySection(
             color = Muted, fontSize = OptType.secondary, fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(OptSpace.sm))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             id.optmobileku.core.FeatureLogic.DNS_PRESETS.forEach { (label, host) ->
                 NeoChip(
                     label = label,
@@ -227,6 +227,7 @@ fun NetDisplaySection(
         Spacer(Modifier.height(OptSpace.sm))
         NeoButton(
             L10n.s(R.string.net_terapkan_hostname_dns_f7dbf7), fill = CardSurface,
+            icon = OptIcons.Globe,
             enabled = enabled && Optimizer.isValidDnsHostname(dnsHost),
         ) {
             doAction(L10n.s(R.string.net_dns_hostname_9c56d8)) { Optimizer.setPrivateDnsHost(context, dnsHost) }
@@ -236,6 +237,7 @@ fun NetDisplaySection(
 
     NeoCard {
         ToggleRowV03(
+            icon = OptIcons.Globe,
             title = L10n.s(R.string.net_penghemat_data_semua_aplikasi_12a28e),
             desc = L10n.s(R.string.net_aplikasi_tidak_bisa_memakai_4a97a4),
             on = s?.restrictBackground,
@@ -245,6 +247,7 @@ fun NetDisplaySection(
         NeoDivider()
         Spacer(Modifier.height(OptSpace.md))
         ToggleRowV03(
+            icon = OptIcons.Wifi,
             title = L10n.s(R.string.net_pemindaian_wi_fi_selalu_f686ee),
             desc = L10n.s(R.string.net_bila_mati_hemat_baterai_5f89dc),
             on = s?.wifiScanAlways,
@@ -254,17 +257,17 @@ fun NetDisplaySection(
 
     // ---------------- TAMPILAN ----------------
     Spacer(Modifier.height(OptSpace.xl))
-    NeoSectionTitle(L10n.s(R.string.net_tampilan_0e4ce0), modifier = tampilanModifier)
+    NeoSectionTitle(L10n.s(R.string.net_tampilan_0e4ce0), modifier = tampilanModifier, icon = OptIcons.Display)
     Spacer(Modifier.height(OptSpace.sm))
 
     NeoCard {
-        Text(L10n.s(R.string.net_skala_font_f8738e), fontWeight = FontWeight.Bold, fontSize = OptType.title)
+        NeoSubTitle(OptIcons.Language, L10n.s(R.string.net_skala_font_f8738e))
         Text(
             L10n.s(R.string.net_ukuran_teks_sistem_saat_16ef6c, s?.fontScale ?: L10n.s(R.string.misc_bawaan_1_0_743992)),
             color = Muted, fontSize = OptType.secondary, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(OptSpace.md))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("0.85" to L10n.s(R.string.net_kecil_06c08c), "1" to L10n.s(R.string.net_normal_960b44), "1.15" to L10n.s(R.string.net_besar_c8741d), "1.3" to L10n.s(R.string.net_xl_a7a4cc)).forEach { (v, label) ->
                 SegButton(label, s?.fontScale?.toFloatOrNull() == v.toFloatOrNull(), enabled, Modifier.weight(1f)) {
                     doAction(L10n.s(R.string.opt_skala_font_044740)) { listOf(Optimizer.setFontScale(context, v)) }
@@ -277,6 +280,7 @@ fun NetDisplaySection(
     var refreshOpen by rememberSaveable { mutableStateOf(false) }
     NeoAccordion(
         title = L10n.s(R.string.net_refresh_rate_eksperimental_fa614d),
+        icon = OptIcons.Gauge,
         expanded = refreshOpen,
         onToggle = { refreshOpen = !refreshOpen },
     ) {
@@ -314,7 +318,7 @@ fun NetDisplaySection(
         if (LocalDensity.current.fontScale >= 1.5f) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 hzOptions.chunked(2).forEach { rowHz ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowHz.forEach { hz ->
                             SegButton(
                                 L10n.s(R.string.net_hz_cfdbb7, hz),
@@ -330,7 +334,7 @@ fun NetDisplaySection(
                 }
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 hzOptions.forEach { hz ->
                     SegButton(L10n.s(R.string.net_hz_cfdbb7, hz), s?.peakHz?.toFloatOrNull() == hz.toFloatOrNull(), enabled, Modifier.weight(1f)) {
                         doAction(L10n.s(R.string.net_refresh_rate_41fe24, hz)) { Optimizer.setPeakRefreshRate(context, hz) }
@@ -339,17 +343,18 @@ fun NetDisplaySection(
             }
         }
         Spacer(Modifier.height(OptSpace.sm))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeoButton(L10n.s(R.string.net_lepas_semua_acdcdd), fill = CardSurface, enabled = enabled, modifier = Modifier.weight(1f)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeoButton(L10n.s(R.string.net_lepas_semua_acdcdd), fill = CardSurface, enabled = enabled, modifier = Modifier.weight(1f), icon = OptIcons.Undo) {
                 doAction(L10n.s(R.string.net_refresh_rate_lepas_242a89)) { Optimizer.clearPeakRefreshRate(context) }
             }
-            NeoButton(L10n.s(R.string.net_diagnosis_ke_log_b36ba3), fill = CardSurface, enabled = enabled, modifier = Modifier.weight(1f)) {
+            NeoButton(L10n.s(R.string.net_diagnosis_ke_log_b36ba3), fill = CardSurface, enabled = enabled, modifier = Modifier.weight(1f), icon = OptIcons.Activity) {
                 doAction(L10n.s(R.string.net_diagnosis_refresh_53d764)) { listOf(Optimizer.diagnoseRefreshRate(context)) }
             }
         }
         Spacer(Modifier.height(OptSpace.sm))
         NeoButton(
             if (s?.minHz != null) L10n.s(R.string.net_matikan_paksa_refresh_tetap_ec53fe) else L10n.s(R.string.net_paksa_refresh_tetap_boros_54743e),
+            icon = OptIcons.Gauge,
             fill = CardSurface, enabled = enabled,
         ) {
             doAction(L10n.s(R.string.opt_paksa_refresh_tetap_27f34d)) {
@@ -363,17 +368,18 @@ fun NetDisplaySection(
     var lanjutanOpen by rememberSaveable { mutableStateOf(false) }
     NeoAccordion(
         title = L10n.s(R.string.net_lanjutan_kepadatan_ukuran_layar_51f3a4),
+        icon = OptIcons.Display,
         expanded = lanjutanOpen,
         onToggle = { lanjutanOpen = !lanjutanOpen },
     ) {
     NeoCard {
-        Text(L10n.s(R.string.net_kepadatan_layar_wm_density_375963), fontWeight = FontWeight.Bold, fontSize = OptType.title)
+        NeoSubTitle(OptIcons.Display, L10n.s(R.string.net_kepadatan_layar_wm_density_375963))
         Text(
             L10n.s(R.string.net_fisik_dpi_override_mengubah_8bdab1, s?.densityPhysical ?: "?", s?.densityOverride ?: L10n.s(R.string.misc_tidak_ada_bawaan_3d8df1)),
             color = Muted, fontSize = OptType.secondary, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(OptSpace.md))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SegButton("−20 dpi", false, enabled, Modifier.weight(1f)) {
                 val cur = (s?.densityOverride ?: s?.densityPhysical)?.toIntOrNull()
                 if (cur != null) {
@@ -418,13 +424,13 @@ fun NetDisplaySection(
     Spacer(Modifier.height(OptSpace.md))
 
     NeoCard {
-        Text(L10n.s(R.string.net_ukuran_layar_wm_size_50f0f2), fontWeight = FontWeight.Bold, fontSize = OptType.title)
+        NeoSubTitle(OptIcons.Display, L10n.s(R.string.net_ukuran_layar_wm_size_50f0f2))
         Text(
             L10n.s(R.string.net_fisik_override_mode_90_9c05d9, s?.sizePhysical ?: "?", s?.sizeOverride ?: L10n.s(R.string.misc_tidak_ada_bawaan_3d8df1)),
             color = Muted, fontSize = OptType.secondary, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(OptSpace.md))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SegButton("90%", false, enabled, Modifier.weight(1f)) {
                 val beforeOverride = s?.sizeOverride
                 wmConfirm = L10n.s(R.string.net_ukuran_layar_jadi_90_1d76be) to {
@@ -533,6 +539,7 @@ private fun SegButton(
 
 @Composable
 private fun ToggleRowV03(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     desc: String,
     on: Boolean?,
@@ -540,6 +547,8 @@ private fun ToggleRowV03(
     onChange: (Boolean) -> Unit,
 ) {
     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        NeoIconBox(icon)
+        Spacer(Modifier.width(OptSpace.md))
         Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Bold, fontSize = OptType.title)
                 Text(desc, color = Muted, fontSize = OptType.secondary, modifier = Modifier.padding(top = 4.dp))

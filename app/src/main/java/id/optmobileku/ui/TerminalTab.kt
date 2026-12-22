@@ -242,6 +242,8 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
     Column(Modifier.fillMaxSize()) {
         // Kepala ringkas: konsol yang jadi bintang, penjelasan terlipat.
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            NeoIconBox(OptIcons.Terminal)
+            Spacer(Modifier.width(OptSpace.md))
             Column(Modifier.weight(1f)) {
                 Text(L10n.s(R.string.term_terminal_shell_865fbd), fontWeight = FontWeight.Bold, fontSize = OptType.titleLarge, lineHeight = 22.sp)
                 if (!compactChrome) Text(
@@ -252,6 +254,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
             Spacer(Modifier.width(OptSpace.md))
             NeoButton(
                 if (showHelp) L10n.s(R.string.app_tutup_348c43) else L10n.s(R.string.term_bantuan_dc20b1),
+                icon = OptIcons.Info,
                 modifier = Modifier.width(104.dp),
                 fill = CardSurface,
             ) { showHelp = !showHelp }
@@ -447,12 +450,13 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
         @Composable
         fun SendButton(modifier: Modifier) {
             if (running) {
-                NeoButton(L10n.s(R.string.term_berhenti_87b93e), modifier = modifier, fill = OptRed, busy = stopRequested, enabled = !stopRequested) {
+                NeoButton(L10n.s(R.string.term_berhenti_87b93e), modifier = modifier, fill = OptRed, busy = stopRequested, enabled = !stopRequested, icon = OptIcons.Stop)  {
                     stopRunning()
                 }
             } else {
                 NeoButton(
                     L10n.s(R.string.term_kirim_fe3191), modifier = modifier,
+                    icon = OptIcons.Play,
                     enabled = ready && input.isNotBlank(),
                 ) { execute(input) }
             }

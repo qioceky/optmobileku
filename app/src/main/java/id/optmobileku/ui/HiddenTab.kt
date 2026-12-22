@@ -211,12 +211,13 @@ fun HiddenTab(
             // ---------- Kunci setting: cari lengket di atas daftar ----------
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    NeoSectionTitle(L10n.s(R.string.hidden_kunci_pengaturan_tersembyi_35b2e7))
+                    NeoSectionTitle(L10n.s(R.string.hidden_kunci_pengaturan_tersembyi_35b2e7), icon = OptIcons.Key)
                 }
                 Spacer(Modifier.width(OptSpace.md))
                 NeoButton(
                     if (keys == null) L10n.s(R.string.hidden_pindai_3d4f56) else L10n.s(R.string.hidden_pindai_ulang_61cbf1),
-                    modifier = Modifier.width(132.dp),
+                    icon = OptIcons.Refresh,
+                    modifier = Modifier.width(124.dp),
                     fill = CardSurface,
                     busy = scanningKeys,
                     enabled = ready && busy == null && !scanningKeys,
@@ -319,7 +320,7 @@ fun HiddenTab(
                     }
                     filtered.groupBy { it.namespace }.forEach { (namespace, group) ->
                         item(key = "ns-$namespace") {
-                            NeoSectionTitle(namespace.uppercase())
+                            NeoSectionTitle(namespace.uppercase(), icon = OptIcons.Layers)
                         }
                         items(group, key = { it.namespace + ":" + it.key }) { k ->
                             NeoCard(
@@ -373,7 +374,7 @@ fun HiddenTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    NeoSectionTitle(L10n.s(R.string.hidden_kode_rahasia_cc9f38))
+                    NeoSectionTitle(L10n.s(R.string.hidden_kode_rahasia_cc9f38), icon = OptIcons.Terminal)
                     Text(
                         L10n.s(R.string.hidden_kode_dikirim_sebagai_broadcast_8c84ea),
                         color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
@@ -387,7 +388,7 @@ fun HiddenTab(
                     NeoCard {
                         Column {
                             Column {
-                                Text(sc.title, fontWeight = FontWeight.Bold, fontSize = OptType.title)
+                                NeoSubTitle(OptIcons.Key, sc.title)
                                 Text(
                                     "*#*#${sc.code}#*#*",
                                     fontFamily = FontFamily.Monospace, color = Muted, fontSize = OptType.secondary,
@@ -410,6 +411,7 @@ fun HiddenTab(
                             Spacer(Modifier.height(OptSpace.md))
                             NeoButton(
                                 L10n.s(R.string.hidden_kirim_kode_8815c7),
+                                icon = OptIcons.Play,
                                 fill = CardSurface,
                                 enabled = ready && busy == null,
                             ) { pendingSecretCode = sc }
@@ -420,7 +422,7 @@ fun HiddenTab(
                     Spacer(Modifier.height(OptSpace.sm))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            NeoSectionTitle(L10n.s(R.string.hidden_layar_aplikasi_d971b2))
+                            NeoSectionTitle(L10n.s(R.string.hidden_layar_aplikasi_d971b2), icon = OptIcons.Grid)
                             Text(
                                 L10n.s(R.string.hidden_aktivitas_exported_yang_namanya_ab855f),
                                 color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
@@ -429,7 +431,8 @@ fun HiddenTab(
                         Spacer(Modifier.width(OptSpace.md))
                         NeoButton(
                             L10n.s(R.string.hidden_pindai_ulang_61cbf1),
-                            modifier = Modifier.width(150.dp),
+                            icon = OptIcons.Refresh,
+                            modifier = Modifier.width(132.dp),
                             fill = CardSurface,
                             busy = scanningActs,
                             enabled = busy == null && !scanningActs,
@@ -479,6 +482,8 @@ fun HiddenTab(
                                 if (a.risky) L10n.s(R.string.hidden_cd_factory) else "",
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                NeoIconBox(OptIcons.Grid)
+                                Spacer(Modifier.width(OptSpace.md))
                                 Column(Modifier.weight(1f)) {
                                     Text(a.appLabel, fontWeight = FontWeight.Bold, fontSize = OptType.title)
                                     Text(

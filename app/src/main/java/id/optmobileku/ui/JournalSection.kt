@@ -120,7 +120,7 @@ fun JournalSection(
 
     Column {
         NeoCard {
-            Text(L10n.s(R.string.journal_jurnal_perubahan_f55561), fontWeight = FontWeight.Bold, fontSize = OptType.title)
+            NeoSubTitle(OptIcons.History, L10n.s(R.string.journal_jurnal_perubahan_f55561))
             Text(
                 L10n.s(R.string.journal_setiap_perubahan_terverifikasi_tercatat_90d7c2, JournalStore.MAX_ENTRIES),
                 color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
@@ -131,7 +131,8 @@ fun JournalSection(
             NeoButton(
                 text = when {
                     last == null -> L10n.s(R.string.journal_belum_ada_aksi_untuk_a64e34)
-                    else -> L10n.s(R.string.journal_urungkan_aksi_terakhir_a92ff8, last.label)
+                    else -> L10n.s(R.string.journal_urungkan_aksi_terakhir_a92ff8, last.label),
+                icon = OptIcons.Undo,
                 },
                 fill = OptYellow,
                 enabled = ready && busy == null && last != null,
@@ -175,6 +176,7 @@ fun JournalSection(
                 if (entries.size > visibleCount) {
                     NeoButton(
                         text = "+ ${entries.size - visibleCount}",
+                        icon = OptIcons.History,
                         fill = CardSurface,
                     ) { visibleCount += 20 }
                 }
@@ -294,6 +296,7 @@ private fun JournalEntryCard(
                 Spacer(Modifier.height(OptSpace.md))
                 NeoButton(
                     L10n.s(R.string.journal_urungkan_692062),
+                    icon = OptIcons.Undo,
                     fill = OptYellow,
                     enabled = enabled,
                 ) { onUndo() }

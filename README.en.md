@@ -72,8 +72,8 @@ in the [FAQ](docs/faq.md) (both Indonesian).
 - [RANCANGAN.md](RANCANGAN.md): design notes and decisions.
 - [Bahasa Indonesia](README.md)
 
-Status: v1.2.0 makes every screen feel roomier; v1.1.1 fixes the
-navbar; v1.0.4 adds the Shizuku direct-process mode.
+Status: v1.2.1 makes icons and columns consistent on every screen;
+v1.2.0 makes every screen feel roomier; v1.1.1 fixes the navbar; v1.0.4 adds the Shizuku direct-process mode.
 
 ## License
 

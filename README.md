@@ -72,8 +72,8 @@ jujurnya di [FAQ](docs/faq.md).
 - [RANCANGAN.md](RANCANGAN.md): rancangan dan catatan keputusan.
 - [English](README.en.md)
 
-Status: v1.2.0 membuat tampilan lebih lega di semua layar; v1.1.1
-memperbaiki navbar; v1.0.4 menambah mode proses langsung Shizuku.
+Status: v1.2.1 menyeragamkan ikon dan kolom di semua layar;
+v1.2.0 membuat tampilan lebih lega; v1.1.1 memperbaiki navbar; v1.0.4 menambah mode proses langsung Shizuku.
 
 ## Lisensi
 

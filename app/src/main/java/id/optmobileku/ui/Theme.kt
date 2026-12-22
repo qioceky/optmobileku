@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
@@ -400,22 +401,82 @@ fun spokenLabel(text: String): String? {
     return cleaned.takeIf { it.isNotEmpty() && it != text.trim() }
 }
 
-/** Judul seksi: overline kecil berjarak + peran heading untuk TalkBack. */
+/**
+ * Kotak ikon SATU ukuran untuk semua baris/judul sejenis (v1.2.1):
+ * 36dp, ikon 20dp, radius 12, isian kuning muda. Aturan konsistensi:
+ * kelompok sejenis SEMUA berikon kotak ini atau semua tanpa ikon —
+ * tidak ada lagi sebagian ada sebagian tidak.
+ */
+@Composable
+fun NeoIconBox(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    boxSize: Dp = 36.dp,
+    iconSize: Dp = 20.dp,
+    fill: Color = WarnFill,
+    tint: Color = Ink,
+) {
+    Box(
+        modifier
+            .size(boxSize)
+            .clip(RoundedCornerShape(OptRadius.iconBox))
+            .background(fill)
+            .border(1.dp, Ink.copy(alpha = 0.14f), RoundedCornerShape(OptRadius.iconBox))
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+    }
+}
+
+/** Judul seksi: kotak ikon 28dp + overline; semua seksi berikon sama. */
 @Composable
 fun NeoSectionTitle(
     text: String,
     modifier: Modifier = Modifier,
     color: Color? = null,
+    icon: ImageVector? = null,
 ) {
-    Text(
-        text,
-        color = color ?: Muted,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = OptType.caption,
-        lineHeight = 18.sp,
-        letterSpacing = 1.1.sp,
-        modifier = modifier.semantics { heading() },
-    )
+    Row(
+        modifier.semantics { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (icon != null) NeoIconBox(icon, boxSize = 28.dp, iconSize = 16.dp)
+        Text(
+            text,
+            color = color ?: Muted,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = OptType.caption,
+            lineHeight = 16.sp,
+            letterSpacing = 1.1.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+    }
+}
+
+/** Subjudul di dalam kartu: kotak ikon 36 + judul + deskripsi sejajar. */
+@Composable
+fun NeoSubTitle(
+    icon: ImageVector,
+    title: String,
+    desc: String? = null,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        NeoIconBox(icon)
+        Spacer(Modifier.width(OptSpace.md))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = OptType.title, lineHeight = 20.sp)
+            if (desc != null) {
+                Text(
+                    desc, color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -515,7 +576,7 @@ fun NeoCard(
                 role = Role.Button,
             ) { onClick() }
     }
-    Column(inner.padding(horizontal = 16.dp, vertical = 18.dp), content = content)
+    Column(inner.padding(horizontal = 16.dp, vertical = 16.dp), content = content)
 }
 
 /**
@@ -528,6 +589,7 @@ fun NeoCard(
 fun NeoButton(
     text: String,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
     fill: Color = OptYellow,
     textColor: Color? = null,
     enabled: Boolean = true,
@@ -565,7 +627,7 @@ fun NeoButton(
         Box(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 50.dp)
                 .pressScale(interactionSource)
                 .then(
                     if (hard) {
@@ -605,7 +667,7 @@ fun NeoButton(
                     enabled = effectiveEnabled,
                     role = Role.Button,
                 ) { onClick() }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -613,11 +675,18 @@ fun NeoButton(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (busy) NeoSpinner(size = 18.dp)
+                else if (icon != null) Icon(
+                    icon, contentDescription = null,
+                    tint = if (effectiveEnabled || busy) resolvedText else p.disabledText,
+                    modifier = Modifier.size(19.dp).clearAndSetSemantics { },
+                )
                 Text(
                     text,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = OptType.title,
-                    lineHeight = 21.sp,
+                    fontSize = OptType.bodyLarge,
+                    lineHeight = 20.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     color = if (effectiveEnabled || busy) resolvedText else p.disabledText,
                 )
@@ -678,7 +747,7 @@ fun NeoChip(
         ) { onClick() }
     }
     Box(
-        m.padding(horizontal = 10.dp, vertical = 10.dp),
+        m.padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -701,8 +770,8 @@ fun NeoChip(
             Text(
                 label,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = OptType.body,
-                lineHeight = 19.sp,
+                fontSize = OptType.secondary,
+                lineHeight = 17.sp,
                 textAlign = TextAlign.Center,
                 color = fg,
                 maxLines = 2,
@@ -745,9 +814,9 @@ fun NeoSwitchPill(
     // Thumb bergeser memberi penanda posisi, bukan warna saja.
     val thumbOffset by animateDpAsState(
         targetValue = when (on) {
-            true -> 30.dp
+            true -> 24.dp
             false -> 2.dp
-            null -> 16.dp
+            null -> 13.dp
         },
         animationSpec = tween(durationMillis = 180),
         label = "switchThumb",
@@ -782,11 +851,11 @@ fun NeoSwitchPill(
             color = if (enabled && on != null) p.ink else p.disabledText,
             textAlign = TextAlign.End,
             maxLines = 1,
-            modifier = Modifier.width(52.dp),
+            modifier = Modifier.width(44.dp),
         )
         Box(
             Modifier
-                .size(width = 60.dp, height = 32.dp)
+                .size(width = 52.dp, height = 30.dp)
                 .clip(RoundedCornerShape(OptRadius.chip))
                 .background(trackFill)
                 .border(
@@ -799,7 +868,7 @@ fun NeoSwitchPill(
             Box(
                 Modifier
                     .offset(x = thumbOffset, y = 2.dp)
-                    .size(28.dp)
+                    .size(26.dp)
                     .clip(RoundedCornerShape(OptRadius.chip))
                     .background(if (enabled && on != null) p.card else p.disabledFillSoft)
                     .border(1.5.dp, if (enabled && on != null) p.lineStrong else p.line, RoundedCornerShape(OptRadius.chip)),
@@ -980,6 +1049,7 @@ fun NeoSegmented(
 fun NeoAccordion(
     title: String,
     expanded: Boolean,
+    icon: ImageVector? = null,
     onToggle: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -998,9 +1068,11 @@ fun NeoAccordion(
                         else L10n.s(R.string.theme_tertutup_ketuk_untuk_membuka_07846c)
                 }
                 .clickable(interactionSource = interactionSource, indication = null, role = Role.Button) { onToggle() }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (icon != null) NeoIconBox(icon)
             Text(
                 title,
                 fontWeight = FontWeight.SemiBold,
@@ -1325,7 +1397,7 @@ fun NeoIconButton(
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         Modifier
-            .size(52.dp)
+            .size(48.dp)
             .pressScale(interactionSource)
             .optFocusRing(interactionSource)
             .clip(RoundedCornerShape(OptRadius.control))

@@ -904,7 +904,7 @@ fun OptMobilekuApp() {
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 16.dp)
                 ) {
-                    NeoSectionTitle(L10n.s(R.string.app_lainnya_adc48f))
+                    NeoSectionTitle(L10n.s(R.string.app_lainnya_adc48f), icon = OptIcons.More)
                     Spacer(Modifier.height(OptSpace.md))
                     val moreTabs = listOf(
                         Triple(Tab.Rahasia, OptIcons.EyeOff, L10n.s(R.string.app_kunci_menu_tersembunyi_9fa46b)),
@@ -957,7 +957,7 @@ fun OptMobilekuApp() {
                                     icon,
                                     contentDescription = null,
                                     tint = if (active) OnAccent else Ink,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                             Spacer(Modifier.width(OptSpace.md))
@@ -992,7 +992,7 @@ fun OptMobilekuApp() {
                     // Pemilih bahasa (v1.0.0): sistem/Indonesia/English,
                     // persisten, berlaku lewat recreate() tanpa reinstall.
                     Spacer(Modifier.height(OptSpace.sm))
-                    NeoSectionTitle(L10n.s(R.string.language_title))
+                    NeoSectionTitle(L10n.s(R.string.language_title), icon = OptIcons.Language)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         L10n.s(R.string.language_desc),
@@ -1416,9 +1416,9 @@ private fun BerandaTab(
                 modifier = Modifier.weight(1f).liveResults(),
             )
             if (ready) {
-                NeoChip(
-                    label = L10n.s(R.string.ui_refresh),
-                    selected = null,
+                NeoIconButton(
+                    icon = OptIcons.Refresh,
+                    contentDescription = L10n.s(R.string.ui_refresh),
                 ) { onRefreshShizuku() }
             }
         }
@@ -1517,23 +1517,24 @@ private fun BerandaTab(
         Spacer(Modifier.height(OptSpace.md))
         when (shizukuState) {
             ShizukuCtl.State.NOT_INSTALLED ->
-                NeoButton(L10n.s(R.string.app_pasang_shizuku_e15bcc), fill = OptYellow) { onInstallShizuku() }
+                NeoButton(L10n.s(R.string.app_pasang_shizuku_e15bcc), fill = OptYellow, icon = OptIcons.Download) { onInstallShizuku() }
             ShizukuCtl.State.NOT_RUNNING -> {
-                NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = OptYellow) {
+                NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = OptYellow, icon = OptIcons.Play)  {
                     openShizukuFailed = !onOpenShizuku()
                 }
                 Spacer(Modifier.height(OptSpace.sm))
-                NeoButton(L10n.s(R.string.app_lihat_panduan_b6ccbd), fill = CardSurface) { onGoInfo() }
+                NeoButton(L10n.s(R.string.app_lihat_panduan_b6ccbd), fill = CardSurface, icon = OptIcons.Info) { onGoInfo() }
             }
             ShizukuCtl.State.DENIED -> {
-                NeoButton(L10n.s(R.string.app_minta_izin_shizuku_48ce9f), fill = OptYellow) { onRequestPermission() }
+                NeoButton(L10n.s(R.string.app_minta_izin_shizuku_48ce9f), fill = OptYellow, icon = OptIcons.Shield) { onRequestPermission() }
                 Spacer(Modifier.height(OptSpace.sm))
-                NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = CardSurface) {
+                NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = CardSurface, icon = OptIcons.Play)  {
                     openShizukuFailed = !onOpenShizuku()
                 }
             }
             ShizukuCtl.State.NOT_BOUND -> NeoButton(
                 L10n.s(R.string.app_segarkan_status_7ee6d5),
+                icon = OptIcons.Refresh,
                 fill = if (bindError != null) OptYellow else CardSurface,
                 busy = bindError == null,
             ) { onRefreshShizuku() }
@@ -1546,10 +1547,10 @@ private fun BerandaTab(
     // tetap mengganggu tepat di bawah hero, memang harus terlihat.
     if (snapshotNotice != null) {
         NeoCard(fill = WarnFill, emphasis = true) {
-            Text(
+            NeoSubTitle(
+                OptIcons.Warning,
                 if (snapshotNotice.blocked) L10n.s(R.string.app_snapshot_rusak_perubahan_diblokir_bfb8bb)
                 else L10n.s(R.string.app_snapshot_dipulihkan_dari_cadangan_f28b65),
-                fontWeight = FontWeight.Bold, fontSize = OptType.title,
             )
             Text(
                 snapshotNotice.text,
@@ -1558,7 +1559,7 @@ private fun BerandaTab(
             )
             Spacer(Modifier.height(OptSpace.md))
             if (snapshotNotice.blocked) {
-                NeoButton(L10n.s(R.string.app_mulai_snapshot_baru_3cc6ee), fill = OptRed) {
+                NeoButton(L10n.s(R.string.app_mulai_snapshot_baru_3cc6ee), fill = OptRed, icon = OptIcons.Refresh)  {
                     onStartNewSnapshot()
                 }
             } else {
@@ -1573,10 +1574,7 @@ private fun BerandaTab(
     // tidak mengaktifkan Shizuku sendiri (memang tidak bisa).
     if (bootPending) {
         NeoCard(fill = OptBlue, emphasis = true) {
-            Text(
-                L10n.s(R.string.app_hp_baru_restart_c0fe7f),
-                fontWeight = FontWeight.Bold, fontSize = OptType.title,
-            )
+            NeoSubTitle(OptIcons.Bell, L10n.s(R.string.app_hp_baru_restart_c0fe7f))
             Text(
                 if (ready) {
                     L10n.s(R.string.app_shizuku_sudah_jalan_lagi_c06c56)
@@ -1589,6 +1587,7 @@ private fun BerandaTab(
             Spacer(Modifier.height(OptSpace.md))
             NeoButton(
                 L10n.s(R.string.app_terapkan_ulang_preset_profil_de8898),
+                icon = OptIcons.Refresh,
                 fill = OptYellow,
                 enabled = ready && busy == null,
             ) { onReapplyBoot() }
@@ -1611,7 +1610,7 @@ private fun BerandaTab(
     // StatFs/baterai dibaca sekali per masuk Beranda, bukan tiap recomposition.
     val deviceInfoText = remember(context) { deviceInfo(context) }
     NeoCard {
-        Text(deviceTitle(), fontWeight = FontWeight.Bold, fontSize = OptType.title)
+        NeoSubTitle(OptIcons.Display, deviceTitle())
         Text(
             deviceInfoText, color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
             modifier = Modifier.padding(top = 4.dp),
@@ -1638,7 +1637,7 @@ private fun BerandaTab(
     }
     Spacer(Modifier.height(OptSpace.xl))
 
-    NeoSectionTitle(L10n.s(R.string.app_preset_e02d65))
+    NeoSectionTitle(L10n.s(R.string.app_preset_e02d65), icon = OptIcons.Sliders)
     Spacer(Modifier.height(OptSpace.sm))
     // Ketuk preset membuka pratinjau isi perubahan dulu; preset yang
     // sudah aktif tetap satu ketuk untuk menerapkan ulang.
@@ -1666,17 +1665,17 @@ private fun BerandaTab(
             ) { presetClicked(Optimizer.Preset.PERFORMA) }
         }
     } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PresetButton(
-                L10n.s(R.string.app_hemat_dad4fb), OptIcons.Battery, Modifier.weight(1f), ready && busy == null,
+                L10n.s(R.string.app_hemat_dad4fb), OptIcons.Battery, Modifier.weight(1f).fillMaxHeight(), ready && busy == null,
                 active = presetState == OptStore.PresetState.HEMAT,
             ) { presetClicked(Optimizer.Preset.HEMAT) }
             PresetButton(
-                L10n.s(R.string.opt_seimbang_7ab892), OptIcons.Sliders, Modifier.weight(1f), ready && busy == null,
+                L10n.s(R.string.opt_seimbang_7ab892), OptIcons.Sliders, Modifier.weight(1f).fillMaxHeight(), ready && busy == null,
                 active = presetState == OptStore.PresetState.SEIMBANG,
             ) { presetClicked(Optimizer.Preset.SEIMBANG) }
             PresetButton(
-                L10n.s(R.string.feat_performa_9f10aa), OptIcons.BoltFilled, Modifier.weight(1f), ready && busy == null,
+                L10n.s(R.string.feat_performa_9f10aa), OptIcons.BoltFilled, Modifier.weight(1f).fillMaxHeight(), ready && busy == null,
                 active = presetState == OptStore.PresetState.PERFORMA,
             ) { presetClicked(Optimizer.Preset.PERFORMA) }
         }
@@ -1753,6 +1752,7 @@ private fun BerandaTab(
     if (hasSnapshot) {
         NeoButton(
             text = L10n.s(R.string.app_pulihkan_semua_ke_awal_b7779f),
+            icon = OptIcons.Undo,
             fill = OptRed,
             textColor = OnRed,
             enabled = busy == null && ready,
@@ -1790,6 +1790,7 @@ private fun BerandaTab(
     var diagOpen by rememberSaveable { mutableStateOf(false) }
     NeoAccordion(
         title = L10n.s(R.string.app_diagnosis_baterai_doze_5a5e43),
+        icon = OptIcons.Activity,
         expanded = diagOpen,
         onToggle = { diagOpen = !diagOpen },
     ) {
@@ -1817,7 +1818,8 @@ private fun BerandaTab(
             NeoButton(
                 text = when {
                     diagBusy -> L10n.s(R.string.app_memuat_diagnosis_6a8a59)
-                    diag == null -> L10n.s(R.string.app_muat_diagnosis_83fc33)
+                    diag == null -> L10n.s(R.string.app_muat_diagnosis_83fc33),
+                icon = OptIcons.Activity,
                     else -> L10n.s(R.string.app_muat_ulang_diagnosis_2cfbbb)
                 },
                 fill = CardSurface,
@@ -1841,6 +1843,7 @@ private fun BerandaTab(
     var healthOpen by rememberSaveable { mutableStateOf(false) }
     NeoAccordion(
         title = L10n.s(R.string.app_laporan_kesehatan_wakelock_alarm_1aedac),
+        icon = OptIcons.Shield,
         expanded = healthOpen,
         onToggle = { healthOpen = !healthOpen },
     ) {
@@ -1903,7 +1906,8 @@ private fun BerandaTab(
             NeoButton(
                 text = when {
                     healthBusy -> L10n.s(R.string.app_memuat_laporan_a3c7e0)
-                    health == null -> L10n.s(R.string.app_muat_laporan_kesehatan_dc7745)
+                    health == null -> L10n.s(R.string.app_muat_laporan_kesehatan_dc7745),
+                icon = OptIcons.Shield,
                     else -> L10n.s(R.string.app_muat_ulang_laporan_c1911e)
                 },
                 fill = CardSurface,
@@ -1918,6 +1922,7 @@ private fun BerandaTab(
             Spacer(Modifier.height(OptSpace.sm))
             NeoButton(
                 L10n.s(R.string.app_batasi_aplikasi_di_tab_791af3),
+                icon = OptIcons.Grid,
                 fill = CardSurface,
                 enabled = busy == null,
             ) { onGoApps() }
@@ -1957,7 +1962,7 @@ private fun PresetButton(
         Box(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 72.dp)
+                .heightIn(min = 66.dp).fillMaxHeight()
                 .then(
                     if (hard) {
                         Modifier
@@ -1991,7 +1996,7 @@ private fun PresetButton(
                 .selectable(selected = active, enabled = enabled, role = Role.RadioButton) {
                     onClick()
                 }
-                .padding(horizontal = 6.dp, vertical = 14.dp),
+                .padding(horizontal = 6.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2003,14 +2008,14 @@ private fun PresetButton(
                         active -> p.onAccent
                         else -> p.ink
                     },
-                    modifier = Modifier.size(22.dp).clearAndSetSemantics { },
+                    modifier = Modifier.size(20.dp).clearAndSetSemantics { },
                 )
-                Spacer(Modifier.height(OptSpace.sm))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     label,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = OptType.body,
-                    lineHeight = 18.sp,
+                    fontSize = OptType.secondary,
+                    lineHeight = 17.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = when {
                         !enabled -> p.disabledText
@@ -2091,7 +2096,7 @@ fun ResultsCard(
         emphasis = true,
         modifier = if (announce) Modifier.liveResults() else Modifier,
     ) {
-        Text(L10n.s(R.string.app_hasil_terakhir_d9280d), fontWeight = FontWeight.SemiBold, fontSize = OptType.title)
+        NeoSubTitle(OptIcons.Check, L10n.s(R.string.app_hasil_terakhir_d9280d))
         results.forEach { r ->
             Row(
                 Modifier.padding(top = 8.dp),
@@ -2180,10 +2185,10 @@ private fun OptimasiTab(
     }
     Spacer(Modifier.height(OptSpace.xl))
 
-    NeoSectionTitle(L10n.s(R.string.app_kelancaran_2c9140), modifier = capture("kelancaran"))
+    NeoSectionTitle(L10n.s(R.string.app_kelancaran_2c9140), modifier = capture("kelancaran"), icon = OptIcons.Gauge)
     Spacer(Modifier.height(OptSpace.sm))
     NeoCard {
-        Text(L10n.s(R.string.app_skala_animasi_7f52dd), fontWeight = FontWeight.Bold, fontSize = OptType.title)
+        NeoSubTitle(OptIcons.Gauge, L10n.s(R.string.app_skala_animasi_7f52dd))
         Text(
             L10n.s(R.string.app_jendela_transisi_animator_sekaligus_539231, current?.animationScale ?: L10n.s(R.string.misc_bawaan_1_0_743992)),
             color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
@@ -2204,18 +2209,18 @@ private fun OptimasiTab(
         Spacer(Modifier.height(OptSpace.md))
         NeoDivider()
         Spacer(Modifier.height(OptSpace.md))
-        Text(L10n.s(R.string.app_optimasi_aplikasi_art_d0e8af), fontWeight = FontWeight.Bold, fontSize = OptType.title)
+        NeoSubTitle(OptIcons.Layers, L10n.s(R.string.app_optimasi_aplikasi_art_d0e8af))
         Text(
             L10n.s(R.string.app_kompilasi_ulang_semua_aplikasi_bdc66a),
             color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(OptSpace.md))
-        NeoButton(L10n.s(R.string.app_jalankan_optimasi_art_d58777), enabled = ready && anyBusy == null) { onDexopt() }
+        NeoButton(L10n.s(R.string.app_jalankan_optimasi_art_d58777), enabled = ready && anyBusy == null, icon = OptIcons.Layers) { onDexopt() }
         Spacer(Modifier.height(OptSpace.md))
         NeoDivider()
         Spacer(Modifier.height(OptSpace.md))
-        Text(L10n.s(R.string.app_pangkas_cache_170620), fontWeight = FontWeight.Bold, fontSize = OptType.title)
+        NeoSubTitle(OptIcons.Trash, L10n.s(R.string.app_pangkas_cache_170620))
         Text(
             L10n.s(R.string.app_bersihkan_cache_semua_aplikasi_b91d0e),
             color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
@@ -2223,7 +2228,7 @@ private fun OptimasiTab(
         )
         Spacer(Modifier.height(OptSpace.md))
         var showTrimConfirm by remember { mutableStateOf(false) }
-        NeoButton(L10n.s(R.string.app_bersihkan_cache_36aaa8), fill = CardSurface, enabled = ready && anyBusy == null) {
+        NeoButton(L10n.s(R.string.app_bersihkan_cache_36aaa8), fill = CardSurface, enabled = ready && anyBusy == null, icon = OptIcons.Trash)  {
             showTrimConfirm = true
         }
         if (showTrimConfirm) {
@@ -2254,10 +2259,11 @@ private fun OptimasiTab(
     }
     Spacer(Modifier.height(OptSpace.xl))
 
-    NeoSectionTitle(L10n.s(R.string.app_baterai_f89e3a), modifier = capture("baterai"))
+    NeoSectionTitle(L10n.s(R.string.app_baterai_f89e3a), modifier = capture("baterai"), icon = OptIcons.Battery)
     Spacer(Modifier.height(OptSpace.sm))
     NeoCard {
         ToggleRow(
+            icon = OptIcons.Battery,
             title = L10n.s(R.string.app_penghemat_baterai_dfdec5),
             desc = L10n.s(R.string.app_mode_hemat_daya_sistem_2b787f),
             on = current?.powerSaverOn,
@@ -2267,6 +2273,7 @@ private fun OptimasiTab(
         NeoDivider()
         Spacer(Modifier.height(OptSpace.md))
         ToggleRow(
+            icon = OptIcons.Moon,
             title = L10n.s(R.string.app_baterai_adaptif_4568bd),
             desc = L10n.s(R.string.app_android_membatasi_aplikasi_yang_ed470f),
             on = current?.adaptiveBatteryOn,
@@ -2295,6 +2302,7 @@ private fun OptimasiTab(
 /** Baris saklar di dalam kartu kelompok (tanpa kartu sendiri). */
 @Composable
 private fun ToggleRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     desc: String,
     on: Boolean?,
@@ -2302,6 +2310,8 @@ private fun ToggleRow(
     onChange: (Boolean) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        NeoIconBox(icon)
+        Spacer(Modifier.width(OptSpace.md))
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = OptType.title)
             Text(
@@ -2455,11 +2465,11 @@ private fun LogTab(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Spacer(Modifier.height(OptSpace.md))
-                    NeoButton(L10n.s(R.string.app_salin_log_crash_terakhir_385961), fill = OptRed) {
+                    NeoButton(L10n.s(R.string.app_salin_log_crash_terakhir_385961), fill = OptRed, icon = OptIcons.Copy) {
                         onCopyCrash()
                     }
                     Spacer(Modifier.height(OptSpace.sm))
-                    NeoButton(L10n.s(R.string.ui_delete_crash), fill = CardSurface) {
+                    NeoButton(L10n.s(R.string.ui_delete_crash), fill = CardSurface, icon = OptIcons.Trash)  {
                         showDeleteCrashConfirm = true
                     }
                 }
@@ -2478,19 +2488,20 @@ private fun LogTab(
             // tidak ada dasar bergerigi / baris yatim di 360dp.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NeoButton(L10n.s(R.string.app_simpan_ke_berkas_e8542a), fill = OptYellow, enabled = anyLog, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    NeoButton(L10n.s(R.string.app_simpan_ke_berkas_e8542a), fill = OptYellow, enabled = anyLog, modifier = Modifier.weight(1f).fillMaxHeight(), icon = OptIcons.Save)  {
                         pendingLogAction = "simpan"
                     }
-                    NeoButton(L10n.s(R.string.app_bagikan_8972d1), fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    NeoButton(L10n.s(R.string.app_bagikan_8972d1), fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f).fillMaxHeight(), icon = OptIcons.Share)  {
                         pendingLogAction = "bagikan"
                     }
                 }
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NeoButton(L10n.s(R.string.app_salin_cb8b8e), fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    NeoButton(L10n.s(R.string.app_salin_cb8b8e), fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f).fillMaxHeight(), icon = OptIcons.Copy)  {
                         pendingLogAction = "salin"
                     }
                     NeoButton(
                         L10n.s(R.string.app_hapus_log_b3003a), fill = CardSurface,
+                        icon = OptIcons.Trash,
                         textColor = ErrorText, enabled = anyLog,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     ) { showClearConfirm = true }
@@ -2738,10 +2749,10 @@ private fun InfoTab(
     }
 
     var guideExpanded by rememberSaveable { mutableStateOf(false) }
-    NeoSectionTitle(L10n.s(R.string.ui_info_guide))
+    NeoSectionTitle(L10n.s(R.string.ui_info_guide), icon = OptIcons.Info)
     Spacer(Modifier.height(OptSpace.md))
     // Hero: Panduan Shizuku — yang dicari pengguna baru, langkah bernomor.
-    NeoSectionTitle(L10n.s(R.string.app_panduan_shizuku_923b03))
+    NeoSectionTitle(L10n.s(R.string.app_panduan_shizuku_923b03), icon = OptIcons.Shield)
     Spacer(Modifier.height(OptSpace.sm))
     NeoCard(fill = SelectedFill) {
         Text(
@@ -2806,7 +2817,7 @@ private fun InfoTab(
         )
         Spacer(Modifier.height(OptSpace.md))
         var openShizukuFailed by remember { mutableStateOf(false) }
-        NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = OptYellow) {
+        NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = OptYellow, icon = OptIcons.Play)  {
             openShizukuFailed = !onOpenShizuku()
         }
         if (openShizukuFailed) {
@@ -2818,7 +2829,7 @@ private fun InfoTab(
             )
         }
         Spacer(Modifier.height(OptSpace.sm))
-        NeoButton(L10n.s(R.string.app_buka_pengaturan_android_f97df2), fill = CardSurface) {
+        NeoButton(L10n.s(R.string.app_buka_pengaturan_android_f97df2), fill = CardSurface, icon = OptIcons.Gear)  {
             runCatching {
                 context.startActivity(
                     Intent(Settings.ACTION_SETTINGS)
@@ -2832,17 +2843,17 @@ private fun InfoTab(
     // Kartu Update: cek manual via browser + pemeriksa APK unduhan.
     // Aplikasi tetap tanpa izin INTERNET; yang online browser pilihan
     // pengguna atas ketukan sadar.
-    NeoSectionTitle(L10n.s(R.string.ui_info_settings))
+    NeoSectionTitle(L10n.s(R.string.ui_info_settings), icon = OptIcons.Gear)
     Spacer(Modifier.height(OptSpace.md))
-    NeoSectionTitle(L10n.s(R.string.update_title))
+    NeoSectionTitle(L10n.s(R.string.update_title), icon = OptIcons.Download)
     Spacer(Modifier.height(OptSpace.sm))
     UpdateCard()
     Spacer(Modifier.height(OptSpace.xl))
-    NeoSectionTitle(L10n.s(R.string.ui_info_guide))
+    NeoSectionTitle(L10n.s(R.string.ui_info_guide), icon = OptIcons.Info)
     Spacer(Modifier.height(OptSpace.md))
 
     // Sisanya terlipat: satu lipatan terbuka sekali waktu.
-    NeoAccordion(L10n.s(R.string.app_catatan_per_merek_9a42d2), openSection == "merek", { toggle("merek") }) {
+    NeoAccordion(title = L10n.s(R.string.app_catatan_per_merek_9a42d2), icon = OptIcons.Info, expanded = openSection == "merek", { toggle("merek") }) {
         NeoCard {
             val brands = listOf(
                 Triple("transsion", L10n.s(R.string.app_infinix_tecno_itel_xos_0929f5),
@@ -2890,7 +2901,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(L10n.s(R.string.app_cakupan_prasyarat_07cd2a), openSection == "cakupan", { toggle("cakupan") }) {
+    NeoAccordion(title = L10n.s(R.string.app_cakupan_prasyarat_07cd2a), icon = OptIcons.Shield, expanded = openSection == "cakupan", { toggle("cakupan") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_hanya_profil_utama_daftar_975141),
@@ -2899,7 +2910,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(L10n.s(R.string.app_tab_rahasia_88e881), openSection == "rahasia", { toggle("rahasia") }) {
+    NeoAccordion(title = L10n.s(R.string.app_tab_rahasia_88e881), icon = OptIcons.EyeOff, expanded = openSection == "rahasia", { toggle("rahasia") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_tab_rahasia_di_menu_cfe1ad),
@@ -2908,7 +2919,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(L10n.s(R.string.app_tile_quick_settings_f761b6), openSection == "tile", { toggle("tile") }) {
+    NeoAccordion(title = L10n.s(R.string.app_tile_quick_settings_f761b6), icon = OptIcons.Grid, expanded = openSection == "tile", { toggle("tile") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_ganti_preset_tanpa_membuka_6a810b),
@@ -2917,7 +2928,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(L10n.s(R.string.app_pengingat_sesudah_restart_ca72a1), openSection == "restart", { toggle("restart") }) {
+    NeoAccordion(title = L10n.s(R.string.app_pengingat_sesudah_restart_ca72a1), icon = OptIcons.Bell, expanded = openSection == "restart", { toggle("restart") }) {
         NeoCard {
             var reminderOn by remember {
                 mutableStateOf(OptStore.isBootReminderEnabled(context))
@@ -2973,7 +2984,7 @@ private fun InfoTab(
                     color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                 )
                 Spacer(Modifier.height(OptSpace.sm))
-                NeoButton(L10n.s(R.string.app_izinkan_notifikasi_pengingat_96e7c5), fill = CardSurface) {
+                NeoButton(L10n.s(R.string.app_izinkan_notifikasi_pengingat_96e7c5), fill = CardSurface, icon = OptIcons.Bell)  {
                     notifLauncher.launch(
                         android.Manifest.permission.POST_NOTIFICATIONS,
                     )
@@ -2982,7 +2993,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(L10n.s(R.string.app_snapshot_cadangan_8922bf), openSection == "cadangan", { toggle("cadangan") }) {
+    NeoAccordion(title = L10n.s(R.string.app_snapshot_cadangan_8922bf), icon = OptIcons.Save, expanded = openSection == "cadangan", { toggle("cadangan") }) {
         BackupCard(onAfterImport = onAfterImport)
         Spacer(Modifier.height(OptSpace.md))
         NeoCard {
@@ -2991,13 +3002,13 @@ private fun InfoTab(
                 fontSize = OptType.body, lineHeight = 18.sp,
             )
             Spacer(Modifier.height(OptSpace.md))
-            NeoButton(L10n.s(R.string.app_salin_snapshot_json_faa19e), fill = CardSurface) {
+            NeoButton(L10n.s(R.string.app_salin_snapshot_json_faa19e), fill = CardSurface, icon = OptIcons.Copy)  {
                 onCopySnapshot()
             }
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(L10n.s(R.string.app_batas_jujur_934d0f), openSection == "batas", { toggle("batas") }) {
+    NeoAccordion(title = L10n.s(R.string.app_batas_jujur_934d0f), icon = OptIcons.Warning, expanded = openSection == "batas", { toggle("batas") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_shizuku_hak_shell_adb_608ac4),
@@ -3006,7 +3017,7 @@ private fun InfoTab(
         }
     }
     Spacer(Modifier.height(OptSpace.md))
-    NeoAccordion(L10n.s(R.string.app_riwayat_versi_8bd526), openSection == "riwayat", { toggle("riwayat") }) {
+    NeoAccordion(title = L10n.s(R.string.app_riwayat_versi_8bd526), icon = OptIcons.History, expanded = openSection == "riwayat", { toggle("riwayat") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_v0_1_fondasi_shizuku_22402d)
@@ -3060,7 +3071,7 @@ private fun UpdateCard() {
             fontSize = OptType.body, lineHeight = 18.sp,
         )
         Spacer(Modifier.height(OptSpace.md))
-        NeoButton(L10n.s(R.string.update_check), fill = OptYellow) {
+        NeoButton(L10n.s(R.string.update_check), fill = OptYellow, icon = OptIcons.Download)  {
             noBrowser = !runCatching {
                 context.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(ApkVerifier.RELEASES_URL))
@@ -3077,7 +3088,7 @@ private fun UpdateCard() {
                 modifier = Modifier.liveResults(),
             )
             Spacer(Modifier.height(OptSpace.sm))
-            NeoButton(L10n.s(R.string.update_copy_address), fill = CardSurface) {
+            NeoButton(L10n.s(R.string.update_copy_address), fill = CardSurface, icon = OptIcons.Copy)  {
                 copied = copyToClipboard(
                     context,
                     L10n.s(R.string.update_title),
@@ -3102,6 +3113,7 @@ private fun UpdateCard() {
         Spacer(Modifier.height(OptSpace.md))
         NeoButton(
             L10n.s(R.string.update_verify_apk),
+            icon = OptIcons.Shield,
             fill = CardSurface,
             busy = checking,
             enabled = !checking,
@@ -3268,6 +3280,7 @@ private fun BackupCard(onAfterImport: () -> Unit) {
         Spacer(Modifier.height(OptSpace.md))
         NeoButton(
             L10n.s(R.string.app_ekspor_cadangan_ke_berkas_9fbf13),
+            icon = OptIcons.Save,
             fill = OptYellow,
             busy = busy,
             enabled = !busy,
@@ -3299,6 +3312,7 @@ private fun BackupCard(onAfterImport: () -> Unit) {
         Spacer(Modifier.height(OptSpace.sm))
         NeoButton(
             L10n.s(R.string.app_impor_cadangan_dari_berkas_4b280a),
+            icon = OptIcons.Download,
             fill = CardSurface,
             enabled = !busy,
         ) { importLauncher.launch(arrayOf("*/*")) }
