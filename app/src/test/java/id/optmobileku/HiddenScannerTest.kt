@@ -12,7 +12,14 @@ class HiddenScannerTest {
     @Test
     fun knownRangeEnforced() {
         assertTrue(HiddenScanner.validateValue("screen_off_timeout", "30000", "5000").allowed)
-        assertFalse(HiddenScanner.validateValue("screen_off_timeout", "30000", "99999999").allowed)
+        // Nilai asal sah perangkat tidak boleh ditolak pulihkan:
+        // "tidak pernah" = Int.MAX_VALUE, animasi pengembang 10x,
+        // refresh 0 = otomatis sebagian OEM.
+        assertTrue(HiddenScanner.validateValue("screen_off_timeout", "30000", "2147483647").allowed)
+        assertFalse(HiddenScanner.validateValue("screen_off_timeout", "30000", "2147483648").allowed)
+        assertTrue(HiddenScanner.validateValue("window_animation_scale", "1", "10").allowed)
+        assertTrue(HiddenScanner.validateValue("peak_refresh_rate", "120", "0").allowed)
+        assertTrue(HiddenScanner.validateValue("min_refresh_rate", "60", "0").allowed)
         assertFalse(HiddenScanner.validateValue("font_scale", "1.0", "9").allowed)
     }
 
