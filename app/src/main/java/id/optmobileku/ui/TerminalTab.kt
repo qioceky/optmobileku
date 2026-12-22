@@ -119,6 +119,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
     var pendingDanger by TermSession.pendingDanger
     var pendingPaste by TermSession.pendingPaste
     val listState = rememberLazyListState()
+    var stopRequested by remember { mutableStateOf(false) }
 
     if (!TermSession.welcomed) {
         TermSession.welcomed = true
@@ -232,7 +233,6 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
     }
 
     var showHelp by rememberSaveable { mutableStateOf(false) }
-    var stopRequested by remember { mutableStateOf(false) }
     LaunchedEffect(running) { if (!running) stopRequested = false }
     val compactChrome = LocalConfiguration.current.screenHeightDp < 480
 

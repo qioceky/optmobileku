@@ -3059,7 +3059,7 @@ private fun UpdateCard() {
                 ApkVerifier.inspect(context, uri)
             }
             checking = false
-            apkResult = (result?.describe() ?: error) to result?.isOfficialUpdate
+            apkResult = (result?.describe() ?: error ?: "") to result?.isOfficialUpdate
         }
     }
 
