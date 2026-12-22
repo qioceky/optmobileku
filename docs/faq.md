@@ -5,18 +5,18 @@ pengaman rinci di [panduan](panduan.md).
 
 ## HP saya bisa rusak tidak?
 
-Tidak ada jaminan mutlak untuk alat yang mengubah setting sistem, tapi
+Tidak ada jaminan mutlak untuk alat yang mengubah pengaturan sistem, tapi
 pengamannya berlapis: nilai asal dicatat sebelum diubah, gagal membaca
-nilai asal membatalkan perubahan, setiap penulisan dibaca-balik,
+nilai asal membatalkan perubahan, setiap penulisan terverifikasi,
 aplikasi inti dan peran kritis aktif dilindungi di lapisan inti, dan
 aksi destruktif butuh konfirmasi. Yang tetap tidak bisa dibatalkan:
 pangkas cache, optimasi ART/compile, dan data aplikasi yang dicopot
-untuk user ini. Mulai dari satu preset lalu Pulihkan Semua dulu
+dari profil utama. Mulai dari satu preset lalu Pulihkan Semua dulu
 sebelum mengubah yang lain.
 
 ## Kenapa harus Shizuku?
 
-Tanpa root, aplikasi biasa tidak boleh mengubah setting sistem,
+Tanpa root, aplikasi biasa tidak boleh mengubah pengaturan sistem,
 menonaktifkan aplikasi lain, atau menjalankan perintah shell. Shizuku
 memberi hak shell (uid 2000, level ADB) lewat pairing debugging
 nirkabel atau ADB, tanpa membuka bootloader dan tanpa root. Opt
@@ -27,16 +27,17 @@ yang kamu aktifkan dan bisa kamu matikan kapan saja.
 
 Normal. Tanpa root, Shizuku berjalan sebagai proses yang dimulai lewat
 debugging nirkabel/ADB, dan proses itu tidak bertahan melewati
-restart. Aktifkan ulang dari aplikasi Shizuku; setting yang sudah
+restart. Aktifkan ulang dari aplikasi Shizuku; pengaturan yang sudah
 diterapkan Opt Mobileku tidak ikut hilang, dan snapshot Pulihkan
 tetap tersimpan lokal.
 
 ## Aplikasi yang saya copot bisa kembali?
 
-Aplikasi sistem yang dicopot untuk user ini bisa dipulihkan dari tab
+Aplikasi sistem yang dicopot dari profil utama bisa dipulihkan dari tab
 Aplikasi (termasuk pulihkan massal sesudah pratinjau dan konfirmasi),
-karena berkasnya masih ada di partisi sistem; data penggunanya yang
-hilang tidak ikut kembali. Aplikasi pengguna yang dicopot tidak bisa
+karena berkasnya masih ada di partisi sistem. Data aplikasi itu
+dipertahankan saat dicopot dan ikut kembali dipakai sesudah dipulihkan,
+selama belum dibersihkan lewat Pengaturan Android. Aplikasi pengguna yang dicopot tidak bisa
 dipulihkan dengan cara yang sama, pasang ulang dari sumber asalnya.
 Label "Umum dicopot" hanya petunjuk dari daftar bloatware terkurasi
 konservatif; copot tetap per aplikasi dengan konfirmasi, tidak ada
@@ -51,7 +52,7 @@ Mobileku juga tidak punya "RAM booster" yang menutup aplikasi
 berulang-ulang; itu justru membuat HP lebih lambat. Refresh rate
 bersifat eksperimental per merek: kunci vendor Transsion (`tran_*`)
 hanya ditulis di perangkat Transsion atau bila kuncinya memang sudah
-ada, dan bila HP mengabaikan settingnya aplikasi bilang terus terang
+ada, dan bila HP mengabaikan pengaturannya aplikasi bilang terus terang
 lewat baca-balik, bukan mengklaim berhasil.
 
 ## Kenapa tidak ada di Play Store?
@@ -74,7 +75,7 @@ pratinjau serta pola rahasia tersamar.
 Android 8.0 ke atas, semua aksi menyasar profil utama (user 0) saja:
 profil kerja, Private Space, Secure Folder, ruang kedua, dan aplikasi
 kloning di luar sasaran. Panduan aktivasi Shizuku per merek ada di tab
-Info. Sebagian kunci setting berbeda antar merek; yang gagal
+Info. Sebagian kunci pengaturan berbeda antar merek; yang gagal
 baca-balik ditampilkan sebagai gagal, bukan disembunyikan. Perangkat
 acuan pengembangan adalah Infinix HOT 60 Pro; merek lain belum tentu
 teruji lapangan, jadi laporkan hasilmu lewat issue.
@@ -85,4 +86,4 @@ Ekspor log dari tab Log (sudah teredaksi, ada pratinjau sebelum
 dibagikan), lalu buka issue di repo ini dengan model HP, versi
 Android, versi Opt Mobileku, dan langkah yang memicu masalah. Jangan
 tempel berkas cadangan snapshot ke issue publik; isinya daftar
-aplikasi dan nilai settingmu.
+aplikasi dan nilai pengaturanmu.

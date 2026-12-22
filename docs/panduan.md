@@ -39,16 +39,16 @@ Detail instalasi, pengaman, dan izin. Ringkasannya ada di
 
 ## Pengaman: snapshot & Pulihkan Semua
 
-Sebelum setting pertama kali diubah, nilai asalnya dicatat ke snapshot
-lokal. Gagal membaca nilai asal membatalkan perubahan (fail-closed),
+Sebelum pengaturan pertama kali diubah, nilai asalnya dicatat ke snapshot
+lokal. Gagal membaca nilai asal membatalkan perubahan demi keamanan,
 bukan dicatat sebagai "tidak ada". Snapshot ditulis atomik dengan
 berkas cadangan; berkas korup dikarantina dan perubahan baru diblokir
 sampai kamu memilih jalan keluarnya dengan sadar. Setiap penulisan
-dibaca-balik: bila HP mengabaikan sebuah setting, aplikasi bilang
+terverifikasi: bila HP mengabaikan sebuah pengaturan, aplikasi bilang
 terus terang, bukan mengklaim berhasil.
 
-**Pulihkan Semua** mengembalikan setting yang punya snapshot (animasi,
-baterai, DNS Pribadi, scan WiFi, font, refresh, kunci tersembunyi,
+**Pulihkan Semua** mengembalikan pengaturan yang nilai asalnya tercatat
+(animasi, baterai, DNS Pribadi, pemindaian Wi-Fi, font, refresh, kunci tersembunyi,
 penghemat data, `wm density`/`size`) ke nilai asal, dengan hasil per
 butir. Di luar cakupannya: profil per aplikasi (lepas lewat tab
 Aplikasi), pangkas cache dan optimasi ART/compile (tidak bisa
@@ -65,7 +65,7 @@ sasaran.
 
 Data lokal tidak ikut backup Android. Ekspor cadangan berkas dari tab
 Info sebelum ganti HP atau mencopot aplikasi. Berkas cadangan berisi
-daftar aplikasi berprofil dan nilai asal setting; simpan seperti data
+daftar aplikasi berprofil dan nilai asal pengaturan; simpan seperti data
 pribadi.
 
 ## Izin

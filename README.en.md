@@ -17,10 +17,12 @@
 
 </div>
 
-Opt Mobileku tunes the things that usually need root, performance presets,
-bloatware, Doze, animation scales, through [Shizuku](https://shizuku.rikka.app/),
-with no root and no ads. Every change records its original value first, so
-**Restore All** (Pulihkan Semua) genuinely returns the phone to how it was.
+Opt Mobileku tunes performance presets, bloatware, Doze, and animation
+scales through [Shizuku](https://shizuku.rikka.app/) — things that usually
+need root, here with no root and no ads. Every change records its original
+value first, so **Restore All** (Pulihkan Semua) returns the recorded
+settings to their original values. App profiles, trimmed caches, and
+uninstalled apps are restored through their own paths.
 The app has no internet permission at all. The interface is in Indonesian.
 
 <div align="center">
@@ -33,7 +35,7 @@ The app has no internet permission at all. The interface is in Indonesian.
 
 - One-tap Hemat (saver), Seimbang (balanced), and Performa presets, plus a Quick Settings tile.
 - Original-value snapshots and a Restore All that is honest about its scope.
-- Apps and bloatware: freeze, restrict, disable, uninstall for this user (reversible), per-app risk labels, bulk restore.
+- Apps and bloatware: freeze, restrict, disable, uninstall system apps from the main profile (restorable); user apps are uninstalled through Android Settings. Per-app risk labels, bulk restore.
 - Manual tuning: animations, battery and Doze, Private DNS, refresh rate, speed-profile compile, cache trim.
 - Rahasia (Hidden) tab: scan hidden settings keys and menus, fenced and covered by snapshots.
 - Shizuku shell terminal with destructive-command confirmation, redacted exportable execution log.

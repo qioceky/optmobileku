@@ -163,6 +163,21 @@ object ShizukuCtl {
         runCatching { Shizuku.requestPermission(REQUEST_CODE) }
     }
 
+    /**
+     * Buka aplikasi Shizuku langsung (onboarding: start/pairing ada di
+     * sana). False bila Shizuku tidak terpasang/tidak punya layar
+     * peluncur — pemanggil menampilkan jalan lain, bukan crash.
+     */
+    fun openShizukuApp(context: Context): Boolean {
+        val intent = runCatching {
+            context.packageManager.getLaunchIntentForPackage(SHIZUKU_PKG)
+        }.getOrNull() ?: return false
+        return runCatching {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }.getOrDefault(false)
+    }
+
     fun openInStore(context: Context) {
         runCatching {
             context.startActivity(

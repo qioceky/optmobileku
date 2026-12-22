@@ -34,9 +34,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -69,7 +70,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -115,6 +115,7 @@ import id.optmobileku.data.CrashLogger
 import id.optmobileku.data.OptStore
 import id.optmobileku.shizuku.ShizukuCtl
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -154,6 +155,22 @@ fun OptMobilekuApp() {
 
         var tab by rememberSaveable { mutableStateOf(Tab.Beranda) }
         var showMore by rememberSaveable { mutableStateOf(false) }
+        // Back dari tujuan sheet Lainnya membuka kembali sheet itu,
+        // bukan melompat ke Beranda melewati tempat user datang.
+        var cameFromMore by rememberSaveable { mutableStateOf(false) }
+        // Umpan balik salin satu pola (strip "Tersalin") untuk semua salin.
+        var copiedWhat by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(copiedWhat) {
+            if (copiedWhat != null) {
+                delay(2500)
+                copiedWhat = null
+            }
+        }
+        fun copyWithFeedback(label: String, text: String, what: String, sensitive: Boolean = false) {
+            if (copyToClipboard(context, label, text, sensitive)) {
+                copiedWhat = what
+            }
+        }
         val sheetState = rememberModalBottomSheetState()
         var shizukuState by remember { mutableStateOf(ShizukuCtl.state(context)) }
         var current by remember { mutableStateOf<Optimizer.CurrentState?>(null) }
@@ -275,7 +292,16 @@ fun OptMobilekuApp() {
                     busy = null
                     throw e
                 } catch (e: Exception) {
-                    listOf(Optimizer.TweakResult(name, false, "Error: ${e.message}"))
+                    withContext(Dispatchers.IO) {
+                        OptStore.addLog(context, "$name GAGAL tak terduga: ${e.message}")
+                    }
+                    listOf(
+                        Optimizer.TweakResult(
+                            name, false,
+                            "Gagal tak terduga — tidak ada yang diklaim berhasil. " +
+                                "Coba lagi; rincian teknis ada di Log.",
+                        ),
+                    )
                 }
                 busy = null
                 if (ShizukuCtl.isReady()) current = Optimizer.readCurrentState()
@@ -285,9 +311,17 @@ fun OptMobilekuApp() {
             }
         }
 
-        // Back dari tab selain Beranda kembali ke Beranda dulu,
-        // tidak langsung keluar aplikasi.
-        BackHandler(enabled = tab != Tab.Beranda && !showMore) { tab = Tab.Beranda }
+        // Back dari tujuan Lainnya membuka kembali sheet Lainnya;
+        // dari tab utama lain kembali ke Beranda dulu, tidak langsung
+        // keluar aplikasi.
+        BackHandler(enabled = tab != Tab.Beranda && !showMore) {
+            if (cameFromMore && tab !in listOf(Tab.Beranda, Tab.Optimasi, Tab.Aplikasi)) {
+                showMore = true
+            } else {
+                cameFromMore = false
+                tab = Tab.Beranda
+            }
+        }
 
         // Breakpoint layar besar/lipat: konten melebar bertahap,
         // bukan kolom 640dp di tengah ruang kosong tablet.
@@ -330,6 +364,7 @@ fun OptMobilekuApp() {
                         .size(if (compactHeader) 32.dp else 40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(OptYellow)
+                        .border(1.5.dp, LineStrong, RoundedCornerShape(12.dp))
                         .clearAndSetSemantics { },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -346,16 +381,18 @@ fun OptMobilekuApp() {
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.2).sp,
-                    modifier = Modifier.semantics { heading() },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() },
                 )
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
                 val shizukuReady = shizukuState == ShizukuCtl.State.READY
                 Row(
                     Modifier
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(99.dp))
                         .background(CardSurface)
-                        .border(1.dp, Line, RoundedCornerShape(99.dp))
+                        .border(1.5.dp, LineStrong, RoundedCornerShape(99.dp))
                         .semantics(mergeDescendants = true) {
                             contentDescription = if (shizukuReady) {
                                 "Status Shizuku: siap. Ketuk untuk ke Beranda"
@@ -367,17 +404,11 @@ fun OptMobilekuApp() {
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (shizukuReady) OptGreen else OptRed)
-                            .clearAndSetSemantics { }
-                    )
-                    Spacer(Modifier.width(6.dp))
+                    StatusDot(shizukuReady, size = 10.dp)
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         if (shizukuReady) "Siap" else "Belum jalan",
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -388,7 +419,7 @@ fun OptMobilekuApp() {
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
                     .height(1.dp)
-                    .background(Line)
+                    .background(Ink.copy(alpha = 0.12f))
                     .clearAndSetSemantics { }
             )
 
@@ -433,6 +464,7 @@ fun OptMobilekuApp() {
                             onRefreshShizuku = { refreshShizuku() },
                             onRequestPermission = { ShizukuCtl.requestPermission() },
                             onInstallShizuku = { ShizukuCtl.openInStore(context) },
+                            onOpenShizuku = { ShizukuCtl.openShizukuApp(context) },
                             onGoInfo = { tab = Tab.Info },
                             onPreset = { preset ->
                                 doAction("Preset ${preset.label}") {
@@ -489,11 +521,14 @@ fun OptMobilekuApp() {
                         )
                         Tab.Rahasia -> HiddenTab(
                             ready = shizukuState == ShizukuCtl.State.READY,
-                            onCopyText = { copyToClipboard(context, "optmobileku-kunci", it) },
+                            onCopyText = { copyWithFeedback("optmobileku-kunci", it, "nama kunci") },
                             onAfterAction = { reloadLocal() },
                         )
                         Tab.Terminal -> TerminalTab(
                             ready = shizukuState == ShizukuCtl.State.READY,
+                            onCopyText = {
+                                copyWithFeedback("optmobileku-terminal", it, "output terminal")
+                            },
                         )
                         Tab.Log -> LogTab(
                             logLines = logLines,
@@ -512,8 +547,8 @@ fun OptMobilekuApp() {
                                             },
                                         )
                                     }
-                                    copyToClipboard(
-                                        context, "optmobileku-log", redacted,
+                                    copyWithFeedback(
+                                        "optmobileku-log", redacted, "log",
                                         sensitive = true,
                                     )
                                 }
@@ -531,8 +566,8 @@ fun OptMobilekuApp() {
                                             ?.let { OptStore.redactSecrets(it) }
                                     }
                                     crash?.let {
-                                        copyToClipboard(
-                                            context, "optmobileku-crash", it,
+                                        copyWithFeedback(
+                                            "optmobileku-crash", it, "log crash",
                                             sensitive = true,
                                         )
                                     }
@@ -540,7 +575,19 @@ fun OptMobilekuApp() {
                             },
                             hasCrash = hasCrash,
                         )
-                        Tab.Info -> InfoTab(ready = shizukuState == ShizukuCtl.State.READY, onAfterImport = { reloadLocal() })
+                        Tab.Info -> InfoTab(
+                            ready = shizukuState == ShizukuCtl.State.READY,
+                            onAfterImport = { reloadLocal() },
+                            onCopySnapshot = {
+                                copyWithFeedback(
+                                    "optmobileku-snapshot",
+                                    OptStore.exportSnapshotJson(context),
+                                    "snapshot (JSON)",
+                                    sensitive = true,
+                                )
+                            },
+                            onOpenShizuku = { ShizukuCtl.openShizukuApp(context) },
+                        )
                     }
                     if (scrollState != null) Spacer(Modifier.height(16.dp))
                 }
@@ -554,13 +601,51 @@ fun OptMobilekuApp() {
                 val ok = counted.count { it.success }
                 ok to (counted.size - ok)
             }
-            if (stripBusy != null || results.isNotEmpty()) {
+            // Satu permukaan hasil: strip ringkasan di sini, rincian di
+            // kartu Hasil. Sukses penuh strip memudar sendiri sesudah
+            // beberapa detik (kartu tetap), gagal tetap sampai ditutup.
+            var stripDismissedFor by remember {
+                mutableStateOf<List<Optimizer.TweakResult>?>(null)
+            }
+            LaunchedEffect(results, stripBusy) {
+                if (stripBusy == null && results.isNotEmpty() && failCount == 0) {
+                    delay(8000)
+                    stripDismissedFor = results
+                }
+            }
+            val showStrip = stripBusy != null ||
+                (results.isNotEmpty() && stripDismissedFor !== results)
+            if (copiedWhat != null) {
+                Row(
+                    Modifier
+                        .widthIn(max = contentMaxWidth)
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SuccessFill)
+                        .border(1.5.dp, LineStrong, RoundedCornerShape(16.dp))
+                        .liveResults()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        OptIcons.Check, contentDescription = null, tint = Ink,
+                        modifier = Modifier.size(18.dp).clearAndSetSemantics { },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Tersalin: $copiedWhat.",
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (showStrip) {
                 Row(
                     Modifier
                         .widthIn(max = contentMaxWidth)
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(
                             when {
                                 stripBusy != null -> OptBlue
@@ -568,33 +653,58 @@ fun OptMobilekuApp() {
                                 else -> SuccessFill
                             }
                         )
-                        .border(1.dp, Line, RoundedCornerShape(14.dp))
+                        .border(1.5.dp, LineStrong, RoundedCornerShape(16.dp))
                         .liveResults()
+                        .then(
+                            if (stripBusy == null) {
+                                Modifier.clickable(role = Role.Button) {
+                                    // Ketuk strip: lompat ke kartu Hasil.
+                                    if (tab != Tab.Beranda && tab != Tab.Optimasi) {
+                                        cameFromMore = false
+                                        tab = Tab.Beranda
+                                    }
+                                    val target = if (tab == Tab.Optimasi) {
+                                        optimasiScroll
+                                    } else {
+                                        berandaScroll
+                                    }
+                                    scope.launch {
+                                        target.animateScrollTo(target.maxValue)
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (stripBusy != null) {
+                        NeoSpinner()
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(
                         if (stripBusy != null) {
                             "Sedang menjalankan: $stripBusy…"
                         } else {
-                            "Hasil terakhir: $okCount berhasil, $failCount gagal — " +
-                                "rincian di kartu Hasil."
+                            "Hasil terakhir: $okCount berhasil, $failCount gagal. " +
+                                "Ketuk untuk rincian."
                         },
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
                     if (stripBusy == null && failCount > 0 && tab != Tab.Log) {
                         TextButton(
                             onClick = { tab = Tab.Log },
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Lihat Log", fontWeight = FontWeight.Black) }
+                        ) { Text("Lihat Log", fontWeight = FontWeight.Bold) }
                     }
                     if (stripBusy == null) {
                         TextButton(
                             onClick = { results = emptyList() },
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Tutup", fontWeight = FontWeight.Black) }
+                        ) { Text("Tutup", fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -612,6 +722,7 @@ fun OptMobilekuApp() {
                 PremiumNavBar(
                     tab = tab,
                     hasCrash = hasCrash,
+                    terminalRunning = terminalRunningState.value,
                     onSelect = { tujuan ->
                         if (tab == tujuan) {
                             // Ketuk ulang tujuan aktif: gulir ke atas.
@@ -619,6 +730,7 @@ fun OptMobilekuApp() {
                                 scope.launch { scroll.animateScrollTo(0) }
                             }
                         } else {
+                            cameFromMore = false
                             tab = tujuan
                         }
                     },
@@ -641,10 +753,17 @@ fun OptMobilekuApp() {
                         .padding(bottom = 16.dp)
                 ) {
                     NeoSectionTitle("LAINNYA")
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     val moreTabs = listOf(
                         Triple(Tab.Rahasia, OptIcons.EyeOff, "Kunci & menu tersembunyi"),
-                        Triple(Tab.Terminal, OptIcons.Terminal, "Konsol shell Shizuku"),
+                        Triple(
+                            Tab.Terminal, OptIcons.Terminal,
+                            if (terminalRunningState.value) {
+                                "Konsol shell Shizuku — perintah sedang berjalan"
+                            } else {
+                                "Konsol shell Shizuku"
+                            },
+                        ),
                         Triple(Tab.Log, OptIcons.Log, "Riwayat perubahan & eksekusi"),
                         Triple(Tab.Info, OptIcons.Info, "Panduan & tentang aplikasi"),
                     )
@@ -655,13 +774,19 @@ fun OptMobilekuApp() {
                                 .fillMaxWidth()
                                 .heightIn(min = 64.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(if (active) SelectedFill else CardSurface)
+                                .background(if (active) SelectedFill else NeutralFill)
+                                .border(
+                                    if (active) 1.5.dp else 1.dp,
+                                    if (active) LineStrong else Ink.copy(alpha = 0.12f),
+                                    RoundedCornerShape(16.dp),
+                                )
                                 .semantics(mergeDescendants = true) {
                                     contentDescription = "Tab ${t.label}. $desc" +
                                         if (active) ". Sedang dibuka" else ""
                                 }
                                 .selectable(selected = active, role = Role.Tab) {
                                     tab = t
+                                    cameFromMore = true
                                     showMore = false
                                 }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -672,7 +797,7 @@ fun OptMobilekuApp() {
                                     .size(40.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (active) OptYellow else Paper)
-                                    .border(1.dp, Line, RoundedCornerShape(12.dp))
+                                    .border(1.5.dp, LineStrong, RoundedCornerShape(12.dp))
                                     .clearAndSetSemantics { },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -710,44 +835,43 @@ fun OptMobilekuApp() {
                                     .clearAndSetSemantics { },
                             )
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
         }
 
         if (showRestoreConfirm) {
-            AlertDialog(
-                shape = RoundedCornerShape(20.dp),
+            NeoDialog(
                 onDismissRequest = { showRestoreConfirm = false },
-                title = { Text("Pulihkan Semua?", fontWeight = FontWeight.Black) },
+                title = { Text("Pulihkan Semua?") },
                 text = {
                     Text(
-                        "Setting yang punya snapshot (animasi, baterai, DNS Pribadi, scan WiFi, font, " +
-                            "refresh, kunci tersembunyi, penghemat data, wm density/size) dikembalikan " +
-                            "ke nilai asalnya. Di luar cakupan: profil per aplikasi (lepas lewat tab " +
+                        "Pengaturan yang nilai asalnya tercatat (animasi, baterai, DNS Pribadi, " +
+                            "pemindaian Wi-Fi, font, refresh, kunci tersembunyi, penghemat data, " +
+                            "kepadatan/ukuran layar) dikembalikan seperti semula. Di luar cakupan: " +
+                            "profil per aplikasi (lepas lewat tab " +
                             "Aplikasi), pangkas cache & optimasi ART (tidak bisa dibatalkan), dan " +
                             "aplikasi yang dinonaktifkan/dicopot (pulihkan lewat tab Aplikasi). " +
                             "Hasil per butir ditampilkan apa adanya bila ada yang gagal."
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    NeoDialogButton(primary = true, danger = true, onClick = {
                         showRestoreConfirm = false
                         doAction("Pulihkan Semua") { Optimizer.restoreAll(context) }
-                    }) { Text("Ya, Pulihkan", fontWeight = FontWeight.Black) }
+                    }) { Text("Ya, Pulihkan", fontWeight = FontWeight.Bold) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showRestoreConfirm = false }) { Text("Batal") }
+                    NeoDialogButton(onClick = { showRestoreConfirm = false }) { Text("Batal") }
                 }
             )
         }
 
         if (showNewSnapshotConfirm) {
-            AlertDialog(
-                shape = RoundedCornerShape(20.dp),
+            NeoDialog(
                 onDismissRequest = { showNewSnapshotConfirm = false },
-                title = { Text("Mulai Snapshot Baru?", fontWeight = FontWeight.Black) },
+                title = { Text("Mulai Snapshot Baru?") },
                 text = {
                     Text(
                         "Snapshot lama rusak dan sudah dikarantina untuk diagnosis; jalan pulang " +
@@ -757,7 +881,7 @@ fun OptMobilekuApp() {
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    NeoDialogButton(primary = true, danger = true, onClick = {
                         showNewSnapshotConfirm = false
                         scope.launch {
                             withContext(Dispatchers.IO) {
@@ -765,30 +889,29 @@ fun OptMobilekuApp() {
                             }
                             reloadLocal()
                         }
-                    }) { Text("Ya, Mulai Baru", fontWeight = FontWeight.Black) }
+                    }) { Text("Ya, Mulai Baru", fontWeight = FontWeight.Bold) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showNewSnapshotConfirm = false }) { Text("Batal") }
+                    NeoDialogButton(onClick = { showNewSnapshotConfirm = false }) { Text("Batal") }
                 }
             )
         }
 
         if (showDexoptConfirm) {
-            AlertDialog(
-                shape = RoundedCornerShape(20.dp),
+            NeoDialog(
                 onDismissRequest = { showDexoptConfirm = false },
-                title = { Text("Optimasi Aplikasi (ART)?", fontWeight = FontWeight.Black) },
+                title = { Text("Optimasi Aplikasi (ART)?") },
                 text = {
                     Text("Android akan mengompilasi ulang aplikasi di latar. HP bisa terasa sibuk/hangat selama beberapa menit — itu normal dan berhenti sendiri. Lanjutkan?")
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    NeoDialogButton(primary = true, onClick = {
                         showDexoptConfirm = false
                         doAction("Optimasi ART") { listOf(Optimizer.runBgDexopt(context)) }
-                    }) { Text("Jalankan", fontWeight = FontWeight.Black) }
+                    }) { Text("Ya, Jalankan") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showDexoptConfirm = false }) { Text("Batal") }
+                    NeoDialogButton(onClick = { showDexoptConfirm = false }) { Text("Batal") }
                 }
             )
         }
@@ -806,6 +929,7 @@ fun OptMobilekuApp() {
 private fun PremiumNavBar(
     tab: Tab,
     hasCrash: Boolean,
+    terminalRunning: Boolean = false,
     onSelect: (Tab) -> Unit,
     onMore: () -> Unit,
 ) {
@@ -820,10 +944,11 @@ private fun PremiumNavBar(
             ) == 0f
         }.getOrDefault(false)
     }
+    // Ikon aktif filled, nonaktif stroke — konsisten di navbar.
     val primary = listOf(
-        Tab.Beranda to OptIcons.Home,
-        Tab.Optimasi to OptIcons.Bolt,
-        Tab.Aplikasi to OptIcons.Grid,
+        Triple(Tab.Beranda, OptIcons.Home, OptIcons.HomeFilled),
+        Triple(Tab.Optimasi, OptIcons.Bolt, OptIcons.BoltFilled),
+        Triple(Tab.Aplikasi, OptIcons.Grid, OptIcons.GridFilled),
     )
     val inMore = tab !in primary.map { it.first }
     val selectedIndex = if (inMore) 3 else primary.indexOfFirst { it.first == tab }
@@ -887,7 +1012,7 @@ private fun PremiumNavBar(
                     .offset(x = pillOffset + 2.dp, y = 8.dp)
                     .width(cellWidth - 4.dp)
                     .height(52.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(p.navPill)
                     .clearAndSetSemantics { }
             )
@@ -896,10 +1021,10 @@ private fun PremiumNavBar(
                     .fillMaxSize()
                     .padding(6.dp),
             ) {
-                primary.forEach { (tujuan, icon) ->
+                primary.forEach { (tujuan, icon, activeIcon) ->
                     NavCell(
                         label = tujuan.label,
-                        icon = icon,
+                        icon = if (tab == tujuan) activeIcon else icon,
                         selected = tab == tujuan,
                         showLabel = fontScale < 1.3f || tab == tujuan,
                         contentDescription = "Tab ${tujuan.label}",
@@ -912,13 +1037,18 @@ private fun PremiumNavBar(
                     icon = OptIcons.More,
                     selected = inMore,
                     showLabel = fontScale < 1.3f || inMore,
-                    contentDescription = if (inMore) {
+                    contentDescription = (if (inMore) {
                         "Tab Lainnya, saat ini ${tab.label}. Ketuk untuk Rahasia, " +
                             "Terminal, Log, Info"
                     } else {
                         "Tab Lainnya: Rahasia, Terminal, Log, Info"
+                    }) + if (terminalRunning && tab != Tab.Terminal) {
+                        ". Perintah Terminal sedang berjalan"
+                    } else {
+                        ""
                     },
-                    badge = hasCrash && tab != Tab.Log,
+                    badge = (hasCrash && tab != Tab.Log) ||
+                        (terminalRunning && tab != Tab.Terminal),
                     modifier = Modifier.weight(1f),
                 ) { onMore() }
             }
@@ -942,7 +1072,7 @@ private fun NavCell(
     Box(
         modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .semantics(mergeDescendants = true) {
                 this.contentDescription = contentDescription
             }
@@ -967,8 +1097,8 @@ private fun NavCell(
                 Text(
                     label,
                     color = fg,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     letterSpacing = 0.2.sp,
                     maxLines = 1,
@@ -981,10 +1111,10 @@ private fun NavCell(
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 6.dp, end = 10.dp)
-                    .size(8.dp)
+                    .size(10.dp)
                     .clip(CircleShape)
                     .background(OptRed)
-                    .border(1.dp, p.navSurface, CircleShape)
+                    .border(1.5.dp, p.navSurface, CircleShape)
                     .clearAndSetSemantics { }
             )
         }
@@ -996,7 +1126,7 @@ private fun copyToClipboard(
     label: String,
     text: String,
     sensitive: Boolean = false,
-) {
+): Boolean =
     runCatching {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = ClipData.newPlainText(label, text)
@@ -1007,11 +1137,11 @@ private fun copyToClipboard(
             }
         }
         cm.setPrimaryClip(clip)
-    }
-}
+    }.isSuccess
 
 // ---------------- Beranda ----------------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BerandaTab(
     context: Context,
@@ -1027,13 +1157,14 @@ private fun BerandaTab(
     onRefreshShizuku: () -> Unit,
     onRequestPermission: () -> Unit,
     onInstallShizuku: () -> Unit,
+    onOpenShizuku: () -> Boolean,
     onGoInfo: () -> Unit,
     onPreset: (Optimizer.Preset) -> Unit,
     onRestore: () -> Unit,
 ) {
     // Hero satu-satunya di Beranda: status Shizuku (gerbang segalanya).
     val (dotOn, title, desc) = when (shizukuState) {
-        ShizukuCtl.State.READY -> Triple(true, "Shizuku Siap", "Optimasi bisa dijalankan. Semua penulisan diverifikasi baca-balik.")
+        ShizukuCtl.State.READY -> Triple(true, "Shizuku Siap", "Optimasi bisa dijalankan. Semua penulisan terverifikasi sesudah ditulis.")
         ShizukuCtl.State.NOT_INSTALLED -> Triple(false, "Shizuku Belum Terpasang", "Opt Mobileku butuh aplikasi Shizuku untuk optimasi tanpa root.")
         ShizukuCtl.State.NOT_RUNNING -> Triple(
             false, "Shizuku Belum Jalan",
@@ -1042,28 +1173,126 @@ private fun BerandaTab(
                     "belum ada (butuh Android 11+), jadi Shizuku hanya bisa " +
                     "distart lewat PC (ADB) atau root. Lihat tab Info."
             } else {
-                "Aktifkan Shizuku dulu lewat Wireless Debugging (lihat tab Info), lalu kembali ke sini."
+                "Aktifkan Shizuku dulu lewat debugging nirkabel (lihat tab Info), lalu kembali ke sini."
             },
         )
         ShizukuCtl.State.DENIED -> Triple(null, "Izin Shizuku Belum Diberikan", "Ketuk tombol di bawah dan setujui dialog izin Shizuku.")
         ShizukuCtl.State.NOT_BOUND -> Triple(null, "Menghubungkan ke Shizuku…", "Sedang menyambungkan service shell. Bila lama, ketuk Segarkan.")
     }
     val ready = shizukuState == ShizukuCtl.State.READY
-    NeoCard(fill = if (ready) SelectedFill else WarnFill) {
+    var openShizukuFailed by remember { mutableStateOf(false) }
+    // Siap vs belum siap beda isian DAN ikon, bukan cuma titik kecil:
+    // siap hijau muda + centang, belum siap kuning muda + peringatan.
+    NeoCard(fill = if (ready) SuccessFill else WarnFill, emphasis = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (ready) OptIcons.Check else OptIcons.Warning,
+                contentDescription = null,
+                tint = Ink,
+                modifier = Modifier.size(22.dp).clearAndSetSemantics { },
+            )
+            Spacer(Modifier.width(8.dp))
             StatusDot(dotOn)
-            Spacer(Modifier.width(10.dp))
-            Text(title, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 22.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                title, fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                lineHeight = 22.sp, modifier = Modifier.weight(1f),
+            )
         }
         Text(
-            desc, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
-            modifier = Modifier.padding(top = 6.dp),
+            desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp,
+            modifier = Modifier.padding(top = 8.dp),
         )
+        if (!ready) {
+            // Ceklis onboarding 3 langkah: kemajuan terbaca dari status
+            // Shizuku sendiri, berubah sendiri lewat listener binder.
+            val stepDone = when (shizukuState) {
+                ShizukuCtl.State.NOT_INSTALLED -> 0
+                ShizukuCtl.State.NOT_RUNNING -> 1
+                else -> 2
+            }
+            Spacer(Modifier.height(12.dp))
+            listOf(
+                "Pasang aplikasi Shizuku",
+                "Jalankan Shizuku (debugging nirkabel)",
+                "Beri izin ke Opt Mobileku",
+            ).forEachIndexed { i, step ->
+                Row(
+                    Modifier.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    i < stepDone -> OptGreen
+                                    i == stepDone -> OptYellow
+                                    else -> CardSurface
+                                },
+                            )
+                            .border(1.5.dp, LineStrong, CircleShape)
+                            .clearAndSetSemantics { },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (i < stepDone) {
+                            Icon(
+                                OptIcons.Check, contentDescription = null,
+                                tint = OnAccent, modifier = Modifier.size(14.dp),
+                            )
+                        } else {
+                            Text(
+                                "${i + 1}", fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        step + when {
+                            i < stepDone -> " — selesai"
+                            i == stepDone -> " — langkah ini"
+                            else -> ""
+                        },
+                        fontSize = 13.sp, lineHeight = 18.sp,
+                        fontWeight = if (i == stepDone) {
+                            FontWeight.SemiBold
+                        } else {
+                            FontWeight.Normal
+                        },
+                        color = if (i > stepDone) Muted else Ink,
+                    )
+                }
+            }
+        }
+        if (openShizukuFailed) {
+            Text(
+                "Aplikasi Shizuku tidak bisa dibuka dari sini — buka manual " +
+                    "dari layar utama, atau pasang dulu dari Play Store.",
+                color = ErrorText, fontSize = 13.sp, lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp).liveResults(),
+            )
+        }
         Spacer(Modifier.height(12.dp))
         when (shizukuState) {
-            ShizukuCtl.State.NOT_INSTALLED -> NeoButton("Pasang Shizuku", fill = OptYellow) { onInstallShizuku() }
-            ShizukuCtl.State.NOT_RUNNING -> NeoButton("Lihat Panduan", fill = CardSurface) { onGoInfo() }
-            ShizukuCtl.State.DENIED -> NeoButton("Minta Izin Shizuku", fill = OptYellow) { onRequestPermission() }
+            ShizukuCtl.State.NOT_INSTALLED ->
+                NeoButton("Pasang Shizuku", fill = OptYellow) { onInstallShizuku() }
+            ShizukuCtl.State.NOT_RUNNING -> {
+                NeoButton("Buka Shizuku", fill = OptYellow) {
+                    openShizukuFailed = !onOpenShizuku()
+                }
+                Spacer(Modifier.height(8.dp))
+                NeoButton("Lihat Panduan", fill = CardSurface) { onGoInfo() }
+            }
+            ShizukuCtl.State.DENIED -> {
+                NeoButton("Minta Izin Shizuku", fill = OptYellow) { onRequestPermission() }
+                Spacer(Modifier.height(8.dp))
+                NeoButton("Buka Shizuku", fill = CardSurface) {
+                    openShizukuFailed = !onOpenShizuku()
+                }
+            }
             else -> NeoButton("Segarkan Status", fill = CardSurface) { onRefreshShizuku() }
         }
     }
@@ -1072,16 +1301,16 @@ private fun BerandaTab(
     // Pemberitahuan integritas snapshot (korup terkarantina / pulih dari .bak):
     // tetap mengganggu tepat di bawah hero, memang harus terlihat.
     if (snapshotNotice != null) {
-        NeoCard(fill = WarnFill) {
+        NeoCard(fill = WarnFill, emphasis = true) {
             Text(
                 if (snapshotNotice.blocked) "Snapshot Rusak — Perubahan Diblokir"
                 else "Snapshot Dipulihkan dari Cadangan",
-                fontWeight = FontWeight.Black, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold, fontSize = 15.sp,
             )
             Text(
                 snapshotNotice.text,
                 color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.padding(top = 8.dp),
             )
             Spacer(Modifier.height(12.dp))
             if (snapshotNotice.blocked) {
@@ -1099,16 +1328,16 @@ private fun BerandaTab(
     // StatFs/baterai dibaca sekali per masuk Beranda, bukan tiap recomposition.
     val deviceInfoText = remember(context) { deviceInfo(context) }
     NeoCard {
-        Text(deviceTitle(), fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text(deviceTitle(), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             deviceInfoText, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
         if (current != null) {
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
+            Spacer(Modifier.height(12.dp))
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 NeoStatusChip("Animasi ${current.animationScale ?: "bawaan (1.0)"}")
                 NeoStatusChip(
@@ -1122,55 +1351,123 @@ private fun BerandaTab(
             }
         } else if (ready) {
             Text(
-                "Membaca setting saat ini…", color = Muted, fontSize = 12.5.sp,
+                "Membaca pengaturan saat ini…", color = Muted, fontSize = 12.5.sp,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
     Spacer(Modifier.height(20.dp))
 
-    NeoSectionTitle("PRESET 1-TAP")
+    NeoSectionTitle("PRESET")
     Text(
         "Preset aktif: $presetLabel",
-        color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+        color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
     )
-    // Font-scale ekstrem: 3 kolom preset rawan label terpotong,
+    // Ketuk preset membuka pratinjau isi perubahan dulu; preset yang
+    // sudah aktif tetap satu ketuk untuk menerapkan ulang.
+    var pendingPreset by remember { mutableStateOf<Optimizer.Preset?>(null) }
+    fun presetClicked(preset: Optimizer.Preset) {
+        if (presetLabel.startsWith(preset.label)) onPreset(preset)
+        else pendingPreset = preset
+    }
+    // Font-scale besar: 3 kolom preset rawan label terpotong,
     // jadi bertumpuk satu kolom penuh.
-    if (LocalDensity.current.fontScale >= 1.5f) {
+    if (LocalDensity.current.fontScale >= 1.3f) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PresetButton(
                 "Hemat", OptIcons.Battery, Modifier.fillMaxWidth(), ready && busy == null,
                 active = presetLabel.startsWith(Optimizer.Preset.HEMAT.label),
-            ) { onPreset(Optimizer.Preset.HEMAT) }
+            ) { presetClicked(Optimizer.Preset.HEMAT) }
             PresetButton(
                 "Seimbang", OptIcons.Sliders, Modifier.fillMaxWidth(), ready && busy == null,
                 active = presetLabel.startsWith(Optimizer.Preset.SEIMBANG.label),
-            ) { onPreset(Optimizer.Preset.SEIMBANG) }
+            ) { presetClicked(Optimizer.Preset.SEIMBANG) }
             PresetButton(
                 "Performa", OptIcons.BoltFilled, Modifier.fillMaxWidth(), ready && busy == null,
                 active = presetLabel.startsWith(Optimizer.Preset.PERFORMA.label),
-            ) { onPreset(Optimizer.Preset.PERFORMA) }
+            ) { presetClicked(Optimizer.Preset.PERFORMA) }
         }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PresetButton(
                 "Hemat", OptIcons.Battery, Modifier.weight(1f), ready && busy == null,
                 active = presetLabel.startsWith(Optimizer.Preset.HEMAT.label),
-            ) { onPreset(Optimizer.Preset.HEMAT) }
+            ) { presetClicked(Optimizer.Preset.HEMAT) }
             PresetButton(
                 "Seimbang", OptIcons.Sliders, Modifier.weight(1f), ready && busy == null,
                 active = presetLabel.startsWith(Optimizer.Preset.SEIMBANG.label),
-            ) { onPreset(Optimizer.Preset.SEIMBANG) }
+            ) { presetClicked(Optimizer.Preset.SEIMBANG) }
             PresetButton(
                 "Performa", OptIcons.BoltFilled, Modifier.weight(1f), ready && busy == null,
                 active = presetLabel.startsWith(Optimizer.Preset.PERFORMA.label),
-            ) { onPreset(Optimizer.Preset.PERFORMA) }
+            ) { presetClicked(Optimizer.Preset.PERFORMA) }
         }
+    }
+    val previewPreset = pendingPreset
+    if (previewPreset != null) {
+        // Isi persis applyPreset: animasi + penghemat + adaptif.
+        val (animTarget, saverTarget, adaptiveTarget) = when (previewPreset) {
+            Optimizer.Preset.HEMAT -> Triple("0.5x", true, true)
+            Optimizer.Preset.SEIMBANG -> Triple("0.5x", false, true)
+            Optimizer.Preset.PERFORMA -> Triple("0 (mati)", false, false)
+        }
+        NeoDialog(
+            onDismissRequest = { pendingPreset = null },
+            title = { Text("Terapkan Preset ${previewPreset.label}?") },
+            text = {
+                Column {
+                    Text("Perubahan yang akan diterapkan:")
+                    Spacer(Modifier.height(8.dp))
+                    PresetPreviewRow(
+                        "Skala animasi",
+                        current?.animationScale?.let { "${it}x" } ?: "belum terbaca",
+                        animTarget,
+                    )
+                    PresetPreviewRow(
+                        "Penghemat baterai",
+                        boolText(current?.powerSaverOn),
+                        boolText(saverTarget),
+                    )
+                    if (Build.VERSION.SDK_INT >= Optimizer.MIN_API_ADAPTIVE_BATTERY) {
+                        PresetPreviewRow(
+                            "Baterai adaptif",
+                            boolText(current?.adaptiveBatteryOn),
+                            boolText(adaptiveTarget),
+                        )
+                    } else {
+                        Text(
+                            "Baterai adaptif dilewati: butuh Android 9 ke atas.",
+                            color = Muted, fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Nilai asal dicatat otomatis sebelum diubah, dan tiap " +
+                            "penulisan terverifikasi. Jalan pulangnya tombol " +
+                            "Pulihkan Semua di bawah preset.",
+                        color = Muted, fontSize = 13.sp, lineHeight = 18.sp,
+                    )
+                }
+            },
+            confirmButton = {
+                NeoDialogButton(
+                    primary = true,
+                    onClick = {
+                        pendingPreset = null
+                        onPreset(previewPreset)
+                    },
+                ) { Text("Terapkan Preset") }
+            },
+            dismissButton = {
+                NeoDialogButton(onClick = { pendingPreset = null }) { Text("Batal") }
+            },
+        )
     }
     if (!ready) {
         Text(
-            "Preset aktif setelah Shizuku siap. Tanpa Shizuku, aplikasi ini mode lihat saja.",
-            color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+            "Preset bisa dijalankan setelah Shizuku siap. Tanpa Shizuku, aplikasi ini hanya bisa dilihat-lihat.",
+            color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
     }
@@ -1181,21 +1478,26 @@ private fun BerandaTab(
         text = if (hasSnapshot) "Pulihkan Semua ke Awal" else "Belum Ada yang Diubah",
         fill = if (hasSnapshot) OptRed else CardSurface,
         textColor = if (hasSnapshot) OnRed else Muted,
-        enabled = hasSnapshot && busy == null,
+        enabled = hasSnapshot && busy == null && ready,
     ) { onRestore() }
     if (hasSnapshot) {
         Text(
-            "Snapshot nilai asal tersimpan. Profil aplikasi, pangkas cache, " +
-                "dan optimasi ART di luar cakupannya.",
-            color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+            if (ready) {
+                "Nilai asal tersimpan tercatat. Profil aplikasi, pangkas cache, " +
+                    "dan optimasi ART di luar cakupannya."
+            } else {
+                "Pulihkan butuh Shizuku siap — aktifkan dulu di kartu atas, " +
+                    "baru tombol ini bisa dipakai."
+            },
+            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
     }
     Spacer(Modifier.height(12.dp))
 
-    ResultsCard(busy = busy, results = results)
+    ResultsCard(busy = busy, results = results, announce = false)
 
-    // Diagnosa baterai & Doze baca-saja (v0.8): terlipat di dasar agar
+    // Diagnosis baterai & Doze baca-saja (v0.8): terlipat di dasar agar
     // Beranda tetap layar sekilas; dimuat atas ketukan, bukan otomatis,
     // agar membuka Beranda tidak menjalankan dumpsys.
     val diagScope = rememberCoroutineScope()
@@ -1203,13 +1505,13 @@ private fun BerandaTab(
     var diagBusy by remember { mutableStateOf(false) }
     var diagOpen by rememberSaveable { mutableStateOf(false) }
     NeoAccordion(
-        title = "Diagnosa Baterai & Doze",
+        title = "Diagnosis Baterai & Doze",
         expanded = diagOpen,
         onToggle = { diagOpen = !diagOpen },
     ) {
         NeoCard {
             Text(
-                "Diagnosa baca-saja — tidak mengubah apa pun dan tidak mengklaim " +
+                "Diagnosis baca-saja — tidak mengubah apa pun dan tidak mengklaim " +
                     "hemat sekian persen. Nilai yang tidak terbaca ditampilkan " +
                     "\"tidak diketahui\".",
                 color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
@@ -1224,7 +1526,7 @@ private fun BerandaTab(
                 if (!diag.dozeReadable) {
                     Text(
                         "Bagian Doze butuh Shizuku siap agar terbaca.",
-                        color = Muted, fontSize = 12.sp,
+                        color = Muted, fontSize = 12.5.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -1232,9 +1534,9 @@ private fun BerandaTab(
             Spacer(Modifier.height(12.dp))
             NeoButton(
                 text = when {
-                    diagBusy -> "Memuat Diagnosa…"
-                    diag == null -> "Muat Diagnosa"
-                    else -> "Muat Ulang Diagnosa"
+                    diagBusy -> "Memuat Diagnosis…"
+                    diag == null -> "Muat Diagnosis"
+                    else -> "Muat Ulang Diagnosis"
                 },
                 fill = CardSurface,
                 enabled = !diagBusy && busy == null,
@@ -1327,9 +1629,21 @@ private fun PresetButton(
                     },
                     modifier = Modifier.size(22.dp).clearAndSetSemantics { },
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    if (active) "✓ $label" else label,
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Slot centang selalu ada agar label tidak bergeser
+                    // saat preset menjadi aktif.
+                    Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                        if (active) {
+                            Icon(
+                                OptIcons.Check, contentDescription = null,
+                                tint = p.onAccent, modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                    label,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                     lineHeight = 17.sp,
@@ -1339,17 +1653,47 @@ private fun PresetButton(
                         enabled -> p.ink
                         else -> p.disabledText
                     },
-                )
+                    )
+                }
             }
         }
     }
 }
 
+/** Baris pratinjau preset: nama perubahan, nilai kini -> nilai preset. */
 @Composable
-fun ResultsCard(busy: String?, results: List<Optimizer.TweakResult>) {
+private fun PresetPreviewRow(name: String, now: String, target: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(now, color = Muted, fontSize = 13.sp)
+        Text("  →  ", color = Muted, fontSize = 13.sp)
+        Text(target, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun ResultsCard(
+    busy: String?,
+    results: List<Optimizer.TweakResult>,
+    announce: Boolean = true,
+) {
     if (busy != null) {
-        NeoCard(fill = OptBlue, modifier = Modifier.liveResults()) {
-            Text("Sedang menjalankan: $busy…", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+        NeoCard(
+            fill = OptBlue, emphasis = true,
+            modifier = if (announce) Modifier.liveResults() else Modifier,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NeoSpinner()
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "Sedang menjalankan: $busy…",
+                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
         return
@@ -1358,14 +1702,36 @@ fun ResultsCard(busy: String?, results: List<Optimizer.TweakResult>) {
     val allOk = remember(results) { results.filter { !it.info }.all { it.success } }
     NeoCard(
         fill = if (allOk) SuccessFill else ErrorFill,
-        modifier = Modifier.liveResults(),
+        emphasis = true,
+        modifier = if (announce) Modifier.liveResults() else Modifier,
     ) {
-        Text("Hasil terakhir:", fontWeight = FontWeight.Black, fontSize = 13.5.sp)
+        Text("Hasil terakhir", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         results.forEach { r ->
-            Text(
-                "${if (r.info) "•" else if (r.success) "✓" else "✕"} ${r.name} — ${r.detail}",
-                fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
-            )
+            Row(
+                Modifier.padding(top = 8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    when {
+                        r.info -> OptIcons.Info
+                        r.success -> OptIcons.Check
+                        else -> OptIcons.Warning
+                    },
+                    contentDescription = when {
+                        r.info -> "Info"
+                        r.success -> "Berhasil"
+                        else -> "Gagal"
+                    },
+                    tint = Ink,
+                    modifier = Modifier.size(18.dp).padding(top = 2.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${r.name} — ${r.detail}",
+                    fontSize = 13.sp, lineHeight = 18.sp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -1405,21 +1771,16 @@ private fun OptimasiTab(
 
     if (!ready) {
         NeoBanner(
-            "Mode lihat saja — aktifkan Shizuku dulu (tab Beranda / Info). " +
+            "Hanya bisa dilihat-lihat — aktifkan Shizuku dulu (tab Beranda / Info). " +
                 "Tanpa Shizuku, tombol optimasi sengaja dimatikan.",
         )
         Spacer(Modifier.height(12.dp))
     }
 
     // Hasil di atas: terlihat tanpa scroll ke ujung daftar panjang.
-    ResultsCard(busy = busy, results = results)
+    ResultsCard(busy = busy, results = results, announce = false)
 
-    Row(
-        Modifier
-            .then(capture("chip"))
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    NeoChipScrollRow(fadeColor = Paper, modifier = capture("chip")) {
         listOf(
             "kelancaran" to "Kelancaran",
             "baterai" to "Baterai",
@@ -1434,7 +1795,7 @@ private fun OptimasiTab(
     NeoSectionTitle("KELANCARAN", modifier = capture("kelancaran"))
     Spacer(Modifier.height(8.dp))
     NeoCard {
-        Text("Skala Animasi", fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text("Skala Animasi", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             "Jendela + transisi + animator sekaligus. Saat ini: ${current?.animationScale ?: "bawaan (1.0)"}",
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
@@ -1455,25 +1816,58 @@ private fun OptimasiTab(
         Spacer(Modifier.height(16.dp))
         NeoDivider()
         Spacer(Modifier.height(16.dp))
-        Text("Optimasi Aplikasi (ART)", fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text("Optimasi Aplikasi (ART)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-            "Kompilasi ulang semua aplikasi pakai profil (bg-dexopt) — jalan di latar, HP sibuk beberapa menit.",
+            "Kompilasi ulang semua aplikasi memakai profil pemakaiannya — jalan di latar belakang, HP sibuk beberapa menit.",
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
-        NeoButton("Jalankan bg-dexopt", enabled = ready && busy == null) { onDexopt() }
+        NeoButton("Jalankan Optimasi ART", enabled = ready && busy == null) { onDexopt() }
         Spacer(Modifier.height(16.dp))
         NeoDivider()
         Spacer(Modifier.height(16.dp))
-        Text("Pangkas Cache", fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text("Pangkas Cache", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             "Bersihkan cache SEMUA aplikasi sekaligus. Hanya cache — data aplikasi tidak disentuh.",
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
-        NeoButton("Bersihkan Cache", fill = CardSurface, enabled = ready && busy == null) { onTrim() }
+        var showTrimConfirm by remember { mutableStateOf(false) }
+        NeoButton("Bersihkan Cache", fill = CardSurface, enabled = ready && busy == null) {
+            showTrimConfirm = true
+        }
+        if (showTrimConfirm) {
+            NeoDialog(
+                onDismissRequest = { showTrimConfirm = false },
+                title = { Text("Bersihkan Cache Semua Aplikasi?") },
+                text = {
+                    Text(
+                        "Cache SEMUA aplikasi dibersihkan sekaligus. Hanya cache — " +
+                            "data aplikasi tidak disentuh. Cache yang terpangkas " +
+                            "tidak bisa dibatalkan; aplikasi akan membangunnya lagi " +
+                            "saat dipakai, jadi sebagian aplikasi bisa terasa lebih " +
+                            "lambat pada pembukaan pertama. Android tidak melaporkan " +
+                            "berapa ruang yang bebas.",
+                    )
+                },
+                confirmButton = {
+                    NeoDialogButton(
+                        primary = true, danger = true,
+                        onClick = {
+                            showTrimConfirm = false
+                            onTrim()
+                        },
+                    ) { Text("Ya, Bersihkan") }
+                },
+                dismissButton = {
+                    NeoDialogButton(onClick = { showTrimConfirm = false }) {
+                        Text("Batal")
+                    }
+                },
+            )
+        }
     }
     Spacer(Modifier.height(20.dp))
 
@@ -1517,18 +1911,18 @@ private fun ToggleRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Black, fontSize = 15.sp)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(
                 desc, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
                 when (on) {
-                    true -> "Status: ON ✓"
-                    false -> "Status: OFF"
+                    true -> "Status: Aktif ✓"
+                    false -> "Status: Mati"
                     null -> "Status: belum terbaca"
                 },
-                fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -1643,10 +2037,10 @@ private fun LogTab(
     ) {
         if (hasCrash) {
             item {
-                NeoCard(fill = ErrorFill) {
+                NeoCard(fill = ErrorFill, emphasis = true) {
                     Text(
                         "Ada log crash terakhir",
-                        fontWeight = FontWeight.Black, fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold, fontSize = 15.sp,
                     )
                     Text(
                         "Salin untuk diagnosis; isinya tersamar pola rahasia seperti log lain.",
@@ -1665,21 +2059,21 @@ private fun LogTab(
             NeoCard {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("$okCount", fontWeight = FontWeight.Black, fontSize = 24.sp, lineHeight = 28.sp)
-                        Text("Berhasil ✓", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("$okCount", fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp)
+                        Text("Berhasil ✓", color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("$failCount", fontWeight = FontWeight.Black, fontSize = 24.sp, lineHeight = 28.sp)
-                        Text("Gagal ✗", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("$failCount", fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp)
+                        Text("Gagal ✗", color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
                             "${logLines.size + execLines.size}",
-                            fontWeight = FontWeight.Black, fontSize = 24.sp, lineHeight = 28.sp,
+                            fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp,
                         )
                         Text(
                             "Total baris (${logLines.size} perubahan • ${execLines.size} eksekusi)",
-                            color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                             lineHeight = 16.sp,
                         )
                     }
@@ -1687,15 +2081,30 @@ private fun LogTab(
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NeoButton("Simpan File", fill = OptYellow, enabled = anyLog, modifier = Modifier.weight(1f)) {
-                    pendingLogAction = "simpan"
+            // Font-scale besar: tiga tombol bertumpuk, tidak terjepit sebaris.
+            if (LocalDensity.current.fontScale >= 1.3f) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NeoButton("Simpan ke Berkas", fill = OptYellow, enabled = anyLog) {
+                        pendingLogAction = "simpan"
+                    }
+                    NeoButton("Bagikan", fill = CardSurface, enabled = anyLog) {
+                        pendingLogAction = "bagikan"
+                    }
+                    NeoButton("Salin", fill = CardSurface, enabled = anyLog) {
+                        pendingLogAction = "salin"
+                    }
                 }
-                NeoButton("Bagikan", fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f)) {
-                    pendingLogAction = "bagikan"
-                }
-                NeoButton("Salin", fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f)) {
-                    pendingLogAction = "salin"
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NeoButton("Simpan ke Berkas", fill = OptYellow, enabled = anyLog, modifier = Modifier.weight(1f)) {
+                        pendingLogAction = "simpan"
+                    }
+                    NeoButton("Bagikan", fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f)) {
+                        pendingLogAction = "bagikan"
+                    }
+                    NeoButton("Salin", fill = CardSurface, enabled = anyLog, modifier = Modifier.weight(1f)) {
+                        pendingLogAction = "salin"
+                    }
                 }
             }
         }
@@ -1720,10 +2129,10 @@ private fun LogTab(
             if (shownChanges.isEmpty()) {
                 item {
                     NeoEmptyState(
-                        title = if (logLines.isEmpty()) "Belum ada perubahan tercatat" else "Tidak ada baris pada filter ini",
+                        title = if (logLines.isEmpty()) "Belum ada perubahan tercatat" else "Tidak ada catatan pada filter ini",
                         desc = if (logLines.isEmpty()) {
                             "Jalankan preset di Beranda — setiap perubahan yang " +
-                                "diterapkan dan dibaca-balik tercatat di sini."
+                                "diterapkan dan terverifikasi tercatat di sini."
                         } else {
                             "Coba filter Semua untuk melihat seluruh log perubahan."
                         },
@@ -1786,10 +2195,9 @@ private fun LogTab(
     }
 
     if (showClearConfirm) {
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = { showClearConfirm = false },
-            title = { Text("Hapus Semua Log?", fontWeight = FontWeight.Black) },
+            title = { Text("Hapus Semua Log?") },
             text = {
                 Text(
                     "Log perubahan dan log eksekusi dihapus permanen dari HP ini " +
@@ -1797,13 +2205,13 @@ private fun LogTab(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                NeoDialogButton(primary = true, danger = true, onClick = {
                     showClearConfirm = false
                     onClearLog()
-                }) { Text("Ya, Hapus", fontWeight = FontWeight.Black) }
+                }) { Text("Ya, Hapus", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) { Text("Batal") }
+                NeoDialogButton(onClick = { showClearConfirm = false }) { Text("Batal") }
             },
         )
     }
@@ -1822,10 +2230,9 @@ private fun LogTab(
             preview = withContext(Dispatchers.IO) { OptStore.buildExportText(context) }
         }
         val previewText = preview
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = { pendingLogAction = null },
-            title = { Text("Periksa Log Sebelum Keluar", fontWeight = FontWeight.Black) },
+            title = { Text("Periksa Log Sebelum Keluar") },
             text = {
                 Column {
                     Text(
@@ -1845,7 +2252,7 @@ private fun LogTab(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(max = 220.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(ConsoleBg)
                             .verticalScroll(rememberScrollState())
                             .padding(9.dp)
@@ -1864,20 +2271,22 @@ private fun LogTab(
                                 },
                                 color = ConsoleFg,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                             )
                         }
                     }
                 }
             },
             confirmButton = {
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (previewText != null && previewText.length > 3000 && !showAllPreview) {
-                        TextButton(onClick = { showAllPreview = true }) {
+                        NeoDialogButton(modifier = Modifier.weight(1f), onClick = { showAllPreview = true }) {
                             Text("Lihat Semua (${previewText.length} karakter)")
                         }
                     }
-                    TextButton(
+                    NeoDialogButton(
+                        primary = true,
+                        modifier = Modifier.weight(1f),
                         enabled = previewText != null,
                         onClick = {
                             val text = previewText
@@ -1905,13 +2314,13 @@ private fun LogTab(
                             "bagikan" -> "Ya, Bagikan"
                             else -> "Ya, Salin"
                         },
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.Bold,
                     )
                     }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingLogAction = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingLogAction = null }) { Text("Batal") }
             },
         )
     }
@@ -1920,7 +2329,12 @@ private fun LogTab(
 // ---------------- Info ----------------
 
 @Composable
-private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
+private fun InfoTab(
+    ready: Boolean,
+    onAfterImport: () -> Unit = {},
+    onCopySnapshot: () -> Unit = {},
+    onOpenShizuku: () -> Boolean = { false },
+) {
     val context = LocalContext.current
     var openSection by rememberSaveable { mutableStateOf<String?>(null) }
     fun toggle(key: String) {
@@ -1934,23 +2348,24 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
         Text(
             if (ready) "Statusmu: Shizuku siap — optimasi bisa dijalankan."
             else "Statusmu: Shizuku belum jalan — ikuti langkah di bawah.",
-            fontWeight = FontWeight.Black, fontSize = 15.sp, lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 20.sp,
         )
         Text(
-            "Prasyarat: aplikasi Shizuku terpasang, dan HP + WiFi yang sama untuk " +
+            "Prasyarat: aplikasi Shizuku terpasang, dan HP + Wi-Fi yang sama untuk " +
                 "pairing. Wireless debugging butuh Android 11 ke atas; Android 8–10 " +
                 "hanya bisa start Shizuku lewat PC (ADB) atau root.",
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 8.dp),
         )
         Spacer(Modifier.height(12.dp))
         val steps = listOf(
             "Pasang aplikasi Shizuku (Play Store / GitHub RikkaApps).",
-            "Aktifkan Opsi Pengembang: Pengaturan > Tentang ponsel > ketuk Nomor bentukan 7 kali.",
+            "Aktifkan Opsi Pengembang: Pengaturan > Tentang ponsel > ketuk Nomor build 7 kali.",
             "Di Opsi Pengembang, nyalakan Debugging nirkabel (Wireless debugging), " +
                 "lalu buka \"Pasangkan perangkat dengan kode pasangan\".",
-            "Buka Shizuku > \"Start via Wireless debugging\" > Pairing, masukkan kode 6 digit yang muncul.",
-            "Ketuk \"Start\" di Shizuku sampai statusnya running.",
+            "Buka Shizuku > \"Start via Wireless debugging\" (Mulai lewat debugging " +
+                "nirkabel) > Pairing, masukkan kode 6 digit yang muncul.",
+            "Ketuk \"Start\" di Shizuku sampai statusnya berjalan (Running).",
             "Kembali ke Opt Mobileku (tab Beranda) > Minta Izin > setujui.",
             "Bila Shizuku sering mati sendiri, setel baterai Shizuku ke " +
                 "\"Tanpa batasan\" dan kunci Shizuku di layar aplikasi terakhir.",
@@ -1968,7 +2383,7 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
                 ) {
                     Text(
                         "${i + 1}",
-                        color = OnAccent, fontWeight = FontWeight.Black, fontSize = 13.sp,
+                        color = OnAccent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -1983,10 +2398,33 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
         }
         Spacer(Modifier.height(12.dp))
         NeoBanner(
-            "Tiap restart HP: Shizuku tanpa root mati dan harus distart ulang " +
+            "Tiap restart HP: Shizuku tanpa root mati dan harus dijalankan ulang " +
                 "(langkah 3–5) — itu batas Shizuku, bukan kerusakan aplikasi ini.",
             dot = null,
         )
+        Spacer(Modifier.height(12.dp))
+        var openShizukuFailed by remember { mutableStateOf(false) }
+        NeoButton("Buka Shizuku", fill = OptYellow) {
+            openShizukuFailed = !onOpenShizuku()
+        }
+        if (openShizukuFailed) {
+            Text(
+                "Aplikasi Shizuku tidak bisa dibuka dari sini — mungkin belum " +
+                    "terpasang. Pasang dari Play Store (RikkaApps), lalu kembali.",
+                color = ErrorText, fontSize = 13.sp, lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp).liveResults(),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        NeoButton("Buka Pengaturan Android", fill = CardSurface) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
     }
     Spacer(Modifier.height(20.dp))
 
@@ -2027,7 +2465,7 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
                 Text(
                     "Merek HP ini terdeteksi: ${Build.MANUFACTURER} ${Build.MODEL} — " +
                         "catatan merekmu di urutan pertama di bawah.",
-                    fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 18.sp,
                 )
                 Spacer(Modifier.height(12.dp))
                 NeoDivider()
@@ -2036,7 +2474,7 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
             orderedBrands.forEachIndexed { i, (group, name, body) ->
                 Text(
                     if (group == deviceGroup) "HP ini: $name" else name,
-                    fontWeight = FontWeight.Black, fontSize = 13.5.sp, lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 18.sp,
                 )
                 Text(
                     body, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
@@ -2054,13 +2492,14 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
     NeoAccordion("Cakupan & Prasyarat", openSection == "cakupan", { toggle("cakupan") }) {
         NeoCard {
             Text(
-                "• Hanya profil utama (user 0): daftar aplikasi, aksi aplikasi, dan " +
-                    "setting yang diubah semuanya menyasar user 0. Profil kerja, " +
+                "• Hanya profil utama: daftar aplikasi, aksi aplikasi, dan " +
+                    "pengaturan yang diubah semuanya menyasar profil utama. Profil kerja, " +
                     "Private Space, Secure Folder, ruang kedua, dan aplikasi kloning " +
                     "di luar sasaran — aplikasi ini tidak mengubah apa pun di sana.\n" +
-                    "• Pulihkan Semua mencakup setting yang punya snapshot (animasi, " +
-                    "baterai, DNS Pribadi, scan WiFi, font, refresh, kunci tersembunyi, " +
-                    "penghemat data, wm density/size). Di luar cakupannya: profil per " +
+                     "• Pulihkan Semua mencakup pengaturan yang nilai asalnya tercatat " +
+                    "(animasi, baterai, DNS Pribadi, pemindaian Wi-Fi, font, refresh, " +
+                    "kunci tersembunyi, penghemat data, kepadatan/ukuran layar). Di luar " +
+                    "cakupannya: profil per " +
                     "aplikasi (lepas lewat tab Aplikasi), pangkas cache & optimasi ART " +
                     "(tidak bisa dibatalkan), dan aplikasi yang dinonaktifkan/dicopot " +
                     "(pulihkan lewat tab Aplikasi).\n" +
@@ -2073,8 +2512,8 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
                     "Android. Itu bukan izin yang dideklarasikan aplikasi ini " +
                     "dan tidak diminta diam-diam; tanpa akses itu angkanya " +
                     "ditampilkan \"tidak diketahui\".\n" +
-                    "• Data lokal (snapshot/log) tidak ikut backup Android: ganti HP " +
-                    "atau copot aplikasi berarti snapshot hilang — ekspor cadangan " +
+                    "• Data lokal (catatan nilai asal/log) tidak ikut cadangan Android: " +
+                    "ganti HP atau copot aplikasi berarti catatan itu hilang — ekspor cadangan " +
                     "berkas di bawah sebelum itu terjadi.",
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
@@ -2084,10 +2523,10 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
     NeoAccordion("Tab Rahasia", openSection == "rahasia", { toggle("rahasia") }) {
         NeoCard {
             Text(
-                "Tab Rahasia (di menu Lainnya) memindai fitur tersembunyi HP kamu: kunci setting di luar Pengaturan " +
+                "Tab Rahasia (di menu Lainnya) memindai fitur tersembunyi HP kamu: kunci pengaturan di luar Pengaturan " +
                     "(disaring dari system/secure/global) dan menu rahasia aplikasi. Mengubah nilai kunci " +
-                    "selalu disnapshot dulu dan ikut Pulihkan Semua. Sebagian kunci hanyalah cerminan sistem " +
-                    "yang akan ditimpa lagi oleh HP — hasil baca-balik di tab itu akan mengatakannya terus terang.",
+                    "selalu dicatat nilai asalnya dulu dan ikut Pulihkan Semua. Sebagian kunci hanyalah cerminan sistem " +
+                    "yang akan ditimpa lagi oleh HP — hasil verifikasinya di tab itu akan mengatakannya terus terang.",
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
@@ -2114,18 +2553,14 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
         Spacer(Modifier.height(12.dp))
         NeoCard {
             Text(
-                "Salin snapshot saja (JSON) untuk diagnosis cepat. Untuk cadangan " +
+                "Salin catatan nilai asal saja (JSON) untuk diagnosis cepat. Untuk cadangan " +
                     "yang bisa dipulihkan, pakai ekspor berkas di atas — salinan " +
                     "clipboard ini tidak memuat profil aplikasi.",
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
             Spacer(Modifier.height(12.dp))
             NeoButton("Salin Snapshot (JSON)", fill = CardSurface) {
-                copyToClipboard(
-                    context, "optmobileku-snapshot",
-                    OptStore.exportSnapshotJson(context),
-                    sensitive = true,
-                )
+                onCopySnapshot()
             }
         }
     }
@@ -2135,8 +2570,8 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
             Text(
                 "• Shizuku = hak shell/ADB, BUKAN root. Aplikasi ini tidak bisa (dan tidak mengklaim bisa) mengubah governor CPU/GPU, kernel, atau \"FPS unlock\".\n" +
                     "• Tidak ada \"RAM booster\" yang menutup aplikasi berulang-ulang — itu justru membuat HP lebih lambat.\n" +
-                    "• Setiap penulisan setting dibaca-balik. Bila HP kamu mengabaikan sebuah setting, aplikasi ini bilang terus terang, bukan pura-pura berhasil.\n" +
-                    "• Perubahan setting bersnapshot bisa dibatalkan lewat Pulihkan Semua di Beranda; profil aplikasi dilepas lewat tab Aplikasi, pangkas cache/dexopt tidak bisa dibatalkan.",
+                    "• Setiap penulisan pengaturan terverifikasi sesudah ditulis. Bila HP kamu mengabaikan sebuah pengaturan, aplikasi ini bilang terus terang, bukan pura-pura berhasil.\n" +
+                    "• Perubahan pengaturan yang nilai asalnya tercatat bisa dibatalkan lewat Pulihkan Semua di Beranda; profil aplikasi dilepas lewat tab Aplikasi, pangkas cache dan optimasi ART tidak bisa dibatalkan.",
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
@@ -2145,26 +2580,19 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
     NeoAccordion("Riwayat Versi", openSection == "riwayat", { toggle("riwayat") }) {
         NeoCard {
             Text(
-                "v0.1: fondasi Shizuku + preset + animasi/baterai/ART/cache + snapshot & pulihkan.\n" +
-                    "v0.2: manajemen aplikasi & bloatware — tab Aplikasi (bucket standby, Doze, background, suspend, nonaktifkan/copot reversibel + daftar lindung).\n" +
-                    "v0.3: tampilan & jaringan — DNS pribadi, penghemat data, scan WiFi, font, refresh rate eksperimental, wm density/size + reset; perbaikan refresh Transsion dan Log Eksekusi rinci menyusul di v0.3.1–v0.3.3.\n" +
-                    "v0.4: profil per aplikasi — Mode Game / Mode Tidur di tab Aplikasi + ekspor snapshot JSON di tab Info.\n" +
-                    "v0.5: Ekspor Log ke file + ringkasan hitungan di tab Log + Tile Quick Settings.\n" +
-                    "v0.6: tab Rahasia — pemindai fitur tersembunyi: kunci setting + menu tersembunyi.\n" +
-                    "v0.7: tab Terminal — konsol shell via Shizuku (uid 2000).\n" +
-                    "v0.8: fondasi snapshot diperkuat (tulis atomik + cadangan + karantina " +
-                    "korup, pulihkan jujur per butir, perintah internal argv, daftar lindung " +
-                    "di lapisan inti, Terminal lebih aman, tampilan + panduan per merek) dan " +
-                    "fitur baru: ekspor/impor cadangan snapshot+profil ke berkas, ukuran " +
-                    "aplikasi + sortir, compile speed-profile per aplikasi, diagnosa " +
-                    "baterai/Doze baca-saja, pulihkan massal tercopot, label \"Umum dicopot\".\n" +
-                    "v0.9: tampilan premium tiga tema — Terang Elegan, Gelap Premium, dan " +
-                    "Kuning Dirapikan — dipilih di Lainnya > Pengaturan dan berlaku seketika; " +
-                    "navbar pill melayang 4 menu, ikon vektor, tata letak per layar " +
-                    "dirapikan (hero Beranda, chip seksi Optimasi, ikon aplikasi, " +
-                    "segmen Rahasia/Log, konsol Terminal dominan, panduan Info terlipat).\n" +
-                    "v0.9.1: tema tunggal Kuning Dirapikan — pemilih tema dihapus, " +
-                    "tampilan selalu kuning.",
+                "v0.1: fondasi Shizuku, preset, dan Pulihkan Semua.\n" +
+                    "v0.2: tab Aplikasi — batasi, bekukan, nonaktifkan, copot aplikasi " +
+                    "sistem yang bisa dipulihkan, daftar lindung.\n" +
+                    "v0.3: jaringan & tampilan — DNS Pribadi, penghemat data, pemindaian " +
+                    "Wi-Fi, font, refresh rate, kepadatan/ukuran layar.\n" +
+                    "v0.4: profil per aplikasi Mode Game / Mode Tidur.\n" +
+                    "v0.5: ekspor Log ke berkas dan tile Quick Settings.\n" +
+                    "v0.6: tab Rahasia — kunci pengaturan dan menu tersembunyi.\n" +
+                    "v0.7: tab Terminal — konsol shell lewat Shizuku.\n" +
+                    "v0.8: pengaman diperkuat, cadangan berkas, ukuran aplikasi, " +
+                    "kompilasi profil kecepatan, diagnosis baterai, pulihkan massal.\n" +
+                    "v0.9: tampilan premium, navbar kapsul melayang, ikon vektor.\n" +
+                    "v0.9.1: tema tunggal Kuning Dirapikan.",
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
@@ -2173,7 +2601,7 @@ private fun InfoTab(ready: Boolean, onAfterImport: () -> Unit = {}) {
     Text(
         "Opt Mobileku v${BuildConfig.VERSION_NAME} • Tanpa iklan, tanpa internet, " +
             "tanpa analytics. Semua data hanya di HP ini.",
-        color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+        color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -2226,7 +2654,7 @@ private fun BackupCard(onAfterImport: () -> Unit) {
             message = if (ok) {
                 "Cadangan tersimpan ke berkas pilihanmu. Simpan di tempat aman: " +
                     "berkas ini berisi daftar aplikasi berprofil dan nilai asal " +
-                    "setting HP ini." + (note?.let { "\n$it" } ?: "")
+                    "pengaturan HP ini." + (note?.let { "\n$it" } ?: "")
             } else {
                 "Ekspor gagal ditulis ke berkas pilihanmu — coba lagi."
             }
@@ -2285,15 +2713,15 @@ private fun BackupCard(onAfterImport: () -> Unit) {
 
     NeoCard {
         Text(
-            "Ekspor snapshot nilai asal + profil per aplikasi + snapshot trio " +
+            "Ekspor catatan nilai asal + profil per aplikasi + keadaan asal profil " +
                 "ke satu berkas JSON berversi dengan checksum, agar jalan " +
                 "pulang tidak hilang saat aplikasi dicopot atau ganti HP. " +
                 "Berkas berisi daftar aplikasi berprofil dan nilai asal " +
-                "setting — simpan seperti data pribadi, jangan dibagikan " +
+                "pengaturan — simpan seperti data pribadi, jangan dibagikan " +
                 "sembarangan.\n\n" +
                 "Impor memvalidasi berkas secara ketat dan menampilkan " +
-                "pratinjau dulu. Impor hanya memulihkan data snapshot/profil; " +
-                "setting TIDAK langsung diterapkan — sesudah impor, pakai " +
+                "pratinjau dulu. Impor hanya memulihkan data catatan/profil; " +
+                "pengaturan TIDAK langsung diterapkan — sesudah impor, pakai " +
                 "Pulihkan Semua / Lepas Profil / Terapkan Ulang Semua Profil " +
                 "bila memang mau menerapkannya.",
             fontSize = 13.sp, lineHeight = 18.sp,
@@ -2351,10 +2779,9 @@ private fun BackupCard(onAfterImport: () -> Unit) {
             SimpleDateFormat("dd-MM-yyyy HH:mm", Locale.US)
                 .format(Date(parsed.exportedAtMs))
         }
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = { preview = null },
-            title = { Text("Pratinjau Impor Cadangan", fontWeight = FontWeight.Black) },
+            title = { Text("Pratinjau Impor Cadangan") },
             text = {
                 Column(
                     Modifier
@@ -2367,23 +2794,23 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                             (parsed.appVersion?.let { " • Opt Mobileku v$it" } ?: "") +
                             (parsed.deviceLabel?.let { "\nDari perangkat: $it" } ?: "") +
                             "\n\nIsi berkas:\n" +
-                            "• Snapshot nilai asal: ${parsed.snapshot.length()} entri\n" +
+                            "• Catatan nilai asal: ${parsed.snapshot.length()} entri\n" +
                             "• Profil per aplikasi: ${parsed.profiles.length()} aplikasi\n" +
-                            "• Snapshot trio profil: ${parsed.profileSnapshots.length()} aplikasi\n\n" +
+                            "• Keadaan asal profil: ${parsed.profileSnapshots.length()} aplikasi\n\n" +
                             (if (previewCurrent.first < 0) {
                                 "Data lokal saat ini rusak/terkarantina dan akan " +
                                     "DIGANTI seluruhnya oleh isi berkas ini " +
                                     "(impor ini juga jalan pemulihannya). "
                             } else {
                                 "Data saat ini di HP ini (" +
-                                    "${previewCurrent.first} snapshot, " +
+                                    "${previewCurrent.first} catatan nilai asal, " +
                                     "${previewCurrent.second} profil, " +
-                                    "${previewCurrent.third} trio) akan DIGANTI " +
+                                    "${previewCurrent.third} keadaan asal profil) akan DIGANTI " +
                                     "seluruhnya oleh isi berkas ini. "
                             }) +
-                            "Setting HP tidak langsung berubah; " +
+                            "Pengaturan HP tidak langsung berubah; " +
                             "penerapan tetap aksi terpisah sesudah impor." +
-                            "\n\nEntri snapshot yang akan diimpor " +
+                            "\n\nEntri catatan yang akan diimpor " +
                             "(kunci = nilai asal; inilah yang kelak ditulis " +
                             "Pulihkan Semua):\n" +
                             parsed.snapshot.keys().asSequence().sorted()
@@ -2420,7 +2847,7 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(
+                NeoDialogButton(primary = true, 
                     enabled = !busy,
                     onClick = {
                         busy = true
@@ -2437,9 +2864,9 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                             preview = null
                             message = error ?: (
                                 "Impor selesai: ${parsed.snapshot.length()} entri " +
-                                    "snapshot, ${parsed.profiles.length()} profil, " +
-                                    "${parsed.profileSnapshots.length()} snapshot trio " +
-                                    "dipulihkan sebagai data. Setting belum diterapkan — " +
+                                    "catatan nilai asal, ${parsed.profiles.length()} profil, " +
+                                    "${parsed.profileSnapshots.length()} keadaan asal profil " +
+                                    "dipulihkan sebagai data. Pengaturan belum diterapkan — " +
                                     "pakai Pulihkan Semua di Beranda atau profil di tab " +
                                     "Aplikasi bila mau menerapkannya."
                                 )
@@ -2453,12 +2880,12 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                         } else {
                             "Ya, Impor Data Ini"
                         },
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { preview = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { preview = null }) { Text("Batal") }
             },
         )
     }
@@ -2499,7 +2926,7 @@ private fun deviceInfo(context: Context): String {
 }
 
 private fun boolText(v: Boolean?): String = when (v) {
-    true -> "ON"
-    false -> "OFF"
-    null -> "?"
+    true -> "Aktif"
+    false -> "Mati"
+    null -> "belum terbaca"
 }

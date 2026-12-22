@@ -131,7 +131,7 @@ class PresetTileService : TileService() {
         val tile = runCatching { qsTile }.getOrNull() ?: return
         val ctx = applicationContext
         val ready = ShizukuCtl.state(ctx) == ShizukuCtl.State.READY
-        tile.label = "Preset"
+        tile.label = "Preset Opt Mobileku"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
                 inFlight.get() -> "Menerapkan…"

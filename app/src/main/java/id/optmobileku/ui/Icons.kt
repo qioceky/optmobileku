@@ -78,6 +78,30 @@ object OptIcons {
         }
     }
 
+    val HomeFilled: ImageVector = icon("home-filled") {
+        filled {
+            moveTo(12f, 3f)
+            lineTo(21f, 10.5f)
+            lineTo(19f, 10.5f)
+            lineTo(19f, 21f)
+            lineTo(14.5f, 21f)
+            lineTo(14.5f, 15.5f)
+            lineTo(9.5f, 15.5f)
+            lineTo(9.5f, 21f)
+            lineTo(5f, 21f)
+            lineTo(5f, 10.5f)
+            lineTo(3f, 10.5f)
+            close()
+        }
+    }
+
+    val GridFilled: ImageVector = icon("grid-filled") {
+        filled { roundRect(3f, 3f, 8f, 8f, 2f) }
+        filled { roundRect(13f, 3f, 8f, 8f, 2f) }
+        filled { roundRect(3f, 13f, 8f, 8f, 2f) }
+        filled { roundRect(13f, 13f, 8f, 8f, 2f) }
+    }
+
     val Bolt: ImageVector = icon("bolt") {
         stroke {
             moveTo(13f, 2f)
@@ -219,6 +243,36 @@ object OptIcons {
             lineTo(15.5f, 10.5f)
         }
         filled { circle(12f, 15.2f, 1.6f) }
+    }
+
+    val Warning: ImageVector = icon("warning") {
+        stroke {
+            moveTo(12f, 3.5f)
+            lineTo(21.5f, 20f)
+            lineTo(2.5f, 20f)
+            close()
+        }
+        stroke {
+            moveTo(12f, 10f)
+            lineTo(12f, 14.5f)
+        }
+        filled { circle(12f, 17.2f, 1.2f) }
+    }
+
+    val ChevronUp: ImageVector = icon("chevron-up") {
+        stroke {
+            moveTo(5f, 15f)
+            lineTo(12f, 8f)
+            lineTo(19f, 15f)
+        }
+    }
+
+    val ChevronDown: ImageVector = icon("chevron-down") {
+        stroke {
+            moveTo(5f, 9f)
+            lineTo(12f, 16f)
+            lineTo(19f, 9f)
+        }
     }
 
     val Search: ImageVector = icon("search") {

@@ -17,9 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,7 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontFamily
@@ -45,6 +47,26 @@ import id.optmobileku.core.HiddenScanner
 import id.optmobileku.core.Optimizer
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+
+/**
+ * State tab Rahasia di luar komposisi: hasil pindai kunci/menu,
+ * pencarian, segmen, dan hasil aksi awet pindah tab. Cap waktu
+ * pindai ditampilkan agar data lama tidak menyamar segar.
+ */
+private object HiddenSession {
+    val keys = mutableStateOf<HiddenScanner.KeyScanResult?>(null)
+    val acts = mutableStateOf<HiddenScanner.ActivityScanResult?>(null)
+    val keysScanFailed = mutableStateOf(false)
+    val actsScanFailed = mutableStateOf(false)
+    val query = mutableStateOf("")
+    val results = mutableStateOf<List<Optimizer.TweakResult>>(emptyList())
+    val keysScannedAt = mutableStateOf<String?>(null)
+    val actsScannedAt = mutableStateOf<String?>(null)
+    var actsLoaded = false
+}
+
+private fun scanClock(): String =
+    java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
 
 /**
  * Tab Tersembunyi (v0.6): pemindai fitur tersembunyi.
@@ -63,16 +85,18 @@ fun HiddenTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var keys by remember { mutableStateOf<HiddenScanner.KeyScanResult?>(null) }
-    var acts by remember { mutableStateOf<HiddenScanner.ActivityScanResult?>(null) }
-    var keysScanFailed by remember { mutableStateOf(false) }
-    var actsScanFailed by remember { mutableStateOf(false) }
+    var keys by HiddenSession.keys
+    var acts by HiddenSession.acts
+    var keysScanFailed by HiddenSession.keysScanFailed
+    var actsScanFailed by HiddenSession.actsScanFailed
+    var keysScannedAt by HiddenSession.keysScannedAt
+    var actsScannedAt by HiddenSession.actsScannedAt
     var pendingActivity by remember { mutableStateOf<HiddenScanner.HiddenActivity?>(null) }
     var pendingSecretCode by remember { mutableStateOf<HiddenScanner.SecretCode?>(null) }
     var pendingRiskKey by remember { mutableStateOf<Pair<HiddenScanner.HiddenKey, String>?>(null) }
-    var query by remember { mutableStateOf("") }
+    var query by HiddenSession.query
     var busy by remember { mutableStateOf<String?>(null) }
-    var results by remember { mutableStateOf<List<Optimizer.TweakResult>>(emptyList()) }
+    var results by HiddenSession.results
     var detailTarget by remember { mutableStateOf<HiddenScanner.HiddenKey?>(null) }
     var editValue by remember { mutableStateOf("") }
 
@@ -80,7 +104,10 @@ fun HiddenTab(
         scope.launch {
             val result = runCatching { HiddenScanner.scanKeys() }.getOrNull()
             keysScanFailed = result == null
-            if (result != null) keys = result
+            if (result != null) {
+                keys = result
+                keysScannedAt = scanClock()
+            }
         }
     }
     fun refreshActs(forceRefresh: Boolean = false) {
@@ -89,7 +116,10 @@ fun HiddenTab(
                 HiddenScanner.scanActivities(context, forceRefresh)
             }.getOrNull()
             actsScanFailed = result == null || result.failed
-            if (result != null) acts = result
+            if (result != null) {
+                acts = result
+                actsScannedAt = scanClock()
+            }
         }
     }
     fun launchHidden(a: HiddenScanner.HiddenActivity) {
@@ -103,8 +133,13 @@ fun HiddenTab(
         )
     }
 
-    LaunchedEffect(Unit) { refreshActs() }
-    LaunchedEffect(ready) { if (ready) refreshKeys() }
+    LaunchedEffect(Unit) {
+        if (!HiddenSession.actsLoaded) {
+            HiddenSession.actsLoaded = true
+            refreshActs()
+        }
+    }
+    LaunchedEffect(ready) { if (ready && keys == null) refreshKeys() }
 
     fun runAction(name: String, after: (() -> Unit)? = null, block: suspend () -> List<Optimizer.TweakResult>) {
         if (busy != null) return
@@ -116,7 +151,18 @@ fun HiddenTab(
                 busy = null
                 throw e
             } catch (e: Exception) {
-                listOf(Optimizer.TweakResult(name, false, "Error: ${e.message}"))
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    id.optmobileku.data.OptStore.addLog(
+                        context, "$name GAGAL tak terduga: ${e.message}",
+                    )
+                }
+                listOf(
+                    Optimizer.TweakResult(
+                        name, false,
+                        "Gagal tak terduga — tidak ada yang diklaim berhasil. " +
+                            "Coba lagi; rincian teknis ada di Log.",
+                    ),
+                )
             }
             busy = null
             after?.invoke()
@@ -128,14 +174,14 @@ fun HiddenTab(
 
     Column(Modifier.fillMaxSize()) {
         Text(
-            "Kunci setting di luar Pengaturan dan menu/layar rahasia aplikasi. " +
-                "Mengubah kunci selalu disnapshot dulu (ikut Pulihkan Semua) dan dibaca-balik.",
+            "Kunci pengaturan di luar Pengaturan dan menu/layar rahasia aplikasi. " +
+                "Mengubah kunci selalu dicatat nilai asalnya dulu (ikut Pulihkan Semua) dan terverifikasi.",
             color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
         )
         Spacer(Modifier.height(12.dp))
         if (!ready) {
             NeoBanner(
-                "Mode lihat saja — pindai kunci & kode rahasia butuh Shizuku aktif. " +
+                "Hanya bisa dilihat-lihat — pindai kunci & kode rahasia butuh Shizuku aktif. " +
                     "Pindai menu aplikasi tetap jalan.",
             )
             Spacer(Modifier.height(12.dp))
@@ -144,7 +190,7 @@ fun HiddenTab(
             ResultsCard(busy = busy, results = results)
         }
         NeoSegmented(
-            options = listOf("Kunci Setting", "Menu Tersembunyi"),
+            options = listOf("Kunci Pengaturan", "Menu Tersembunyi"),
             selected = segment,
         ) { segment = it }
         Spacer(Modifier.height(12.dp))
@@ -153,11 +199,11 @@ fun HiddenTab(
             // ---------- Kunci setting: cari lengket di atas daftar ----------
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    NeoSectionTitle("KUNCI SETTING TERSEMBYI")
+                    NeoSectionTitle("KUNCI PENGATURAN TERSEMBYI")
                     Text(
                         "Dari system/secure/global, disaring pola menarik " +
                             "(refresh, GPU, game, vendor tran_*/miui_*/samsung_*/oplus_*/vivo_*…).",
-                        color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                        color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -169,7 +215,7 @@ fun HiddenTab(
                 ) { refreshKeys() }
             }
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
+            NeoTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text("Cari kunci / nilai") },
@@ -178,7 +224,9 @@ fun HiddenTab(
                     {
                         TextButton(
                             onClick = { query = "" },
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .semantics { contentDescription = "Bersihkan pencarian" },
                         ) { Text("×", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
                     }
                 } else {
@@ -240,9 +288,14 @@ fun HiddenTab(
                         Text(
                             "${filtered.size} dari ${ks.size} kunci menarik " +
                                 "(dari ${scan.totalScanned} kunci terbaca) • " +
-                                "${ks.count { it.editable }} bisa diubah (titik aksen)",
-                            color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            lineHeight = 16.sp,
+                                "${ks.count { it.editable }} bisa diubah (titik hijau)" +
+                                (keysScannedAt?.let { " • dipindai $it" } ?: ""),
+                            color = Muted, fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.semantics {
+                                liveRegion = LiveRegionMode.Polite
+                            },
                         )
                     }
                     if (filtered.isEmpty()) {
@@ -272,7 +325,7 @@ fun HiddenTab(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (k.editable) {
                                         StatusDot(true)
-                                        Spacer(Modifier.width(10.dp))
+                                        Spacer(Modifier.width(12.dp))
                                     }
                                     Column(Modifier.weight(1f)) {
                                         Text(
@@ -283,7 +336,7 @@ fun HiddenTab(
                                         )
                                         Text(
                                             "= ${k.value ?: "(tidak ada)"}",
-                                            color = Muted, fontSize = 12.sp,
+                                            color = Muted, fontSize = 12.5.sp,
                                             fontFamily = FontFamily.Monospace,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
@@ -293,7 +346,7 @@ fun HiddenTab(
                                         OptIcons.ChevronRight,
                                         contentDescription = null,
                                         tint = Muted,
-                                        modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                                        modifier = Modifier.size(22.dp).clearAndSetSemantics { },
                                     )
                                 }
                             }
@@ -314,7 +367,7 @@ fun HiddenTab(
                         "Kode dikirim sebagai broadcast SECRET_CODE lewat shell — setara mengetik " +
                             "*#*#kode#*#* di dialer. Tidak semua HP punya penerimanya; aplikasi " +
                             "tidak bisa memastikan layarnya muncul.",
-                        color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                        color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -325,10 +378,10 @@ fun HiddenTab(
                     NeoCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(sc.title, fontWeight = FontWeight.Black, fontSize = 14.5.sp)
+                                Text(sc.title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
                                     "*#*#${sc.code}#*#*",
-                                    fontFamily = FontFamily.Monospace, color = Muted, fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace, color = Muted, fontSize = 12.5.sp,
                                 )
                                 Text(
                                     sc.desc, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
@@ -340,7 +393,7 @@ fun HiddenTab(
                                         false -> "Tidak ada penerima kode ini terdeteksi di HP ini — kemungkinan tidak akan membuka apa-apa."
                                         null -> "Penerima kode tidak bisa dipastikan dari sini."
                                     },
-                                    color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                                     lineHeight = 16.sp,
                                     modifier = Modifier.padding(top = 4.dp),
                                 )
@@ -363,7 +416,7 @@ fun HiddenTab(
                             Text(
                                 "Aktivitas exported yang namanya berpola engineer/test/debug/hidden/dll. " +
                                     "Ketuk untuk mencoba membuka.",
-                                color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                                color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
                             )
                         }
                         Spacer(Modifier.width(12.dp))
@@ -405,8 +458,10 @@ fun HiddenTab(
                     val ac = actScan.activities
                     item {
                         Text(
-                            "${ac.size} layar ditemukan dari ${actScan.packagesScanned} aplikasi",
-                            color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            "${ac.size} layar ditemukan dari ${actScan.packagesScanned} aplikasi" +
+                                (actsScannedAt?.let { " • dipindai $it" } ?: ""),
+                            color = Muted, fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                     items(ac, key = { it.pkg + "/" + it.activity }) { a ->
@@ -419,9 +474,9 @@ fun HiddenTab(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(a.appLabel, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                                    Text(a.appLabel, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                     Text(
-                                        a.shortName, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                                        a.shortName, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
@@ -436,7 +491,7 @@ fun HiddenTab(
                                     OptIcons.ChevronRight,
                                     contentDescription = null,
                                     tint = Muted,
-                                    modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                                    modifier = Modifier.size(22.dp).clearAndSetSemantics { },
                                 )
                             }
                         }
@@ -453,10 +508,9 @@ fun HiddenTab(
         val editableNow = target.editable
         val verdict = HiddenScanner.validateValue(target.key, target.value, editValue)
         val valueValid = verdict.allowed
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = { detailTarget = null },
-            title = { Text(target.key, fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Black) },
+            title = { Text(target.key, fontFamily = FontFamily.Monospace, fontSize = 15.sp) },
             text = {
                 Column(
                     Modifier
@@ -465,8 +519,8 @@ fun HiddenTab(
                 ) {
                     Text("Namespace: ${target.namespace}\nNilai sekarang: ${target.value ?: "(tidak ada)"}", fontSize = 13.sp)
                     if (editableNow) {
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
+                        Spacer(Modifier.height(12.dp))
+                        NeoTextField(
                             value = editValue,
                             onValueChange = { editValue = it },
                             label = { Text("Nilai baru (angka / true / false)") },
@@ -482,27 +536,27 @@ fun HiddenTab(
                             Text(
                                 verdict.reason,
                                 color = if (verdict.allowed) Muted else ErrorText,
-                                fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
                         }
                         Text(
                             "Perubahan: ${target.value ?: "(tidak ada)"} → ${editValue.ifBlank { "…" }}\n" +
-                                "Nilai asal disnapshot dulu dan ikut Pulihkan Semua. " +
-                                "Perhatian: sebagian kunci adalah cerminan sistem — diubah pun bisa ditimpa lagi oleh HP; baca-balik akan membuktikannya.",
-                            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
+                                "Nilai asal dicatat dulu dan ikut Pulihkan Semua. " +
+                                "Perhatian: sebagian kunci adalah cerminan sistem — diubah pun bisa ditimpa lagi oleh HP; verifikasi akan membuktikannya.",
+                            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 8.dp)
                         )
                     } else {
                         Text(
                             "Nilai ini bukan angka/boolean sederhana (teks/JSON/daftar) — hanya bisa dilihat dan disalin namanya, demi keamanan.",
-                            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
+                            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 8.dp)
                         )
                     }
                 }
             },
             confirmButton = {
                 if (editableNow) {
-                    TextButton(
+                    NeoDialogButton(primary = true, 
                         enabled = ready && busy == null && valueValid,
                         onClick = {
                             val t = target
@@ -518,13 +572,19 @@ fun HiddenTab(
                                 }
                             }
                         },
-                    ) { Text("Terapkan", fontWeight = FontWeight.Black) }
+                    ) { Text("Terapkan", fontWeight = FontWeight.Bold) }
                 }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = { onCopyText(target.key) }) { Text("Salin Nama") }
-                    TextButton(onClick = { detailTarget = null }) { Text("Tutup") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NeoDialogButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = { onCopyText(target.key) },
+                    ) { Text("Salin Nama") }
+                    NeoDialogButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = { detailTarget = null },
+                    ) { Text("Tutup") }
                 }
             },
         )
@@ -535,21 +595,20 @@ fun HiddenTab(
     if (riskKey != null) {
         val (t, v) = riskKey
         val verdict = HiddenScanner.validateValue(t.key, t.value, v)
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = { pendingRiskKey = null },
-            title = { Text("Kunci tidak dikenal — yakin?", fontWeight = FontWeight.Black) },
+            title = { Text("Kunci tidak dikenal — yakin?") },
             text = {
                 Text(
                     "${t.namespace}/${t.key}\n" +
                         "Nilai asal: ${t.value ?: "(tidak ada)"} → baru: $v\n\n" +
                         (verdict.reason ?: "") +
-                        "\n\nNilai asal tetap disnapshot dan ikut Pulihkan Semua, " +
+                        "\n\nNilai asal tetap dicatat dan ikut Pulihkan Semua, " +
                         "tetapi akibat nilai ini pada HP tidak terdokumentasi."
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                NeoDialogButton(primary = true, onClick = {
                     pendingRiskKey = null
                     runAction("Ubah kunci", after = { refreshKeys() }) {
                         listOf(
@@ -559,10 +618,10 @@ fun HiddenTab(
                             )
                         )
                     }
-                }) { Text("Ya, Terapkan", fontWeight = FontWeight.Black) }
+                }) { Text("Ya, Terapkan", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRiskKey = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingRiskKey = null }) { Text("Batal") }
             },
         )
     }
@@ -570,10 +629,9 @@ fun HiddenTab(
     // ---------- Konfirmasi aktivitas factory/engineer ----------
     val pendingAct = pendingActivity
     if (pendingAct != null) {
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = { pendingActivity = null },
-            title = { Text("Buka layar factory/engineer?", fontWeight = FontWeight.Black) },
+            title = { Text("Buka layar factory/engineer?") },
             text = {
                 Text(
                     "${pendingAct.appLabel}\n${pendingAct.pkg}\n${pendingAct.activity}\n\n" +
@@ -583,13 +641,13 @@ fun HiddenTab(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                NeoDialogButton(primary = true, onClick = {
                     pendingActivity = null
                     launchHidden(pendingAct)
-                }) { Text("Ya, Buka", fontWeight = FontWeight.Black) }
+                }) { Text("Ya, Buka", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingActivity = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingActivity = null }) { Text("Batal") }
             },
         )
     }
@@ -597,10 +655,9 @@ fun HiddenTab(
     // ---------- Konfirmasi kode rahasia ----------
     val pendingCode = pendingSecretCode
     if (pendingCode != null) {
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = { pendingSecretCode = null },
-            title = { Text("Kirim kode *#*#${pendingCode.code}#*#*?", fontWeight = FontWeight.Black) },
+            title = { Text("Kirim kode *#*#${pendingCode.code}#*#*?") },
             text = {
                 Text(
                     "${pendingCode.title}\n${pendingCode.desc}\n\n" +
@@ -610,15 +667,15 @@ fun HiddenTab(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                NeoDialogButton(primary = true, onClick = {
                     pendingSecretCode = null
                     runAction("Kode ${pendingCode.code}") {
                         listOf(HiddenScanner.sendSecretCode(context, pendingCode.code))
                     }
-                }) { Text("Ya, Kirim", fontWeight = FontWeight.Black) }
+                }) { Text("Ya, Kirim", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingSecretCode = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingSecretCode = null }) { Text("Batal") }
             },
         )
     }

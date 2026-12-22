@@ -203,9 +203,9 @@ object CommandGuard {
                                     "default_input_method", "device_provisioned",
                                 )
                             ) {
-                                raise(2, "Mengubah kunci setting sensitif: $nsKey")
+                                raise(2, "Mengubah kunci pengaturan sensitif: $nsKey")
                             } else {
-                                raise(1, "Mengubah setting: $nsKey")
+                                raise(1, "Mengubah pengaturan: $nsKey")
                             }
                         }
                         else -> Unit // get/list baca-saja
@@ -380,7 +380,7 @@ object CommandGuard {
             }
             "deviceidle" -> {
                 if (args.any { it.startsWith("+") || it.startsWith("-") }) {
-                    raise(1, "Mengubah whitelist Doze: ${args.joinToString(" ")}")
+                    raise(1, "Mengubah pengecualian Doze: ${args.joinToString(" ")}")
                 }
             }
             "netpolicy", "wifi", "data", "bluetooth", "nfc", "location",

@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,7 +91,18 @@ fun NetDisplaySection(
                 busy = null
                 throw e
             } catch (e: Exception) {
-                listOf(Optimizer.TweakResult(name, false, "Error: ${e.message}"))
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    id.optmobileku.data.OptStore.addLog(
+                        context, "$name GAGAL tak terduga: ${e.message}",
+                    )
+                }
+                listOf(
+                        Optimizer.TweakResult(
+                            name, false,
+                            "Gagal tak terduga — tidak ada yang diklaim berhasil. " +
+                                "Coba lagi; rincian teknis ada di Log.",
+                        ),
+                    )
             }
             busy = null
             state = if (ready) Optimizer.readNetDisplayState() else null
@@ -130,7 +139,7 @@ fun NetDisplaySection(
     Spacer(Modifier.height(8.dp))
 
     NeoCard {
-        Text("DNS Pribadi", fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text("DNS Pribadi", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             if (s == null) {
                 "Mode saat ini: belum terbaca" +
@@ -138,7 +147,7 @@ fun NetDisplaySection(
             } else {
                 "Mode saat ini: ${dnsModeLabel(s.dnsMode)}${s.dnsHost?.let { " • $it" } ?: ""}"
             },
-            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
+            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,7 +169,7 @@ fun NetDisplaySection(
             }
         }
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
+        NeoTextField(
             value = dnsHost,
             onValueChange = { dnsHost = it },
             label = { Text("Hostname DNS (mis. dns.contoh.com)") },
@@ -177,15 +186,15 @@ fun NetDisplaySection(
             Text(
                 "Hostname belum sah: pakai nama host saja tanpa spasi, port, path, " +
                     "atau karakter shell.",
-                color = ErrorText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                color = ErrorText, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
         Text(
-            "Mode Hostname bersifat strict: hostname salah/tidak mendukung " +
+            "Mode Hostname bersifat ketat: hostname salah/tidak mendukung " +
                 "DNS-over-TLS membuat internet tampak mati. Pulihkan dari sini " +
                 "(mode Otomatis/Pulihkan Semua) atau Pengaturan > DNS Pribadi.",
-            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 8.dp),
         )
         Spacer(Modifier.height(8.dp))
         NeoButton(
@@ -200,7 +209,7 @@ fun NetDisplaySection(
     NeoCard {
         ToggleRowV03(
             title = "Penghemat Data (semua aplikasi)",
-            desc = "Restrict background: aplikasi tidak bisa pakai data di latar kecuali diizinkan per aplikasi di Pengaturan sistem.",
+            desc = "Aplikasi tidak bisa memakai data di latar belakang kecuali diizinkan per aplikasi di Pengaturan sistem.",
             on = s?.restrictBackground,
             enabled = enabled,
         ) { on -> doAction("Penghemat data") { listOf(Optimizer.setRestrictBackground(context, on)) } }
@@ -208,11 +217,11 @@ fun NetDisplaySection(
         NeoDivider()
         Spacer(Modifier.height(16.dp))
         ToggleRowV03(
-            title = "Scan WiFi Selalu Aktif",
-            desc = "Bila OFF, hemat baterai tapi lokasi berbasis WiFi jadi kurang akurat. Bawaan Android biasanya ON.",
+            title = "Pemindaian Wi-Fi Selalu Aktif",
+            desc = "Bila mati, hemat baterai tapi lokasi berbasis Wi-Fi jadi kurang akurat. Bawaan Android biasanya aktif.",
             on = s?.wifiScanAlways,
             enabled = enabled,
-        ) { on -> doAction("Scan WiFi") { listOf(Optimizer.setWifiScanAlways(context, on)) } }
+        ) { on -> doAction("Pemindaian Wi-Fi") { listOf(Optimizer.setWifiScanAlways(context, on)) } }
     }
 
     // ---------------- TAMPILAN ----------------
@@ -221,10 +230,10 @@ fun NetDisplaySection(
     Spacer(Modifier.height(8.dp))
 
     NeoCard {
-        Text("Skala Font", fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text("Skala Font", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             "Ukuran teks sistem. Saat ini: ${s?.fontScale ?: "bawaan (1.0)"}",
-            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
+            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,7 +247,7 @@ fun NetDisplaySection(
     Spacer(Modifier.height(12.dp))
 
     NeoCard(fill = WarnFill) {
-        Text("Refresh Rate — Eksperimental", fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text("Refresh Rate — Eksperimental", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             "Saat ini: puncak ${s?.peakHz ?: "bawaan"} • minimum ${s?.minHz ?: "bawaan"}" +
                 if (s?.isTranssion == true) {
@@ -256,8 +265,8 @@ fun NetDisplaySection(
                     "Transsion/XOS (tran_refresh_mode dkk) HANYA ditulis di HP " +
                     "Transsion (Infinix/Tecno/itel) atau bila kuncinya sudah ada; " +
                     "di merek lain kunci tran_* dilewati dan dilaporkan dilewati, " +
-                    "bukan pura-pura berhasil. Hasil tiap kunci dibaca-balik satu-satu.\n" +
-                    "Catatan terverifikasi di Infinix (XOS): setting ini menentukan PLAFON refresh. " +
+                    "bukan pura-pura berhasil. Hasil tiap kunci terverifikasi satu-satu.\n" +
+                    "Catatan terverifikasi di Infinix (XOS): pengaturan ini menentukan PLAFON refresh. " +
                     "Di tampilan umum, XOS menahan refresh di 90Hz dari pabriknya (dari Pengaturan bawaan pun sama); " +
                     "120/144Hz-nya aktif di game & aplikasi terpilih. Jadi plafon 144 di sini = plafon 144 di Pengaturan bawaan.",
                 color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
@@ -315,7 +324,7 @@ fun NetDisplaySection(
         }
         Spacer(Modifier.height(8.dp))
         NeoButton(
-            if (s?.minHz != null) "Matikan Paksa Refresh Tetap" else "Paksa Refresh Tetap (boros baterai)",
+            if (s?.minHz != null) "Matikan Paksa Refresh Tetap" else "Paksa Refresh Tetap (Boros Baterai)",
             fill = CardSurface, enabled = enabled,
         ) {
             doAction("Paksa refresh tetap") {
@@ -332,11 +341,11 @@ fun NetDisplaySection(
         onToggle = { lanjutanOpen = !lanjutanOpen },
     ) {
     NeoCard {
-        Text("Kepadatan Layar (wm density)", fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text("Kepadatan Layar (wm density)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             "Fisik: ${s?.densityPhysical ?: "?"} dpi • Override: ${s?.densityOverride ?: "tidak ada (bawaan)"}\n" +
                 "Mengubah dpi mengubah ukuran tampilan seketika. Tombol Reset selalu tersedia.",
-            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
+            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -388,11 +397,11 @@ fun NetDisplaySection(
     Spacer(Modifier.height(12.dp))
 
     NeoCard {
-        Text("Ukuran Layar (wm size)", fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text("Ukuran Layar (wm size)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             "Fisik: ${s?.sizePhysical ?: "?"} • Override: ${s?.sizeOverride ?: "tidak ada (bawaan)"}\n" +
                 "Mode 90% memberi sedikit ruang ekstra & bisa membantu sebagian game. Reset untuk kembali.",
-            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
+            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -421,30 +430,28 @@ fun NetDisplaySection(
     }
     val confirm = wmConfirm
     if (confirm != null) {
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = { wmConfirm = null },
-            title = { Text("Ubah Tampilan?", fontWeight = FontWeight.Black) },
+            title = { Text("Ubah Tampilan?") },
             text = { Text(confirm.first) },
             confirmButton = {
-                TextButton(onClick = {
+                NeoDialogButton(primary = true, onClick = {
                     wmConfirm = null
                     confirm.second()
-                }) { Text("Ya, Ubah", fontWeight = FontWeight.Black) }
+                }) { Text("Ya, Ubah", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { wmConfirm = null }) { Text("Batal") } }
+            dismissButton = { NeoDialogButton(onClick = { wmConfirm = null }) { Text("Batal") } }
         )
     }
     val revert = wmRevert
     if (revert != null) {
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = {
                 // Menutup dialog tanpa konfirmasi = kembalikan sekarang.
                 wmRevert = null
                 doAction("Kembalikan tampilan") { revert.second() }
             },
-            title = { Text("Tampilan Terbaca?", fontWeight = FontWeight.Black) },
+            title = { Text("Tampilan Terbaca?") },
             text = {
                 Text(
                     "${revert.first} diterapkan. Bila tampilan ini terbaca dan " +
@@ -453,12 +460,12 @@ fun NetDisplaySection(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { wmRevert = null }) {
-                    Text("Tetap Pakai", fontWeight = FontWeight.Black)
+                NeoDialogButton(primary = true, onClick = { wmRevert = null }) {
+                    Text("Tetap Pakai", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
+                NeoDialogButton(onClick = {
                     wmRevert = null
                     doAction("Kembalikan tampilan") { revert.second() }
                 }) { Text("Kembalikan Sekarang") }
@@ -494,15 +501,15 @@ private fun ToggleRowV03(
 ) {
     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Black, fontSize = 15.sp)
-                Text(desc, color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp))
+                Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(desc, color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
                 Text(
                     when (on) {
-                        true -> "Status: ON ✓"
-                        false -> "Status: OFF"
+                        true -> "Status: Aktif ✓"
+                        false -> "Status: Mati"
                         null -> "Status: belum terbaca"
                     },
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
+                    fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
                 )
         }
         Spacer(Modifier.width(12.dp))

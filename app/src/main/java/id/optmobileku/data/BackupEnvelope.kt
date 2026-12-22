@@ -200,7 +200,7 @@ object BackupEnvelope {
         val profilesRaw = root.opt("profiles") as? JSONObject
             ?: return ParseResult.Failed("Bagian profil cadangan hilang/bukan objek.")
         val trioRaw = root.opt("profileSnapshots") as? JSONObject
-            ?: return ParseResult.Failed("Bagian snapshot trio cadangan hilang/bukan objek.")
+            ?: return ParseResult.Failed("Bagian keadaan asal profil cadangan hilang/bukan objek.")
         if (snapshotRaw.length() > MAX_SNAPSHOT_ENTRIES ||
             profilesRaw.length() > MAX_PROFILE_ENTRIES ||
             trioRaw.length() > MAX_PROFILE_ENTRIES
@@ -222,7 +222,7 @@ object BackupEnvelope {
         }
         for (k in trioRaw.keys()) {
             if (trioRaw.opt(k) !is JSONObject) {
-                return ParseResult.Failed("Snapshot trio '$k' bukan objek — berkas ditolak.")
+                return ParseResult.Failed("Keadaan asal profil '$k' bukan objek — berkas ditolak.")
             }
         }
         val checksum = root.opt("checksum") as? String
@@ -379,7 +379,7 @@ object BackupEnvelope {
             val value = raw.optString(pkg)
             when {
                 !AppManager.isValidPackage(pkg) ->
-                    rejected += "profil $pkg: nama package tidak sah"
+                    rejected += "profil $pkg: nama paket tidak sah"
                 value != AppManager.PROFILE_GAME && value != AppManager.PROFILE_TIDUR ->
                     rejected += "profil $pkg: profil '$value' tidak dikenal"
                 else -> out.put(pkg, value)
@@ -395,18 +395,18 @@ object BackupEnvelope {
         val out = JSONObject()
         for (pkg in raw.keys().asSequence().sorted()) {
             if (!AppManager.isValidPackage(pkg)) {
-                rejected += "trio $pkg: nama package tidak sah"
+                rejected += "keadaan asal profil $pkg: nama paket tidak sah"
                 continue
             }
             val entry = raw.optJSONObject(pkg)
             if (entry == null) {
-                rejected += "trio $pkg: bukan objek"
+                rejected += "keadaan asal profil $pkg: bukan objek"
                 continue
             }
             val unknownKeys = entry.keys().asSequence()
                 .filter { it !in setOf("bucket", "doze", "bg") }.toList()
             if (unknownKeys.isNotEmpty()) {
-                rejected += "trio $pkg: field tak dikenal (${unknownKeys.joinToString(", ")})"
+                rejected += "keadaan asal profil $pkg: field tak dikenal (${unknownKeys.joinToString(", ")})"
                 continue
             }
             val bucketRaw = if (entry.isNull("bucket")) null else entry.opt("bucket")
@@ -414,7 +414,7 @@ object BackupEnvelope {
                 bucketRaw.toDouble() == bucketRaw.toInt().toDouble() &&
                 bucketRaw.toInt() in BUCKET_CODES)
             if (!bucketValid) {
-                rejected += "trio $pkg: kode bucket tidak dikenal"
+                rejected += "keadaan asal profil $pkg: kode batasan latar tidak dikenal"
                 continue
             }
             val bucket: Int? = (bucketRaw as? Number)?.toInt()
@@ -426,7 +426,7 @@ object BackupEnvelope {
             val (dozeOk, doze) = boolOrNull("doze")
             val (bgOk, bg) = boolOrNull("bg")
             if (!dozeOk || !bgOk) {
-                rejected += "trio $pkg: nilai doze/background bukan boolean"
+                rejected += "keadaan asal profil $pkg: nilai Doze/data latar bukan boolean"
                 continue
             }
             out.put(

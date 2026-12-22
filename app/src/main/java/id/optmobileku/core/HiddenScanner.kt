@@ -77,7 +77,7 @@ object HiddenScanner {
     val SECRET_CODES = listOf(
         SecretCode(
             "4636", "Info Telepon & Pengujian",
-            "Menu Testing bawaan Android: info telepon, statistik pemakaian, baterai, WiFi.",
+            "Menu Testing bawaan Android: info telepon, statistik pemakaian, baterai, Wi-Fi.",
         ),
         SecretCode(
             "8255", "Monitor Layanan GTalk",
@@ -410,7 +410,7 @@ object HiddenScanner {
                     is OptStore.SnapshotLookup.Unavailable ->
                         return@withContext result(
                             context, name, false,
-                            "Dibatalkan: snapshot tidak terbaca — tidak ada yang diubah (fail-closed)",
+                            "Dibatalkan: snapshot tidak terbaca — tidak ada yang diubah (dibatalkan demi keamanan)",
                         )
                     OptStore.SnapshotLookup.Missing -> {
                         val original = when (val read = Optimizer.readSetting(ns, key)) {
@@ -420,7 +420,7 @@ object HiddenScanner {
                                 return@withContext result(
                                     context, name, false,
                                     "Dibatalkan: nilai asal tidak terbaca (${read.reason}) — " +
-                                        "tidak ada yang diubah (fail-closed)",
+                                        "tidak ada yang diubah (dibatalkan demi keamanan)",
                                 )
                         }
                         if (OptStore.snapshotOnce(context, "$ns/$key", original) ==
@@ -445,13 +445,13 @@ object HiddenScanner {
                         val ok = Optimizer.valuesEqual(value, back.value)
                         result(
                             context, name, ok,
-                            if (ok) "→ $value ✓ terbaca balik (tercatat di snapshot, ikut Pulihkan Semua)"
-                            else "Terbaca balik: ${back.value} — sistem mungkin menimpa nilai ini (cerminan vendor)",
+                            if (ok) "→ $value ✓ terverifikasi (tercatat di snapshot, ikut Pulihkan Semua)"
+                            else "Terverifikasi: ${back.value} — sistem mungkin menimpa nilai ini (cerminan vendor)",
                         )
                     }
                     Optimizer.SettingRead.Absent -> result(
                         context, name, false,
-                        "Terbaca balik: tidak ada — sistem mungkin menimpa nilai ini (cerminan vendor)",
+                        "Terverifikasi: tidak ada — sistem mungkin menimpa nilai ini (cerminan vendor)",
                     )
                     is Optimizer.SettingRead.Failed -> result(
                         context, name, false,

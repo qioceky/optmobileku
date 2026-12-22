@@ -44,8 +44,8 @@ object BatteryDiag {
             lines += standbySummaryLine()
         } else {
             lines += "Keadaan Doze" to "$UNKNOWN (Shizuku belum siap)"
-            lines += "Whitelist Doze" to "$UNKNOWN (Shizuku belum siap)"
-            lines += "Bucket standby" to "$UNKNOWN (Shizuku belum siap)"
+            lines += "Pengecualian Doze" to "$UNKNOWN (Shizuku belum siap)"
+            lines += "Batasan latar" to "$UNKNOWN (Shizuku belum siap)"
         }
         Diagnosis(lines, dozeReadable)
     }
@@ -137,7 +137,7 @@ object BatteryDiag {
         }
         return listOf(
             "Keadaan Doze" to dozeText,
-            "Whitelist Doze" to whitelistText,
+            "Pengecualian Doze" to whitelistText,
         ) to readable
     }
 
@@ -149,8 +149,8 @@ object BatteryDiag {
      */
     private fun standbySummaryLine(): Pair<String, String> {
         val dump = shellArgv("dumpsys", "usagestats")?.takeIf { it.ok }
-            ?: return "Bucket standby" to UNKNOWN
-        if (dump.truncated) return "Bucket standby" to "$UNKNOWN (data terpotong)"
+            ?: return "Batasan latar" to UNKNOWN
+        if (dump.truncated) return "Batasan latar" to "$UNKNOWN (data terpotong)"
         val pattern = Regex("package=([A-Za-z][A-Za-z0-9_.]*)[^\\n]*?bucket=(\\d+)")
         val byPackage = linkedMapOf<String, Int>()
         for (match in pattern.findAll(dump.output)) {
@@ -160,7 +160,7 @@ object BatteryDiag {
                 byPackage[pkg] = code
             }
         }
-        if (byPackage.size < 5) return "Bucket standby" to UNKNOWN
+        if (byPackage.size < 5) return "Batasan latar" to UNKNOWN
         val counts = byPackage.values.groupingBy { it }.eachCount()
         val labels = listOf(
             10 to "Aktif", 20 to "Sering", 30 to "Kadang",
@@ -169,6 +169,6 @@ object BatteryDiag {
         val summary = labels.mapNotNull { (code, label) ->
             counts[code]?.let { "$label $it" }
         }.joinToString(" • ")
-        return "Bucket standby" to "$summary (dari ${byPackage.size} aplikasi terbaca)"
+        return "Batasan latar" to "$summary (dari ${byPackage.size} aplikasi terbaca)"
     }
 }

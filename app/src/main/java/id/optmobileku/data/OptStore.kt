@@ -386,7 +386,7 @@ object OptStore {
 
     /**
      * Simpan nilai asal kunci [id] HANYA bila belum pernah disimpan.
-     * [originalValue] null berarti "setting tadinya tidak ada" dan hanya
+     * [originalValue] null berarti "pengaturan tadinya tidak ada" dan hanya
      * boleh datang dari bacaan yang berhasil. Hasil FAILED = pemanggil
      * wajib membatalkan perubahan (fail-closed).
      */
@@ -874,7 +874,7 @@ object OptStore {
             is JsonLoad.Ok -> load.json
             JsonLoad.Missing -> JSONObject()
             JsonLoad.Corrupt -> return null to
-                "Data snapshot trio profil rusak/terkarantina — ekspor dibatalkan."
+                "Data keadaan asal profil profil rusak/terkarantina — ekspor dibatalkan."
         }
         // Salinan dalam: pemanggil boleh menyaring tanpa mengubah cache load.
         return LocalBackupData(
@@ -986,8 +986,8 @@ object OptStore {
         addLog(
             context,
             "Impor cadangan berkas: ${snapshot.length()} entri snapshot, " +
-                "${profiles.length()} profil, ${profileSnapshots.length()} snapshot trio " +
-                "(data saja, setting tidak langsung diterapkan)",
+                "${profiles.length()} profil, ${profileSnapshots.length()} keadaan asal profil " +
+                "(data saja, pengaturan tidak langsung diterapkan)",
         )
         return null
     }

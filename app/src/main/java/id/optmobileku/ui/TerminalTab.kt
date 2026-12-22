@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,9 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,7 +37,15 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -79,6 +88,10 @@ private object TermSession {
     var appContext: Context? = null
 }
 
+/** Status perintah berjalan untuk badge navbar/sheet Lainnya. */
+val terminalRunningState: androidx.compose.runtime.State<Boolean>
+    get() = TermSession.running
+
 /**
  * Tab Terminal (v0.7): konsol shell lewat Shizuku (uid shell 2000,
  * BUKAN root). Perintah dicatat di Log Eksekusi dengan redaksi
@@ -92,7 +105,7 @@ private object TermSession {
  * konfirmasi berisi akibat spesifiknya.
  */
 @Composable
-fun TerminalTab(ready: Boolean) {
+fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
     val context = LocalContext.current
     TermSession.appContext = context.applicationContext
     val lines = TermSession.lines
@@ -219,10 +232,10 @@ fun TerminalTab(ready: Boolean) {
         // Kepala ringkas: konsol yang jadi bintang, penjelasan terlipat.
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Terminal Shell", fontWeight = FontWeight.Black, fontSize = 16.sp, lineHeight = 20.sp)
+                Text("Terminal Shell", fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp)
                 Text(
                     "Shell Shizuku (uid 2000, bukan root) • sekali-jalan, bukan sesi interaktif",
-                    color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                    color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -253,10 +266,7 @@ fun TerminalTab(ready: Boolean) {
         Spacer(Modifier.height(12.dp))
 
         // Perintah cepat: ketuk untuk mengisi kotak input.
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        NeoChipScrollRow(fadeColor = Paper) {
             QUICK_COMMANDS.forEach { (label, cmd) ->
                 NeoChip(label = label) { input = cmd }
             }
@@ -264,24 +274,32 @@ fun TerminalTab(ready: Boolean) {
         Spacer(Modifier.height(12.dp))
 
         // Baris alat tipis di kepala konsol.
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NeoStatusChip("SHELL", fill = OptYellow)
+            Spacer(Modifier.width(8.dp))
             Text(
                 if (running) {
                     "Menjalankan: ${TermSession.runningCmd.value?.take(40) ?: "perintah"}…"
                 } else {
                     "${history.size} perintah di riwayat"
                 },
-                color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
             TextButton(
+                onClick = { onCopyText(lines.joinToString("\n")) },
+                enabled = lines.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text("Salin Output", fontWeight = FontWeight.SemiBold) }
+            TextButton(
                 onClick = { lines.clear() },
                 modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text("Bersihkan Konsol", fontWeight = FontWeight.Bold) }
+            ) { Text("Bersihkan", fontWeight = FontWeight.SemiBold) }
         }
 
         // Konsol dominan: mengisi sisa layar, menyusut saat keyboard
-        // tampil (imePadding di root), input tetap terlihat.
+        // tampil (imePadding di root), input tetap terlihat. Isi bisa
+        // diseleksi/disalin; baris exit diumumkan TalkBack.
         Box(
             Modifier
                 .weight(1f)
@@ -291,52 +309,76 @@ fun TerminalTab(ready: Boolean) {
                 .border(1.5.dp, LineStrong, RoundedCornerShape(16.dp))
                 .padding(12.dp)
         ) {
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(lines) { _, line ->
-                    val color = when {
-                        line.startsWith("$ ") -> ConsoleAccent
-                        line.startsWith("[exit") -> ConsoleDim
-                        line.startsWith("(") -> ConsoleError
-                        else -> ConsoleFg
+            SelectionContainer {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                    itemsIndexed(lines) { _, line ->
+                        val color = when {
+                            line.startsWith("$ ") -> ConsoleAccent
+                            line.startsWith("[exit") -> ConsoleDim
+                            line.startsWith("(") -> ConsoleError
+                            else -> ConsoleFg
+                        }
+                        Text(
+                            line,
+                            color = color,
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = if (line.startsWith("$ ")) {
+                                FontWeight.Bold
+                            } else {
+                                FontWeight.Normal
+                            },
+                            modifier = Modifier
+                                .padding(vertical = 1.dp)
+                                .then(
+                                    if (line.startsWith("[exit")) {
+                                        Modifier.semantics {
+                                            liveRegion = LiveRegionMode.Polite
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        )
                     }
-                    Text(
-                        line,
-                        color = color,
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = if (line.startsWith("$ ")) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.padding(vertical = 1.dp)
-                    )
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
 
-        // Baris input lengket di atas keyboard/navbar: saat perintah
-        // berjalan, Berhenti menggantikan Kirim di tempat yang sama.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeoButton(
-                "▲", modifier = Modifier.width(52.dp), fill = CardSurface,
-                enabled = history.isNotEmpty() && !running,
+        // Input dua tingkat di layar sempit/font besar: kolom perintah
+        // selebar layar di atas, riwayat + Kirim/Berhenti di bawahnya,
+        // agar perintah panjang tetap terbaca saat diketik. Di layar
+        // lebar satu baris seperti sebelumnya.
+        val narrowInput = LocalConfiguration.current.screenWidthDp < 480 ||
+            LocalDensity.current.fontScale >= 1.3f
+        @Composable
+        fun HistoryButtons() {
+            NeoIconButton(
+                icon = OptIcons.ChevronUp,
                 contentDescription = "Perintah sebelumnya",
+                enabled = history.isNotEmpty() && !running,
             ) {
                 if (history.isNotEmpty()) {
                     histIdx = if (histIdx == -1) history.lastIndex else maxOf(0, histIdx - 1)
                     input = history[histIdx]
                 }
             }
-            NeoButton(
-                "▼", modifier = Modifier.width(52.dp), fill = CardSurface,
-                enabled = history.isNotEmpty() && !running,
+            NeoIconButton(
+                icon = OptIcons.ChevronDown,
                 contentDescription = "Perintah berikutnya",
+                enabled = history.isNotEmpty() && !running,
             ) {
                 if (history.isNotEmpty() && histIdx != -1) {
                     histIdx = minOf(history.lastIndex, histIdx + 1)
                     input = history[histIdx]
                 }
             }
-            OutlinedTextField(
+        }
+        @Composable
+        fun CommandField(modifier: Modifier) {
+            NeoTextField(
                 value = input,
                 onValueChange = { new ->
                     // Tempel multi-baris tidak diratakan diam-diam:
@@ -357,20 +399,41 @@ fun TerminalTab(ready: Boolean) {
                     imeAction = ImeAction.Send,
                 ),
                 keyboardActions = KeyboardActions(onSend = { execute(input) }),
-                modifier = Modifier.weight(1f),
+                modifier = modifier,
             )
+        }
+        @Composable
+        fun SendButton(modifier: Modifier) {
             if (running) {
-                NeoButton(
-                    "Berhenti",
-                    modifier = Modifier.width(96.dp),
-                    fill = OptRed,
-                ) { stopRunning() }
+                NeoButton("Berhenti", modifier = modifier, fill = OptRed) {
+                    stopRunning()
+                }
             } else {
                 NeoButton(
-                    "Kirim",
-                    modifier = Modifier.width(88.dp),
+                    "Kirim", modifier = modifier,
                     enabled = ready && input.isNotBlank(),
                 ) { execute(input) }
+            }
+        }
+        if (narrowInput) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CommandField(Modifier.fillMaxWidth())
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HistoryButtons()
+                    SendButton(Modifier.weight(1f))
+                }
+            }
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HistoryButtons()
+                CommandField(Modifier.weight(1f))
+                SendButton(Modifier.width(96.dp))
             }
         }
     }
@@ -381,13 +444,12 @@ fun TerminalTab(ready: Boolean) {
         val (cmd, verdict) = danger
         var typed by remember(cmd) { mutableStateOf("") }
         val strongOk = !verdict.strong || typed.trim() == "JALANKAN"
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = { pendingDanger = null },
             title = {
                 Text(
                     if (verdict.strong) "Perintah sangat destruktif" else "Perintah berpotensi destruktif",
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Bold,
                 )
             },
             text = {
@@ -406,7 +468,7 @@ fun TerminalTab(ready: Boolean) {
                         Modifier
                             .fillMaxWidth()
                             .heightIn(max = 180.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(ConsoleBg)
                             .verticalScroll(rememberScrollState())
                             .horizontalScroll(rememberScrollState())
@@ -416,7 +478,7 @@ fun TerminalTab(ready: Boolean) {
                             cmd,
                             color = ConsoleFg,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                         )
                     }
                     if (verdict.strong) {
@@ -425,7 +487,7 @@ fun TerminalTab(ready: Boolean) {
                             "Ini tidak bisa dibatalkan. Ketik JALANKAN untuk mengaktifkan tombolnya.",
                             fontSize = 12.5.sp, color = Muted,
                         )
-                        OutlinedTextField(
+                        NeoTextField(
                             value = typed,
                             onValueChange = { typed = it },
                             singleLine = true,
@@ -434,23 +496,23 @@ fun TerminalTab(ready: Boolean) {
                                 capitalization = KeyboardCapitalization.Characters,
                                 autoCorrectEnabled = false,
                             ),
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         )
                     }
                 }
             },
             confirmButton = {
-                TextButton(
+                NeoDialogButton(primary = true, 
                     enabled = strongOk,
                     onClick = {
                         pendingDanger = null
                         execute(cmd, confirmed = true)
                     },
-                ) { Text("Ya, Jalankan", fontWeight = FontWeight.Black) }
+                ) { Text("Ya, Jalankan", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDanger = null }) {
-                    Text("Batal", fontWeight = FontWeight.Black)
+                NeoDialogButton(onClick = { pendingDanger = null }) {
+                    Text("Batal", fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -460,10 +522,9 @@ fun TerminalTab(ready: Boolean) {
     val paste = pendingPaste
     if (paste != null) {
         val pasteLines = paste.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        AlertDialog(
-            shape = RoundedCornerShape(20.dp),
+        NeoDialog(
             onDismissRequest = { pendingPaste = null },
-            title = { Text("Tempelan ${pasteLines.size} baris", fontWeight = FontWeight.Black) },
+            title = { Text("Tempelan ${pasteLines.size} baris") },
             text = {
                 Column(
                     Modifier
@@ -480,7 +541,7 @@ fun TerminalTab(ready: Boolean) {
                         Modifier
                             .fillMaxWidth()
                             .heightIn(max = 180.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(ConsoleBg)
                             .verticalScroll(rememberScrollState())
                             .horizontalScroll(rememberScrollState())
@@ -490,25 +551,25 @@ fun TerminalTab(ready: Boolean) {
                             paste,
                             color = ConsoleFg,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                         )
                     }
                 }
             },
             confirmButton = {
-                Column {
-                    TextButton(onClick = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NeoDialogButton(primary = true, onClick = {
                         pendingPaste = null
                         execute(pasteLines.joinToString("; "))
-                    }) { Text("Jalankan Berurutan (;)", fontWeight = FontWeight.Black) }
-                    TextButton(onClick = {
+                    }) { Text("Jalankan Berurutan (;)", fontWeight = FontWeight.Bold) }
+                    NeoDialogButton(primary = true, onClick = {
                         pendingPaste = null
                         input = pasteLines.joinToString(" && ")
-                    }) { Text("Gabung ke Input (&&)", fontWeight = FontWeight.Black) }
+                    }) { Text("Gabung ke Input (&&)", fontWeight = FontWeight.Bold) }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingPaste = null }) { Text("Batal") }
+                NeoDialogButton(onClick = { pendingPaste = null }) { Text("Batal") }
             }
         )
     }

@@ -17,11 +17,13 @@
 
 </div>
 
-Opt Mobileku mengatur hal-hal yang biasanya butuh root, preset performa,
-bloatware, Doze, skala animasi, lewat [Shizuku](https://shizuku.rikka.app/),
-tanpa root dan tanpa iklan. Setiap perubahan dicatat nilai asalnya lebih
-dulu, jadi **Pulihkan Semua** benar-benar mengembalikan HP ke keadaan
-semula. Aplikasinya tidak punya izin internet sama sekali.
+Opt Mobileku mengatur preset performa, bloatware, Doze, dan skala animasi
+lewat [Shizuku](https://shizuku.rikka.app/) — hal-hal yang biasanya butuh
+root, di sini tanpa root dan tanpa iklan. Setiap perubahan dicatat nilai
+asalnya lebih dulu, jadi **Pulihkan Semua** mengembalikan pengaturan yang
+tercatat ke nilai asalnya. Profil aplikasi, cache yang sudah dipangkas,
+dan aplikasi yang dicopot dipulihkan lewat jalurnya masing-masing.
+Aplikasinya tidak punya izin internet sama sekali.
 
 <div align="center">
 <img src="docs/assets/pratinjau-kuning-mockup.png" alt="Pratinjau tema Kuning Dirapikan (mockup)" width="380">
@@ -31,11 +33,11 @@ semula. Aplikasinya tidak punya izin internet sama sekali.
 
 ## Fitur
 
-- Preset Hemat, Seimbang, Performa sekali ketuk, plus tile Quick Settings.
+- Preset Hemat, Seimbang, Performa dengan pratinjau isi perubahan, plus tile Quick Settings.
 - Snapshot nilai asal dan Pulihkan Semua yang jujur soal cakupannya.
-- Aplikasi dan bloatware: bekukan, batasi, nonaktifkan, copot untuk user ini (reversibel), label risiko per aplikasi, pulihkan massal.
-- Optimasi manual: animasi, baterai dan Doze, DNS Pribadi, refresh rate, compile speed-profile, pangkas cache.
-- Tab Rahasia: pindai kunci setting dan menu tersembunyi, berpagar dan ikut snapshot.
+- Aplikasi dan bloatware: bekukan, batasi, nonaktifkan, copot aplikasi sistem dari profil utama (bisa dipulihkan); aplikasi pengguna dicopot lewat Pengaturan Android. Label risiko per aplikasi, pulihkan massal.
+- Optimasi manual: animasi, baterai dan Doze, DNS Pribadi, refresh rate, kompilasi profil kecepatan, pangkas cache.
+- Tab Rahasia: pindai kunci pengaturan dan menu tersembunyi, berpagar dan ikut snapshot.
 - Terminal shell Shizuku dengan konfirmasi perintah destruktif, log eksekusi teredaksi yang bisa diekspor.
 - Cadangan berkas: ekspor dan impor snapshot plus profil, berchecksum, dengan pratinjau sebelum impor.
 - Tampilan premium tema tunggal Kuning Dirapikan, navbar kapsul melayang. Tanpa iklan, tanpa akun, tanpa izin internet.
@@ -53,10 +55,10 @@ dan di [docs/panduan.md](docs/panduan.md).
 
 ## Pengaman
 
-Nilai asal dicatat sebelum setting diubah; gagal membacanya membatalkan
-perubahan, dan setiap penulisan dibaca-balik supaya kegagalan tidak
+Nilai asal dicatat sebelum pengaturan diubah; gagal membacanya membatalkan
+perubahan, dan setiap penulisan terverifikasi supaya kegagalan tidak
 diklaim berhasil. Aplikasi inti dan peran kritis dilindungi, semua aksi
-hanya menyasar profil utama (user 0). Rinciannya di [panduan](docs/panduan.md#pengaman-snapshot--pulihkan-semua), batas jujurnya di [FAQ](docs/faq.md).
+hanya menyasar profil utama. Rinciannya di [panduan](docs/panduan.md#pengaman-snapshot--pulihkan-semua), batas jujurnya di [FAQ](docs/faq.md).
 
 ## Dokumentasi
 

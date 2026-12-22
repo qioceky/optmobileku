@@ -276,7 +276,7 @@ object Optimizer {
     private fun snapshotFailedResult(name: String): TweakResult = TweakResult(
         name, false,
         "Dibatalkan: nilai asal tidak terbaca atau snapshot gagal disimpan — " +
-            "tidak ada setting yang diubah (fail-closed). Periksa Shizuku lalu coba lagi.",
+            "tidak ada pengaturan yang diubah (dibatalkan demi keamanan). Periksa Shizuku lalu coba lagi.",
     )
 
     /** Tulis setting + snapshot + read-back. Mengembalikan hasil terverifikasi. */
@@ -304,7 +304,7 @@ object Optimizer {
         }
         return when (val back = readSetting(tracked.namespace, tracked.key)) {
             is SettingRead.Present -> if (valuesEqual(value, back.value)) {
-                OptStore.addLog(context, "$displayName → $value ✓ terbaca balik")
+                OptStore.addLog(context, "$displayName → $value ✓ terverifikasi")
                 TweakResult(displayName, true, "Diterapkan ✓ (terbaca balik: ${back.value})")
             } else {
                 OptStore.addLog(context, "$displayName → $value DITOLAK (terbaca balik: ${back.value})")
@@ -316,7 +316,7 @@ object Optimizer {
             }
             is SettingRead.Failed -> TweakResult(
                 displayName, false,
-                "Terkirim tapi baca-balik gagal (${back.reason}) — belum terverifikasi",
+                "Terkirim tapi verifikasi gagal (${back.reason}) — belum terverifikasi",
             )
         }
     }
@@ -377,7 +377,7 @@ object Optimizer {
                 }
                 val result = writeSettingVerified(
                     context, ADAPTIVE_KEY, if (on) "1" else "0",
-                    "Baterai adaptif ${if (on) "ON" else "OFF"}",
+                    "Baterai adaptif ${if (on) "Aktif" else "Mati"}",
                 )
                 // Fitur adaptif juga digerbang app_standby_enabled; setting
                 // ON saja bukan bukti fitur aktif. Baca saja, jangan tulis.
@@ -417,14 +417,14 @@ object Optimizer {
         val expected = if (on) "1" else "0"
         return when (val back = readSetting("global", "low_power")) {
             is SettingRead.Present -> if (valuesEqual(expected, back.value)) {
-                OptStore.addLog(context, "Penghemat baterai → ${if (on) "ON" else "OFF"} ✓ terbaca balik")
+                OptStore.addLog(context, "Penghemat baterai → ${if (on) "Aktif" else "Mati"} ✓ terverifikasi")
                 TweakResult("Penghemat baterai", true, "Diterapkan ✓ (low_power=${back.value})")
             } else {
-                OptStore.addLog(context, "Penghemat baterai → ${if (on) "ON" else "OFF"} DITOLAK (low_power=${back.value})")
-                TweakResult("Penghemat baterai", false, "Terbaca balik low_power=${back.value}")
+                OptStore.addLog(context, "Penghemat baterai → ${if (on) "Aktif" else "Mati"} DITOLAK (low_power=${back.value})")
+                TweakResult("Penghemat baterai", false, "Terverifikasi: low_power=${back.value}")
             }
             SettingRead.Absent ->
-                TweakResult("Penghemat baterai", false, "Terbaca balik low_power tidak ada — belum terverifikasi")
+                TweakResult("Penghemat baterai", false, "Terverifikasi: low_power tidak ada — belum terverifikasi")
             is SettingRead.Failed ->
                 TweakResult("Penghemat baterai", false, "Baca-balik gagal (${back.reason}) — belum terverifikasi")
         }
@@ -740,7 +740,7 @@ object Optimizer {
             return listOf(
                 TweakResult(
                     "Pulihkan Semua", false,
-                    "Tidak ada snapshot yang bisa dipulihkan — belum ada setting yang diubah aplikasi ini",
+                    "Tidak ada snapshot yang bisa dipulihkan — belum ada pengaturan yang diubah aplikasi ini",
                 ),
             ) + restoreScopeInfo()
         }
@@ -757,7 +757,7 @@ object Optimizer {
                 continue
             }
             results += runCatching { action.run() }.getOrElse {
-                TweakResult(action.name, false, "Error: ${it.message} — tidak terverifikasi")
+                TweakResult(action.name, false, "Gagal tak terduga — tidak terverifikasi; rincian teknis ada di Log")
             }
         }
 
@@ -787,10 +787,10 @@ object Optimizer {
     private fun restoreScopeInfo(): List<TweakResult> = listOf(
         TweakResult(
             "Cakupan Pulihkan Semua", true,
-            "Yang dipulihkan: setting terlacak (animasi, baterai, DNS Pribadi, scan WiFi, " +
+            "Yang dipulihkan: pengaturan terlacak (animasi, baterai, DNS Pribadi, pemindaian Wi-Fi, " +
                 "font, refresh, kunci tersembunyi), penghemat data (netpolicy), dan wm " +
-                "density/size — hanya yang punya snapshot. Di luar cakupan tombol ini: " +
-                "profil per aplikasi (bucket/Doze/background — lepas lewat tab Aplikasi), " +
+                "kepadatan/ukuran layar — hanya yang nilai asalnya tercatat. Di luar cakupan tombol ini: " +
+                "profil per aplikasi (batasan latar/Doze/data latar — lepas lewat tab Aplikasi), " +
                 "pangkas cache dan optimasi ART/dexopt (tidak bisa dibatalkan), serta " +
                 "aplikasi yang dinonaktifkan/dicopot (pulihkan lewat tab Aplikasi).",
             info = true,
@@ -924,9 +924,9 @@ object Optimizer {
                 ?: return TweakResult(name, false, "Shizuku terputus saat menghapus low_power")
             if (!del.ok) return TweakResult(name, false, "Hapus low_power ditolak (exit ${del.exitCode})")
             return when (val back = readSetting("global", "low_power")) {
-                SettingRead.Absent -> TweakResult(name, true, "Kembali tidak ada (asal), penghemat OFF ✓")
+                SettingRead.Absent -> TweakResult(name, true, "Kembali tidak ada (asal), penghemat mati ✓")
                 is SettingRead.Present ->
-                    TweakResult(name, false, "Penghemat OFF tapi low_power masih terbaca ${back.value}")
+                    TweakResult(name, false, "Penghemat mati tapi low_power masih terbaca ${back.value}")
                 is SettingRead.Failed ->
                     TweakResult(name, false, "Baca-balik gagal (${back.reason}) — tidak terverifikasi")
             }
@@ -985,7 +985,7 @@ object Optimizer {
         if (!r.ok) return TweakResult(name, false, "Perintah ditolak HP (exit ${r.exitCode})")
         val back = readRestrictBackground()
         return if (back == on) {
-            TweakResult(name, true, "Kembali ke asal (${if (on) "ON" else "OFF"}) ✓")
+            TweakResult(name, true, "Kembali ke asal (${if (on) "Aktif" else "Mati"}) ✓")
         } else {
             TweakResult(
                 name, false,
@@ -1028,7 +1028,7 @@ object Optimizer {
         } else {
             TweakResult(
                 name, false,
-                "Terbaca balik override=${read.override ?: "tidak ada"}" +
+                "Terverifikasi: override=${read.override ?: "tidak ada"}" +
                     if (read.readable) "" else " (bacaan wm gagal)",
             )
         }
@@ -1072,7 +1072,7 @@ object Optimizer {
         } else {
             TweakResult(
                 name, false,
-                "Terbaca balik override=${read.override ?: "tidak ada"}" +
+                "Terverifikasi: override=${read.override ?: "tidak ada"}" +
                     if (read.readable) "" else " (bacaan wm gagal)",
             )
         }
@@ -1248,7 +1248,7 @@ object Optimizer {
             withContext(Dispatchers.IO) {
                 writeSettingVerified(
                     context, WIFI_SCAN_KEY, if (on) "1" else "0",
-                    "Scan WiFi selalu aktif ${if (on) "ON" else "OFF"}",
+                    "Pemindaian Wi-Fi selalu aktif ${if (on) "Aktif" else "Mati"}",
                 )
             }
         }
@@ -1285,11 +1285,11 @@ object Optimizer {
                 }
                 when (val back = readRestrictBackground()) {
                     on -> {
-                        OptStore.addLog(context, "Penghemat data → ${if (on) "ON" else "OFF"} ✓ terbaca balik")
+                        OptStore.addLog(context, "Penghemat data → ${if (on) "Aktif" else "Mati"} ✓ terverifikasi")
                         TweakResult("Penghemat data", true, "Diterapkan ✓ (terbaca balik)")
                     }
                     null -> {
-                        OptStore.addLog(context, "Penghemat data → ${if (on) "ON" else "OFF"} terkirim, baca-balik tidak tersedia")
+                        OptStore.addLog(context, "Penghemat data → ${if (on) "Aktif" else "Mati"} terkirim, verifikasi tidak tersedia")
                         TweakResult(
                             "Penghemat data", false,
                             "Perintah terkirim tapi status tidak bisa dibaca balik di HP ini — " +
@@ -1297,8 +1297,8 @@ object Optimizer {
                         )
                     }
                     else -> {
-                        OptStore.addLog(context, "Penghemat data → ${if (on) "ON" else "OFF"} DITOLAK (terbaca balik $back)")
-                        TweakResult("Penghemat data", false, "Terbaca balik tidak cocok: $back")
+                        OptStore.addLog(context, "Penghemat data → ${if (on) "Aktif" else "Mati"} DITOLAK (terbaca balik $back)")
+                        TweakResult("Penghemat data", false, "Hasil verifikasi tidak cocok: $back")
                     }
                 }
             }
@@ -1504,7 +1504,7 @@ object Optimizer {
                 return@withContext TweakResult(
                     "Kepadatan layar", false,
                     "Dibatalkan: kepadatan fisik tidak terbaca, jadi jepitan aman " +
-                        "tidak bisa dihitung — tidak ada yang diubah (fail-closed)",
+                        "tidak bisa dihitung — tidak ada yang diubah (dibatalkan demi keamanan)",
                 )
             }
             if (dpi < physical * 75 / 100 || dpi > physical * 125 / 100) {
@@ -1525,7 +1525,7 @@ object Optimizer {
             TweakResult(
                 "Kepadatan layar", ok,
                 if (ok) "Diterapkan ✓ (override $dpi dpi)"
-                else "Terbaca balik override=${back.override ?: "tidak ada"}" +
+                else "Terverifikasi: override=${back.override ?: "tidak ada"}" +
                     if (back.readable) "" else " (bacaan wm gagal — belum terverifikasi)",
             )
         }
@@ -1578,7 +1578,7 @@ object Optimizer {
             TweakResult(
                 "Ukuran layar", ok,
                 if (ok) "Diterapkan ✓ ($target)"
-                else "Terbaca balik override=${back.override ?: "tidak ada"}" +
+                else "Terverifikasi: override=${back.override ?: "tidak ada"}" +
                     if (back.readable) "" else " (bacaan wm gagal — belum terverifikasi)",
             )
         }

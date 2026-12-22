@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -21,15 +22,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,7 +50,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -155,6 +170,25 @@ val KuningDirapikan = OptPalette(
     borderWidth = 1.5.dp,
     hardShadow = true,
 )
+
+/** Skala radius resmi: kartu 20, kontrol 16, field 14, chip 99, sheet 28, kotak ikon 12. */
+object OptRadius {
+    val card = 20.dp
+    val control = 16.dp
+    val field = 14.dp
+    val chip = 99.dp
+    val sheet = 28.dp
+    val iconBox = 12.dp
+}
+
+/** Skala spacing resmi kelipatan 4: antar seksi 20, antar kartu 12, dalam kartu 8/12. */
+object OptSpace {
+    val section = 20.dp
+    val cardGap = 12.dp
+    val inner = 8.dp
+    val innerLarge = 12.dp
+    val screen = 20.dp
+}
 
 /** Isian dasar path ikon vektor; warna tampil selalu dari tint pemanggil. */
 val IconVectorInk: Color = Color.Black
@@ -298,7 +332,7 @@ private val OptTypography = Typography(
         fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp,
     ),
     labelSmall = TextStyle(
-        fontSize = 11.sp, lineHeight = 14.sp,
+        fontSize = 11.5.sp, lineHeight = 15.sp,
         fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
     ),
 )
@@ -347,23 +381,39 @@ fun NeoSectionTitle(
 }
 
 /**
- * Permukaan kartu bersama: radius 20dp, garis tegas, bayangan lembut.
+ * Permukaan kartu bersama radius 20dp, dua jenjang berat visual:
+ * kartu biasa bergaris tipis tembus pandang tanpa bayangan agar layar
+ * panjang tidak ramai; [emphasis] (hero, hasil, peringatan penting)
+ * bergaris tegas 1,5dp + bayangan lembut. Kuning tetap identitas
+ * lewat isian, bukan lewat garis di semua kartu.
  */
 @Composable
-fun Modifier.optCardSurface(fill: Color, radius: Dp = 20.dp): Modifier {
+fun Modifier.optCardSurface(
+    fill: Color,
+    radius: Dp = OptRadius.card,
+    emphasis: Boolean = false,
+): Modifier {
     val p = LocalOptPalette.current
     val shape = RoundedCornerShape(radius)
-    return this
-        .shadow(
+    val base = if (emphasis) {
+        this.shadow(
             elevation = 3.dp,
             shape = shape,
             clip = false,
             ambientColor = p.ink.copy(alpha = 0.10f),
             spotColor = p.ink.copy(alpha = 0.16f),
         )
+    } else {
+        this
+    }
+    return base
         .clip(shape)
         .background(fill)
-        .border(p.borderWidth, p.line, shape)
+        .border(
+            if (emphasis) p.borderWidth else 1.dp,
+            if (emphasis) p.line else p.ink.copy(alpha = 0.14f),
+            shape,
+        )
 }
 
 /** Skala tekan halus 0,98 selama ditekan (120ms), tanpa lompat layout. */
@@ -383,6 +433,7 @@ private fun Modifier.pressScale(interactionSource: MutableInteractionSource): Mo
 fun NeoCard(
     modifier: Modifier = Modifier,
     fill: Color = CardSurface,
+    emphasis: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentDescription: String? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -390,7 +441,7 @@ fun NeoCard(
     val interactionSource = remember { MutableInteractionSource() }
     var inner = modifier
         .fillMaxWidth()
-        .optCardSurface(fill)
+        .optCardSurface(fill, emphasis = emphasis)
     if (onClick != null) {
         inner = inner
             .heightIn(min = 48.dp)
@@ -430,7 +481,7 @@ fun NeoButton(
     onClick: () -> Unit
 ) {
     val p = LocalOptPalette.current
-    val hard = p.hardShadow && enabled && fill == p.accent
+    val hard = false // offset keras khusus preset aktif & navbar
     val resolvedText = textColor ?: when (fill) {
         p.accent -> p.onAccent
         p.red -> p.onRed
@@ -542,15 +593,24 @@ fun NeoChip(
         enabled -> p.ink
         else -> p.disabledText
     }
+    val interactionSource = remember { MutableInteractionSource() }
     var m = modifier
         .heightIn(min = 48.dp)
+        .pressScale(interactionSource)
         .clip(RoundedCornerShape(99.dp))
         .background(fill)
         .border(p.borderWidth, if (enabled) p.lineStrong else p.line, RoundedCornerShape(99.dp))
     m = if (selected != null) {
-        m.selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { onClick() }
+        m.selectable(
+            selected = selected, enabled = enabled,
+            interactionSource = interactionSource, indication = null,
+            role = Role.RadioButton,
+        ) { onClick() }
     } else {
-        m.clickable(enabled = enabled, role = Role.Button) { onClick() }
+        m.clickable(
+            interactionSource = interactionSource, indication = null,
+            enabled = enabled, role = Role.Button,
+        ) { onClick() }
     }
     Box(
         m.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -587,7 +647,11 @@ fun NeoSwitchPill(
         null -> "belum terbaca"
     }
     val fill by animateColorAsState(
-        targetValue = if (on == true) p.green else p.card,
+        targetValue = when (on) {
+            true -> p.green
+            false -> p.card
+            null -> p.neutralFill
+        },
         animationSpec = tween(durationMillis = 150),
         label = "switchFill",
     )
@@ -600,20 +664,27 @@ fun NeoSwitchPill(
             .semantics(mergeDescendants = true) {
                 contentDescription = "$title, $stateText"
             }
+            // Belum terbaca tidak boleh tampil OFF dan tidak boleh
+            // diketuk: arah perubahan tidak ditebak dari tebakan.
             .toggleable(
                 value = on == true,
-                enabled = enabled,
+                enabled = enabled && on != null,
                 role = Role.Switch,
-            ) { onChange(!(on ?: false)) }
+            ) { on?.let { onChange(!it) } }
             .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            if (on == true) "ON" else "OFF",
+            when (on) {
+                true -> "Aktif"
+                false -> "Mati"
+                null -> "?"
+            },
             fontWeight = FontWeight.ExtraBold,
             fontSize = 12.5.sp,
             lineHeight = 16.sp,
             color = when {
+                on == null -> p.muted
                 !enabled -> p.disabledText
                 on == true -> p.onGreen
                 else -> p.ink
@@ -623,7 +694,7 @@ fun NeoSwitchPill(
 }
 
 @Composable
-fun StatusDot(online: Boolean?, modifier: Modifier = Modifier) {
+fun StatusDot(online: Boolean?, modifier: Modifier = Modifier, size: Dp = 12.dp) {
     val p = LocalOptPalette.current
     val color = when (online) {
         true -> p.green
@@ -631,13 +702,14 @@ fun StatusDot(online: Boolean?, modifier: Modifier = Modifier) {
         null -> p.disabledText
     }
     // Dekoratif: status yang sama sudah tertulis di teks di sebelahnya.
+    // Garis tinta 1,5dp menjaga titik terbaca di atas isian apa pun,
+    // bukan mengandalkan beda merah/hijau saja.
     Box(
         modifier
-            .padding(1.dp)
+            .size(size)
             .clip(RoundedCornerShape(50))
             .background(color)
             .border(1.5.dp, p.lineStrong, RoundedCornerShape(50))
-            .padding(4.5.dp)
             .clearAndSetSemantics { }
     )
 }
@@ -664,7 +736,7 @@ fun NeoDivider(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(Line)
+            .background(LocalOptPalette.current.ink.copy(alpha = 0.12f))
             .clearAndSetSemantics { }
     )
 }
@@ -678,15 +750,18 @@ fun NeoBanner(text: String, fill: Color = WarnFill, dot: Boolean? = false, modif
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(OptRadius.control))
             .background(fill)
-            .border(LocalOptPalette.current.borderWidth, Line, RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .border(
+                LocalOptPalette.current.borderWidth, Line,
+                RoundedCornerShape(OptRadius.control),
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StatusDot(dot)
         Spacer(Modifier.width(10.dp))
-        Text(text, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+        Text(text, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -708,9 +783,9 @@ fun NeoStatusChip(text: String, fill: Color = NeutralFill) {
                     Modifier
                 }
             )
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Text(text, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)
+        Text(text, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -727,9 +802,16 @@ fun NeoEmptyState(
     onAction: (() -> Unit)? = null,
 ) {
     NeoCard(fill = NeutralFill) {
-        Text(title, fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Icon(
+            OptIcons.Info,
+            contentDescription = null,
+            tint = Muted,
+            modifier = Modifier.size(24.dp).clearAndSetSemantics { },
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp)
         Text(
-            desc, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
         if (actionLabel != null && onAction != null) {
@@ -795,13 +877,18 @@ fun NeoAccordion(
                 lineHeight = 20.sp,
                 modifier = Modifier.weight(1f),
             )
+            val chevronRotation by animateFloatAsState(
+                targetValue = if (expanded) 90f else 0f,
+                animationSpec = tween(durationMillis = 180),
+                label = "accordionChevron",
+            )
             Icon(
                 OptIcons.ChevronRight,
                 contentDescription = null,
                 tint = Muted,
                 modifier = Modifier
-                    .size(20.dp)
-                    .graphicsLayer { rotationZ = if (expanded) 90f else 0f }
+                    .size(22.dp)
+                    .graphicsLayer { rotationZ = chevronRotation }
                     .clearAndSetSemantics { },
             )
         }
@@ -811,5 +898,263 @@ fun NeoAccordion(
                 content = content,
             )
         }
+    }
+}
+
+/** Spinner busy satu pola: tinta di atas isian apa pun, bukan ungu bawaan. */
+@Composable
+fun NeoSpinner(modifier: Modifier = Modifier, size: Dp = 18.dp) {
+    CircularProgressIndicator(
+        modifier = modifier.size(size).clearAndSetSemantics { },
+        color = Ink,
+        strokeWidth = 2.5.dp,
+    )
+}
+
+/**
+ * Dialog satu pola tema kuning pengganti AlertDialog polos di semua
+ * permukaan: isian kartu, garis tinta 1,5dp, radius 20dp, judul
+ * titleMedium, isi bodyMedium yang bisa digulir (tinggi maks 60%
+ * layar, tombol selalu terlihat walau font-scale besar/landscape).
+ * Tombol Batal (dismiss) di kiri, aksi di kanan, keduanya >= 52dp;
+ * fokus awal TalkBack ke Batal agar aksi destruktif tidak terketuk
+ * refleks. Slot tombol diisi [NeoDialogButton].
+ */
+@Composable
+fun NeoDialog(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+) {
+    val p = LocalOptPalette.current
+    val dismissFocus = remember { FocusRequester() }
+    val maxTextHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
+    Dialog(onDismissRequest = onDismissRequest) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(OptRadius.card))
+                .background(p.card)
+                .border(p.borderWidth, p.lineStrong, RoundedCornerShape(OptRadius.card))
+                .padding(20.dp),
+        ) {
+            CompositionLocalProvider(
+                LocalTextStyle provides MaterialTheme.typography.titleMedium,
+            ) {
+                Box(Modifier.semantics { heading() }) { title() }
+            }
+            Spacer(Modifier.height(12.dp))
+            CompositionLocalProvider(
+                LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxTextHeight)
+                        .verticalScroll(rememberScrollState()),
+                ) { text() }
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (dismissButton != null) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .focusRequester(dismissFocus),
+                    ) { dismissButton() }
+                    LaunchedEffect(Unit) {
+                        runCatching { dismissFocus.requestFocus() }
+                    }
+                }
+                Box(Modifier.weight(1f)) { confirmButton() }
+            }
+        }
+    }
+}
+
+/**
+ * Tombol dialog >= 52dp berisian: aksi utama kuning, destruktif
+ * merah, Batal isian putih — target besar dan beda warna dari
+ * tetangganya, tidak lagi TextButton kecil.
+ */
+@Composable
+fun NeoDialogButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    primary: Boolean = false,
+    danger: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val p = LocalOptPalette.current
+    val fill = when {
+        !enabled -> p.disabledFill
+        danger -> p.red
+        primary -> p.accent
+        else -> p.card
+    }
+    val fg = when {
+        !enabled -> p.disabledText
+        danger -> p.onRed
+        primary -> p.onAccent
+        else -> p.ink
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .pressScale(interactionSource)
+            .clip(RoundedCornerShape(OptRadius.control))
+            .background(fill)
+            .border(
+                if (enabled) p.borderWidth else 1.dp,
+                if (enabled) p.lineStrong else p.line,
+                RoundedCornerShape(OptRadius.control),
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+            ) { onClick() }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(
+            LocalTextStyle provides TextStyle(
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = fg,
+                textAlign = TextAlign.Center,
+            ),
+        ) { content() }
+    }
+}
+
+/**
+ * Kolom teks satu pola: radius field 14dp, garis diam tinta 1,5dp,
+ * garis fokus accentText, isian kartu — menyatu dengan bahasa kartu
+ * kuning, bukan bentuk bawaan Material.
+ */
+@Composable
+fun NeoTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    singleLine: Boolean = false,
+    enabled: Boolean = true,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val p = LocalOptPalette.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        label = label,
+        placeholder = placeholder,
+        singleLine = singleLine,
+        enabled = enabled,
+        trailingIcon = trailingIcon,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        shape = RoundedCornerShape(OptRadius.field),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = p.accentText,
+            unfocusedBorderColor = p.lineStrong,
+            disabledBorderColor = p.ink.copy(alpha = 0.3f),
+            focusedContainerColor = p.card,
+            unfocusedContainerColor = p.card,
+            disabledContainerColor = p.disabledFillSoft,
+            focusedLabelColor = p.accentText,
+            unfocusedLabelColor = p.muted,
+            cursorColor = p.accentText,
+        ),
+    )
+}
+
+/**
+ * Baris chip gulir mendatar dengan petunjuk tepi: gradasi memudar di
+ * kanan selama masih ada isi tersembunyi, hilang di ujung guliran.
+ * [fadeColor] mengikuti latar permukaan tempat baris ini duduk.
+ */
+@Composable
+fun NeoChipScrollRow(
+    fadeColor: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val scrollState = rememberScrollState()
+    Box(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scrollState),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) { content() }
+        if (scrollState.canScrollForward) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(36.dp)
+                    .fillMaxHeight()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            listOf(fadeColor.copy(alpha = 0f), fadeColor),
+                        ),
+                    )
+                    .clearAndSetSemantics { },
+            )
+        }
+    }
+}
+
+/** Tombol ikon 52dp satu pola (riwayat Terminal): ikon vektor, bukan glyph. */
+@Composable
+fun NeoIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val p = LocalOptPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .size(52.dp)
+            .pressScale(interactionSource)
+            .clip(RoundedCornerShape(OptRadius.control))
+            .background(if (enabled) p.card else p.disabledFillSoft)
+            .border(
+                if (enabled) p.borderWidth else 1.dp,
+                if (enabled) p.lineStrong else p.line,
+                RoundedCornerShape(OptRadius.control),
+            )
+            .semantics { this.contentDescription = contentDescription }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+            ) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (enabled) p.ink else p.disabledText,
+            modifier = Modifier.size(22.dp).clearAndSetSemantics { },
+        )
     }
 }
