@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,7 +61,9 @@ import id.optmobileku.core.AppManager
 import id.optmobileku.core.Optimizer
 import id.optmobileku.data.OptStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Tab Aplikasi (v0.2): daftar semua aplikasi + detail per aplikasi.
@@ -100,12 +103,17 @@ fun AppsTab(
     var typedRisk by remember { mutableStateOf("") }
 
     fun refreshProfiles() {
-        profiles = OptStore.getAllAppProfiles(context)
+        // Parse JSON profil di IO, bukan di main saat tab dibuka.
+        scope.launch {
+            profiles = withContext(Dispatchers.IO) {
+                OptStore.getAllAppProfiles(context)
+            }
+        }
     }
 
-    fun loadApps() {
+    fun loadApps(forceRefresh: Boolean = false) {
         scope.launch {
-            when (val r = AppManager.loadAppsResult(context)) {
+            when (val r = AppManager.loadAppsResult(context, forceRefresh)) {
                 is AppManager.LoadAppsResult.Ok -> {
                     apps = r.apps
                     failedRoles = r.failedCriticalRoles
@@ -166,10 +174,20 @@ fun AppsTab(
             } catch (e: Exception) {
                 listOf(Optimizer.TweakResult(name, false, "Error: ${e.message}"))
             }
-            // Satu kali muat ulang daftar; busy dipertahankan sampai
+            // Segarkan daftar seperlunya; busy dipertahankan sampai
             // refresh selesai agar aksi tidak tumpang tindih dengan
-            // entri terpilih yang basi.
-            val freshResult = runCatching { AppManager.loadAppsResult(context) }.getOrNull()
+            // entri terpilih yang basi. Aksi satu aplikasi (detail
+            // terbuka) cukup menyegarkan entri itu; aksi massal tanpa
+            // pilihan memuat ulang penuh.
+            val selPkg = selected?.pkg
+            val freshResult = runCatching {
+                if (selPkg != null) {
+                    AppManager.refreshAppEntry(context, selPkg)
+                        ?: AppManager.loadAppsResult(context, forceRefresh = true)
+                } else {
+                    AppManager.loadAppsResult(context, forceRefresh = true)
+                }
+            }.getOrNull()
             if (freshResult is AppManager.LoadAppsResult.Ok) {
                 val fresh = freshResult.apps
                 apps = fresh
@@ -246,7 +264,9 @@ fun AppsTab(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Spacer(Modifier.height(12.dp))
-                    NeoButton("Muat Ulang Daftar", fill = OptYellow) { loadApps() }
+                    NeoButton("Muat Ulang Daftar", fill = OptYellow) {
+                        loadApps(forceRefresh = true)
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -356,29 +376,32 @@ fun AppsTab(
                     Spacer(Modifier.height(12.dp))
                 }
             } else {
-                val filtered = all.filter { e ->
-                    val q = query.trim()
-                    val matchesQuery = q.isBlank() ||
-                        e.label.contains(q, ignoreCase = true) ||
-                        e.pkg.contains(q, ignoreCase = true)
-                    val matchesFilter = when (filter) {
-                        1 -> !e.isSystem && e.installedForUser0
-                        2 -> e.isSystem
-                        3 -> !e.enabled && e.installedForUser0
-                        4 -> !e.installedForUser0
-                        5 -> e.bloatwareReason != null && e.installedForUser0
-                        else -> true
+                // Filter+sortir hanya dihitung ulang bila masukan berubah,
+                // bukan tiap recomposition (busy/results ikut berubah).
+                val filtered = remember(all, query, filter, sortMode) {
+                    val q = query.trim().lowercase()
+                    val matched = all.filter { e ->
+                        val matchesQuery = q.isBlank() ||
+                            e.labelLower.contains(q) ||
+                            e.pkgLower.contains(q)
+                        val matchesFilter = when (filter) {
+                            1 -> !e.isSystem && e.installedForUser0
+                            2 -> e.isSystem
+                            3 -> !e.enabled && e.installedForUser0
+                            4 -> !e.installedForUser0
+                            5 -> e.bloatwareReason != null && e.installedForUser0
+                            else -> true
+                        }
+                        matchesQuery && matchesFilter
                     }
-                    matchesQuery && matchesFilter
-                }.let { list ->
                     if (sortMode == 1) {
                         // Terbesar dulu; ukuran tidak diketahui paling belakang.
-                        list.sortedWith(
+                        matched.sortedWith(
                             compareByDescending<AppManager.AppEntry> { it.apkSizeBytes ?: -1L }
-                                .thenBy { it.label.lowercase() },
+                                .thenBy { it.labelLower },
                         )
                     } else {
-                        list
+                        matched
                     }
                 }
                 Text("${filtered.size} aplikasi", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1341,10 +1364,23 @@ private fun tierChipColor(tier: AppManager.RiskTier): Color = when (tier) {
 @Composable
 private fun AppIcon(pkg: String, label: String) {
     val context = LocalContext.current
-    val bitmap = remember(pkg) { loadAppIcon(context, pkg) }
-    if (bitmap != null) {
+    // Ukuran bitmap mengikuti ukuran tampil 40dp × densitas layar.
+    val sizePx = with(LocalDensity.current) { 40.dp.roundToPx() }.coerceAtLeast(48)
+    var bitmap by remember(pkg) { mutableStateOf(AppIconCache.get(pkg)) }
+    LaunchedEffect(pkg) {
+        if (bitmap == null && !AppIconCache.isFailed(pkg)) {
+            bitmap = withContext(Dispatchers.IO) {
+                loadAppIcon(context, pkg, sizePx).also { loaded ->
+                    if (loaded != null) AppIconCache.put(pkg, loaded)
+                    else AppIconCache.markFailed(pkg)
+                }
+            }
+        }
+    }
+    val bmp = bitmap
+    if (bmp != null) {
         Image(
-            bitmap = bitmap,
+            bitmap = bmp,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -1370,10 +1406,40 @@ private fun AppIcon(pkg: String, label: String) {
     }
 }
 
-private fun loadAppIcon(context: android.content.Context, pkg: String): ImageBitmap? =
+/**
+ * Cache ikon seumur proses, berbatas 128 entri: scroll bolak-balik
+ * daftar ratusan aplikasi tidak memuat ulang ikon yang sama, dan
+ * memori tetap terjaga. Kegagalan (mis. tercopot) diingat terpisah
+ * agar tidak dicoba ulang tiap baris tampil lagi; himpunannya
+ * dikosongkan bila membengkak (percobaan ulang sesekali tidak apa).
+ */
+private object AppIconCache {
+    private val cache = android.util.LruCache<String, ImageBitmap>(128)
+    private val failed = HashSet<String>()
+
+    fun get(pkg: String): ImageBitmap? = synchronized(cache) { cache.get(pkg) }
+
+    fun put(pkg: String, bitmap: ImageBitmap) {
+        synchronized(cache) { cache.put(pkg, bitmap) }
+    }
+
+    fun isFailed(pkg: String): Boolean = synchronized(failed) { pkg in failed }
+
+    fun markFailed(pkg: String) {
+        synchronized(failed) {
+            if (failed.size >= 256) failed.clear()
+            failed += pkg
+        }
+    }
+}
+
+private fun loadAppIcon(
+    context: android.content.Context,
+    pkg: String,
+    sizePx: Int,
+): ImageBitmap? =
     runCatching {
         val drawable = context.packageManager.getApplicationIcon(pkg)
-        val sizePx = 96
         val bmp = android.graphics.Bitmap.createBitmap(
             sizePx, sizePx, android.graphics.Bitmap.Config.ARGB_8888,
         )

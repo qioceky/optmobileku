@@ -39,8 +39,14 @@ android {
             if (System.getenv("OPTMOBILEKU_STORE_FILE")) {
                 signingConfig signingConfigs.pinned
             }
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // R8 + shrink resources: APK lebih kecil, dexopt/cold start
+            // lebih ringan di HP kelas bawah. Keep rules Shizuku di
+            // proguard-rules.pro wajib — ShellService dibuat lewat
+            // refleksi dari nama class. Wajib uji bind+tile+terminal
+            // di HP sebelum rilis pertama dengan R8.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug {
             if (System.getenv("OPTMOBILEKU_STORE_FILE")) {
@@ -61,14 +67,13 @@ android {
 dependencies {
     implementation libs.core.ktx
     implementation libs.activity.compose
-    implementation libs.lifecycle.viewmodel.compose
-    implementation libs.lifecycle.runtime.compose
     implementation platform(libs.compose.bom)
     implementation libs.compose.ui
     implementation libs.compose.ui.graphics
-    implementation libs.compose.ui.tooling.preview
     implementation libs.compose.material3
+    // Tooling/preview hanya untuk pengembangan, tidak ikut APK rilis.
     debugImplementation libs.compose.ui.tooling
+    debugImplementation libs.compose.ui.tooling.preview
     // Shizuku v13: provider dipisah ke artifact sendiri — keduanya wajib.
     // (Pelajaran RuangApung v0.2.0/v0.2.1: hanya api = crash / tak terdeteksi.)
     implementation libs.shizuku.api

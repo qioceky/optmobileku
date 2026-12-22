@@ -84,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,6 +134,17 @@ private enum class Tab(val label: String) {
     Info("Info"),
 }
 
+/** Hasil muat keadaan lokal dari IO, diterapkan ke state di main. */
+private data class LocalState(
+    val preset: String,
+    val hasSnapshot: Boolean,
+    val notice: OptStore.SnapshotNotice?,
+    val hasCrash: Boolean,
+    /** Null = log tidak diminta (tab Log tidak tampil), state lama dipertahankan. */
+    val log: List<String>?,
+    val exec: List<String>?,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OptMobilekuApp() {
@@ -145,13 +157,16 @@ fun OptMobilekuApp() {
         val sheetState = rememberModalBottomSheetState()
         var shizukuState by remember { mutableStateOf(ShizukuCtl.state(context)) }
         var current by remember { mutableStateOf<Optimizer.CurrentState?>(null) }
-        var presetLabel by remember { mutableStateOf(OptStore.getPreset(context)) }
-        var hasSnapshot by remember { mutableStateOf(OptStore.hasSnapshot(context)) }
+        // Keadaan lokal mulai kosong dan dimuat async di IO (reloadLocal):
+        // frame pertama tidak menunggu baca berkas + parse snapshot/log.
+        var presetLabel by remember { mutableStateOf("Belum ada") }
+        var hasSnapshot by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf<String?>(null) }
         var results by remember { mutableStateOf<List<Optimizer.TweakResult>>(emptyList()) }
-        var logLines by remember { mutableStateOf(OptStore.readLog(context)) }
-        var execLines by remember { mutableStateOf(OptStore.readExecLog(context)) }
-        var snapshotNotice by remember { mutableStateOf(OptStore.snapshotNotice(context)) }
+        var logLines by remember { mutableStateOf<List<String>>(emptyList()) }
+        var execLines by remember { mutableStateOf<List<String>>(emptyList()) }
+        var snapshotNotice by remember { mutableStateOf<OptStore.SnapshotNotice?>(null) }
+        var hasCrash by remember { mutableStateOf(false) }
         var showNewSnapshotConfirm by remember { mutableStateOf(false) }
         var showRestoreConfirm by remember { mutableStateOf(false) }
         var showDexoptConfirm by remember { mutableStateOf(false) }
@@ -168,12 +183,36 @@ fun OptMobilekuApp() {
             else -> null
         }
 
+        // Tab terkini untuk closure lama (korutin aksi yang selesai
+        // sesudah user pindah tab): log hanya dibaca bila tab Log
+        // sedang tampil, bukan di-parse ulang sesudah setiap aksi.
+        val currentTab by rememberUpdatedState(tab)
+        // Penjaga urutan: hasil reload lama tidak menimpa yang lebih baru.
+        val reloadGeneration = remember { intArrayOf(0) }
+
         fun reloadLocal() {
-            presetLabel = OptStore.getPreset(context)
-            hasSnapshot = OptStore.hasSnapshot(context)
-            snapshotNotice = OptStore.snapshotNotice(context)
-            logLines = OptStore.readLog(context)
-            execLines = OptStore.readExecLog(context)
+            val generation = ++reloadGeneration[0]
+            val includeLogs = currentTab == Tab.Log
+            scope.launch {
+                val loaded = withContext(Dispatchers.IO) {
+                    val snapshot = OptStore.snapshotState(context)
+                    LocalState(
+                        preset = OptStore.getPreset(context),
+                        hasSnapshot = snapshot.hasSnapshot,
+                        notice = snapshot.notice,
+                        hasCrash = CrashLogger.exists(context),
+                        log = if (includeLogs) OptStore.readLog(context) else null,
+                        exec = if (includeLogs) OptStore.readExecLog(context) else null,
+                    )
+                }
+                if (generation != reloadGeneration[0]) return@launch
+                presetLabel = loaded.preset
+                hasSnapshot = loaded.hasSnapshot
+                snapshotNotice = loaded.notice
+                hasCrash = loaded.hasCrash
+                loaded.log?.let { logLines = it }
+                loaded.exec?.let { execLines = it }
+            }
         }
 
         fun loadCurrent() {
@@ -218,7 +257,13 @@ fun OptMobilekuApp() {
             }
         }
 
-        LaunchedEffect(Unit) { refreshShizuku() }
+        LaunchedEffect(Unit) {
+            reloadLocal()
+            refreshShizuku()
+        }
+
+        // Log dibaca saat tab Log dibuka, bukan di startup/sesudah aksi lain.
+        LaunchedEffect(tab) { if (tab == Tab.Log) reloadLocal() }
 
         fun doAction(name: String, block: suspend () -> List<Optimizer.TweakResult>) {
             if (busy != null) return
@@ -243,8 +288,6 @@ fun OptMobilekuApp() {
         // Back dari tab selain Beranda kembali ke Beranda dulu,
         // tidak langsung keluar aplikasi.
         BackHandler(enabled = tab != Tab.Beranda && !showMore) { tab = Tab.Beranda }
-
-        val hasCrash = remember(tab, logLines) { CrashLogger.read(context) != null }
 
         // Breakpoint layar besar/lipat: konten melebar bertahap,
         // bukan kolom 640dp di tengah ruang kosong tablet.
@@ -377,8 +420,12 @@ fun OptMobilekuApp() {
                             hasSnapshot = hasSnapshot,
                             snapshotNotice = snapshotNotice,
                             onDismissSnapshotNotice = {
-                                OptStore.clearSnapshotNotice(context)
-                                reloadLocal()
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        OptStore.clearSnapshotNotice(context)
+                                    }
+                                    reloadLocal()
+                                }
                             },
                             onStartNewSnapshot = { showNewSnapshotConfirm = true },
                             busy = busy,
@@ -452,29 +499,43 @@ fun OptMobilekuApp() {
                             logLines = logLines,
                             execLines = execLines,
                             onCopyLog = {
-                                val combined = buildString {
-                                    append("=== LOG PERUBAHAN ===\n")
-                                    append(logLines.joinToString("\n"))
-                                    append("\n\n=== LOG EKSEKUSI (perintah + exit + output, rahasia tersamar) ===\n")
-                                    append(execLines.joinToString("\n"))
-                                }
-                                copyToClipboard(
-                                    context, "optmobileku-log",
-                                    OptStore.redactSecrets(combined),
-                                    sensitive = true,
-                                )
-                            },
-                            onClearLog = {
-                                OptStore.clearLog(context)
-                                reloadLocal()
-                            },
-                            onCopyCrash = {
-                                CrashLogger.read(context)?.let {
+                                val changes = logLines
+                                val exec = execLines
+                                scope.launch {
+                                    val redacted = withContext(Dispatchers.Default) {
+                                        OptStore.redactSecrets(
+                                            buildString {
+                                                append("=== LOG PERUBAHAN ===\n")
+                                                append(changes.joinToString("\n"))
+                                                append("\n\n=== LOG EKSEKUSI (perintah + exit + output, rahasia tersamar) ===\n")
+                                                append(exec.joinToString("\n"))
+                                            },
+                                        )
+                                    }
                                     copyToClipboard(
-                                        context, "optmobileku-crash",
-                                        OptStore.redactSecrets(it),
+                                        context, "optmobileku-log", redacted,
                                         sensitive = true,
                                     )
+                                }
+                            },
+                            onClearLog = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { OptStore.clearLog(context) }
+                                    reloadLocal()
+                                }
+                            },
+                            onCopyCrash = {
+                                scope.launch {
+                                    val crash = withContext(Dispatchers.IO) {
+                                        CrashLogger.read(context)
+                                            ?.let { OptStore.redactSecrets(it) }
+                                    }
+                                    crash?.let {
+                                        copyToClipboard(
+                                            context, "optmobileku-crash", it,
+                                            sensitive = true,
+                                        )
+                                    }
                                 }
                             },
                             hasCrash = hasCrash,
@@ -488,10 +549,12 @@ fun OptMobilekuApp() {
             // Strip status dekat tab bar: umpan balik aksi terlihat
             // tanpa scroll ke kartu Hasil di ujung daftar.
             val stripBusy = busy ?: netBusy
-            if (stripBusy != null || results.isNotEmpty()) {
+            val (okCount, failCount) = remember(results) {
                 val counted = results.filter { !it.info }
-                val okCount = counted.count { it.success }
-                val failCount = counted.size - okCount
+                val ok = counted.count { it.success }
+                ok to (counted.size - ok)
+            }
+            if (stripBusy != null || results.isNotEmpty()) {
                 Row(
                     Modifier
                         .widthIn(max = contentMaxWidth)
@@ -696,8 +759,12 @@ fun OptMobilekuApp() {
                 confirmButton = {
                     TextButton(onClick = {
                         showNewSnapshotConfirm = false
-                        OptStore.startNewSnapshotAfterCorruption(context)
-                        reloadLocal()
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                OptStore.startNewSnapshotAfterCorruption(context)
+                            }
+                            reloadLocal()
+                        }
                     }) { Text("Ya, Mulai Baru", fontWeight = FontWeight.Black) }
                 },
                 dismissButton = {
@@ -1029,10 +1096,12 @@ private fun BerandaTab(
     }
 
     // Perangkat turun kelas: satu kartu ringkas + chip status saat ini.
+    // StatFs/baterai dibaca sekali per masuk Beranda, bukan tiap recomposition.
+    val deviceInfoText = remember(context) { deviceInfo(context) }
     NeoCard {
         Text(deviceTitle(), fontWeight = FontWeight.Black, fontSize = 15.sp)
         Text(
-            deviceInfo(context), color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            deviceInfoText, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
         if (current != null) {
@@ -1286,8 +1355,9 @@ fun ResultsCard(busy: String?, results: List<Optimizer.TweakResult>) {
         return
     }
     if (results.isEmpty()) return
+    val allOk = remember(results) { results.filter { !it.info }.all { it.success } }
     NeoCard(
-        fill = if (results.filter { !it.info }.all { it.success }) SuccessFill else ErrorFill,
+        fill = if (allOk) SuccessFill else ErrorFill,
         modifier = Modifier.liveResults(),
     ) {
         Text("Hasil terakhir:", fontWeight = FontWeight.Black, fontSize = 13.5.sp)
@@ -1480,6 +1550,7 @@ private fun LogTab(
 ) {
     val anyLog = logLines.isNotEmpty() || execLines.isNotEmpty()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     // ---- Ekspor log ke file (v0.5) ----
     var pendingExport by remember { mutableStateOf<String?>(null) }
@@ -1495,52 +1566,74 @@ private fun LogTab(
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
         val text = pendingExport
-            ?: runCatching { pendingLogFile().readText() }.getOrNull()
         pendingExport = null
-        try {
-            if (uri != null && text != null) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)
-                        ?.use { it.write(text.toByteArray()) }
+        // Baca cadangan + tulis tujuan di IO, bukan di callback main.
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                try {
+                    val body = text
+                        ?: runCatching { pendingLogFile().readText() }.getOrNull()
+                    if (uri != null && body != null) {
+                        runCatching {
+                            context.contentResolver.openOutputStream(uri)
+                                ?.use { it.write(body.toByteArray()) }
+                        }
+                    }
+                } finally {
+                    runCatching { pendingLogFile().delete() }
                 }
             }
-        } finally {
-            runCatching { pendingLogFile().delete() }
         }
     }
     fun exportFileName(): String =
         "optmobileku-log-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".txt"
-    fun shareLogFile() {
-        runCatching {
-            val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-            // Ekspor lama tidak menumpuk di cache: hapus sebelum menulis baru.
-            dir.listFiles()?.forEach { old -> runCatching { old.delete() } }
-            val f = File(dir, exportFileName())
-            f.writeText(OptStore.buildExportText(context))
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, f.name)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+    /** Bagikan teks pratinjau yang sudah diperiksa user (tidak dibangun ulang). */
+    fun shareLogFile(text: String) {
+        scope.launch {
+            val intent = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    // Ekspor lama tidak menumpuk di cache: hapus sebelum menulis baru.
+                    dir.listFiles()?.forEach { old -> runCatching { old.delete() } }
+                    val f = File(dir, exportFileName())
+                    f.writeText(text)
+                    val uri = FileProvider.getUriForFile(
+                        context, "${context.packageName}.fileprovider", f,
+                    )
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, f.name)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }.getOrNull()
             }
-            context.startActivity(Intent.createChooser(intent, "Bagikan log"))
+            intent?.let {
+                runCatching { context.startActivity(Intent.createChooser(it, "Bagikan log")) }
+            }
         }
     }
 
     // ---- Ringkasan hitungan (v0.5) ----
-    val okCount = logLines.count { it.contains("✓") }
-    val failCount = logLines.count { it.contains("GAGAL") }
+    val (okCount, failCount) = remember(logLines) {
+        logLines.count { it.contains("✓") } to logLines.count { it.contains("GAGAL") }
+    }
 
     var logSegment by rememberSaveable { mutableStateOf(0) } // 0 perubahan, 1 eksekusi
     var logFilter by rememberSaveable { mutableStateOf(0) } // 0 semua, 1 berhasil, 2 gagal
-    val shownChanges = logLines.asReversed().filter { line ->
-        when (logFilter) {
-            1 -> line.contains("✓")
-            2 -> line.contains("GAGAL")
-            else -> true
+    // Pasangan (indeks asal, baris): key LazyColumn stabil walau baris
+    // kembar, dan filter/balik arah tidak dihitung tiap recomposition.
+    val shownChanges = remember(logLines, logFilter) {
+        logLines.withIndex().reversed().filter { (_, line) ->
+            when (logFilter) {
+                1 -> line.contains("✓")
+                2 -> line.contains("GAGAL")
+                else -> true
+            }
         }
     }
+    val shownExec = remember(execLines) { execLines.withIndex().reversed() }
 
     // LazyColumn: log ratusan baris tidak dikomposisi sekaligus, dan
     // tombol aksi berada di atas (tidak terkubur sesudah seluruh log).
@@ -1637,7 +1730,7 @@ private fun LogTab(
                     )
                 }
             } else {
-                items(shownChanges) { line ->
+                items(shownChanges, key = { it.index }) { (_, line) ->
                     SelectionContainer {
                         Text(line, fontSize = 12.5.sp, lineHeight = 17.sp)
                     }
@@ -1663,7 +1756,7 @@ private fun LogTab(
                     )
                 }
             } else {
-                items(execLines.asReversed()) { line ->
+                items(shownExec, key = { it.index }) { (_, line) ->
                     SelectionContainer {
                         Text(
                             line,
@@ -1719,9 +1812,16 @@ private fun LogTab(
     val logAction = pendingLogAction
     var showAllPreview by remember(logAction) { mutableStateOf(false) }
     if (logAction != null) {
-        val preview = remember(logAction, logLines, execLines) {
-            OptStore.buildExportText(context)
+        // Pratinjau dibangun di IO (baca+redaksi kedua log), bukan
+        // sinkron di main saat dialog dibuka. Konfirmasi menunggu
+        // pratinjau siap agar user benar-benar memeriksanya dulu.
+        var preview by remember(logAction, logLines, execLines) {
+            mutableStateOf<String?>(null)
         }
+        LaunchedEffect(logAction, logLines, execLines) {
+            preview = withContext(Dispatchers.IO) { OptStore.buildExportText(context) }
+        }
+        val previewText = preview
         AlertDialog(
             shape = RoundedCornerShape(20.dp),
             onDismissRequest = { pendingLogAction = null },
@@ -1752,12 +1852,13 @@ private fun LogTab(
                     ) {
                         SelectionContainer {
                             Text(
-                                if (showAllPreview || preview.length <= 3000) {
-                                    preview
-                                } else {
-                                    preview.take(3000) +
+                                when {
+                                    previewText == null -> "Menyiapkan pratinjau…"
+                                    showAllPreview || previewText.length <= 3000 ->
+                                        previewText
+                                    else -> previewText.take(3000) +
                                         "\n…(pratinjau dipotong; total " +
-                                        "${preview.length} karakter — ketuk " +
+                                        "${previewText.length} karakter — ketuk " +
                                         "Lihat Semua untuk memeriksa sisanya " +
                                         "sebelum log keluar)"
                                 },
@@ -1771,23 +1872,33 @@ private fun LogTab(
             },
             confirmButton = {
                 Row {
-                    if (preview.length > 3000 && !showAllPreview) {
+                    if (previewText != null && previewText.length > 3000 && !showAllPreview) {
                         TextButton(onClick = { showAllPreview = true }) {
-                            Text("Lihat Semua (${preview.length} karakter)")
+                            Text("Lihat Semua (${previewText.length} karakter)")
                         }
                     }
-                    TextButton(onClick = {
-                    pendingLogAction = null
-                    when (logAction) {
-                        "simpan" -> {
-                            pendingExport = preview
-                            runCatching { pendingLogFile().writeText(preview) }
-                            saveLauncher.launch(exportFileName())
-                        }
-                        "bagikan" -> shareLogFile()
-                        else -> onCopyLog()
-                    }
-                }) {
+                    TextButton(
+                        enabled = previewText != null,
+                        onClick = {
+                            val text = previewText
+                            if (text != null) {
+                            pendingLogAction = null
+                            when (logAction) {
+                                "simpan" -> {
+                                    pendingExport = text
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { pendingLogFile().writeText(text) }
+                                        }
+                                        saveLauncher.launch(exportFileName())
+                                    }
+                                }
+                                "bagikan" -> shareLogFile(text)
+                                else -> onCopyLog()
+                            }
+                            }
+                        },
+                    ) {
                     Text(
                         when (logAction) {
                             "simpan" -> "Ya, Simpan"

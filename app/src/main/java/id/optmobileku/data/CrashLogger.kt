@@ -47,6 +47,12 @@ object CrashLogger {
         }
     }
 
+    /** Ada log crash tersimpan? Cek keberadaan saja, tanpa membaca isi. */
+    fun exists(context: Context): Boolean {
+        val f = File(context.filesDir, FILE_NAME)
+        return f.exists() && f.length() > 0L
+    }
+
     fun read(context: Context): String? {
         val f = File(context.filesDir, FILE_NAME)
         if (!f.exists()) return null

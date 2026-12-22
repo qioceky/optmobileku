@@ -83,9 +83,11 @@ fun HiddenTab(
             if (result != null) keys = result
         }
     }
-    fun refreshActs() {
+    fun refreshActs(forceRefresh: Boolean = false) {
         scope.launch {
-            val result = runCatching { HiddenScanner.scanActivities(context) }.getOrNull()
+            val result = runCatching {
+                HiddenScanner.scanActivities(context, forceRefresh)
+            }.getOrNull()
             actsScanFailed = result == null || result.failed
             if (result != null) acts = result
         }
@@ -370,7 +372,7 @@ fun HiddenTab(
                             modifier = Modifier.width(130.dp),
                             fill = CardSurface,
                             enabled = busy == null,
-                        ) { refreshActs() }
+                        ) { refreshActs(forceRefresh = true) }
                     }
                 }
                 if (actsScanFailed) {
@@ -379,7 +381,7 @@ fun HiddenTab(
                             title = "Pindai layar aplikasi gagal",
                             desc = "Ini bukan 0 hasil — pemindaian tidak selesai. Coba pindai ulang.",
                             actionLabel = "Coba Pindai Lagi",
-                        ) { refreshActs() }
+                        ) { refreshActs(forceRefresh = true) }
                     }
                 }
                 val actScan = acts

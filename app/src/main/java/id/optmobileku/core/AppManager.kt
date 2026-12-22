@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -61,6 +62,9 @@ object AppManager {
          * lindung + tier selalu menang atas label ini.
          */
         val bloatwareReason: String? = null,
+        /** Pra-hitung untuk pencarian: filter tidak lowercase ulang per ketukan. */
+        val labelLower: String = label.lowercase(),
+        val pkgLower: String = pkg.lowercase(),
     )
 
     /** Ukuran satu aplikasi: APK selalu diusahakan nyata; data/cache
@@ -532,8 +536,66 @@ object AppManager {
     suspend fun loadApps(context: Context): List<AppEntry> =
         (loadAppsResult(context) as? LoadAppsResult.Ok)?.apps ?: emptyList()
 
-    suspend fun loadAppsResult(context: Context): LoadAppsResult =
-        withContext(Dispatchers.IO) {
+    // Cache daftar seumur proses: masuk tab Aplikasi berulang tidak
+    // membayar label+ukuran+enabled-setting semua paket lagi.
+    // Invalidasi konservatif: tombol Muat Ulang (force), aksi massal
+    // (invalidateAppsCache), dan sesudah aksi satu aplikasi entri itu
+    // saja yang disegarkan (refreshAppEntry). Cache hanya untuk
+    // tampilan daftar — pagar aksi di inti selalu memeriksa ulang
+    // daftar lindung segar sebelum mengubah apa pun, jadi cache basi
+    // tidak bisa meloloskan aksi destruktif.
+    @Volatile
+    private var cachedApps: LoadAppsResult.Ok? = null
+    private val appsCacheLock = Any()
+
+    fun invalidateAppsCache() {
+        synchronized(appsCacheLock) { cachedApps = null }
+    }
+
+    private fun entryFor(
+        context: Context,
+        info: PackageInfo,
+        dynamic: Map<String, String>,
+    ): AppEntry {
+        val pm = context.packageManager
+        val appInfo = info.applicationInfo
+        val isSystem = appInfo != null &&
+            (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        val installed = appInfo != null &&
+            (appInfo.flags and ApplicationInfo.FLAG_INSTALLED) != 0
+        val reason = protectedReason(context, info.packageName, dynamic)
+        val sharedUid = info.sharedUserId
+        val persistent = appInfo != null &&
+            (appInfo.flags and ApplicationInfo.FLAG_PERSISTENT) != 0
+        val (tier, riskReason) = when {
+            reason != null -> RiskTier.TERKUNCI to reason
+            sharedUid in SYSTEM_SHARED_UIDS ->
+                RiskTier.TINGGI to "Berbagi UID sistem ($sharedUid)"
+            persistent -> RiskTier.TINGGI to "Proses persisten sistem"
+            isSystem -> RiskTier.SEDANG to "Aplikasi sistem — fitur lain bisa bergantung padanya"
+            else -> RiskTier.AMAN to null
+        }
+        return AppEntry(
+            pkg = info.packageName,
+            label = runCatching { appInfo?.loadLabel(pm)?.toString() }
+                .getOrNull()?.takeIf { it.isNotBlank() } ?: info.packageName,
+            isSystem = isSystem,
+            enabled = installed && isEnabledNow(context, info.packageName, appInfo),
+            protectedReason = reason,
+            installedForUser0 = installed,
+            riskTier = tier,
+            riskReason = riskReason,
+            apkSizeBytes = apkSizeBytes(appInfo),
+            bloatwareReason = bloatwareReason(info.packageName, isSystem, reason, tier),
+        )
+    }
+
+    suspend fun loadAppsResult(
+        context: Context,
+        forceRefresh: Boolean = false,
+    ): LoadAppsResult {
+        if (!forceRefresh) cachedApps?.let { return it }
+        return withContext(Dispatchers.IO) {
             val pm = context.packageManager
             val protection = dynamicProtectedDetailed(context)
             val dynamic = protection.protected
@@ -548,43 +610,63 @@ object AppManager {
                     @Suppress("DEPRECATION")
                     pm.getInstalledPackages(PackageManager.MATCH_UNINSTALLED_PACKAGES)
                 }
-            }.getOrNull() ?: return@withContext LoadAppsResult.Failed(
-                "Daftar aplikasi gagal dibaca dari sistem — ini kegagalan muat, " +
-                    "bukan berarti tidak ada aplikasi. Coba muat ulang.",
-            )
-            val apps = packages.map { info ->
-                val appInfo = info.applicationInfo
-                val isSystem = appInfo != null &&
-                    (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                val installed = appInfo != null &&
-                    (appInfo.flags and ApplicationInfo.FLAG_INSTALLED) != 0
-                val reason = protectedReason(context, info.packageName, dynamic)
-                val sharedUid = info.sharedUserId
-                val persistent = appInfo != null &&
-                    (appInfo.flags and ApplicationInfo.FLAG_PERSISTENT) != 0
-                val (tier, riskReason) = when {
-                    reason != null -> RiskTier.TERKUNCI to reason
-                    sharedUid in SYSTEM_SHARED_UIDS ->
-                        RiskTier.TINGGI to "Berbagi UID sistem ($sharedUid)"
-                    persistent -> RiskTier.TINGGI to "Proses persisten sistem"
-                    isSystem -> RiskTier.SEDANG to "Aplikasi sistem — fitur lain bisa bergantung padanya"
-                    else -> RiskTier.AMAN to null
-                }
-                AppEntry(
-                    pkg = info.packageName,
-                    label = runCatching { appInfo?.loadLabel(pm)?.toString() }
-                        .getOrNull()?.takeIf { it.isNotBlank() } ?: info.packageName,
-                    isSystem = isSystem,
-                    enabled = installed && isEnabledNow(context, info.packageName, appInfo),
-                    protectedReason = reason,
-                    installedForUser0 = installed,
-                    riskTier = tier,
-                    riskReason = riskReason,
-                    apkSizeBytes = apkSizeBytes(appInfo),
-                    bloatwareReason = bloatwareReason(info.packageName, isSystem, reason, tier),
+            }.getOrNull() ?: run {
+                // Gagal muat tidak menyisakan cache lama yang bisa
+                // bangkit lagi dan menyembunyikan kegagalan ini.
+                invalidateAppsCache()
+                return@withContext LoadAppsResult.Failed(
+                    "Daftar aplikasi gagal dibaca dari sistem — ini kegagalan muat, " +
+                        "bukan berarti tidak ada aplikasi. Coba muat ulang.",
                 )
-            }.sortedWith(compareBy({ it.label.lowercase() }))
-            LoadAppsResult.Ok(apps, protection.failedCriticalRoles)
+            }
+            val apps = packages.map { info -> entryFor(context, info, dynamic) }
+                .sortedWith(compareBy({ it.labelLower }))
+            LoadAppsResult.Ok(apps, protection.failedCriticalRoles).also { ok ->
+                synchronized(appsCacheLock) { cachedApps = ok }
+            }
+        }
+    }
+
+    /**
+     * Segarkan SATU entri sesudah aksi pada aplikasi itu, lalu tambal
+     * cache. Null = tidak ada cache / paket gagal dibaca; pemanggil
+     * jatuh ke muat penuh. Paket yang benar-benar hilang dicabut dari
+     * daftar (bukan dipertahankan basi).
+     */
+    suspend fun refreshAppEntry(context: Context, pkg: String): LoadAppsResult.Ok? =
+        withContext(Dispatchers.IO) {
+            val current = cachedApps ?: return@withContext null
+            val pm = context.packageManager
+            // NameNotFound = paket benar-benar hilang (cabut dari
+            // daftar); kegagalan lain = jangan tebak, muat penuh saja.
+            val info = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(
+                        pkg,
+                        PackageManager.PackageInfoFlags.of(
+                            PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong(),
+                        ),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+                }
+            } catch (e: PackageManager.NameNotFoundException) {
+                null
+            } catch (e: Exception) {
+                return@withContext null
+            }
+            val protection = dynamicProtectedDetailed(context)
+            val updated = if (info == null) {
+                current.apps.filter { it.pkg != pkg }
+            } else {
+                val fresh = entryFor(context, info, protection.protected)
+                (current.apps.filter { it.pkg != pkg } + fresh)
+                    .sortedWith(compareBy({ it.labelLower }))
+            }
+            LoadAppsResult.Ok(updated, protection.failedCriticalRoles).also { ok ->
+                synchronized(appsCacheLock) { cachedApps = ok }
+            }
         }
 
     // ---------- Ukuran aplikasi ----------

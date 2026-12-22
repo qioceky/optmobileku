@@ -110,9 +110,28 @@ fun TerminalTab(ready: Boolean) {
         lines += "Perintah tercatat di Log Eksekusi dengan rahasia tersamar."
         lines += "Contoh: getprop ro.product.model • dumpsys battery • top -n 1"
     }
-    LaunchedEffect(Unit) { history = OptStore.readTermHistory(context) }
-    LaunchedEffect(lines.size) {
-        if (lines.isNotEmpty()) listState.animateScrollToItem(lines.size - 1)
+    LaunchedEffect(Unit) {
+        history = withContext(Dispatchers.IO) { OptStore.readTermHistory(context) }
+    }
+    // Auto-scroll: penambahan kecil dianimasikan, loncatan besar
+    // (output panjang / cap memotong) langsung ke bawah tanpa animasi.
+    var prevLineCount by remember { mutableStateOf(0) }
+    LaunchedEffect(lines.size, lines.lastOrNull()) {
+        if (lines.isNotEmpty()) {
+            val delta = lines.size - prevLineCount
+            if (delta in 1..10) {
+                listState.animateScrollToItem(lines.size - 1)
+            } else {
+                listState.scrollToItem(lines.size - 1)
+            }
+        }
+        prevLineCount = lines.size
+    }
+
+    fun trimConsole() {
+        // Sekali potong, bukan removeAt(0) berulang yang menggeser array.
+        val excess = lines.size - 500
+        if (excess > 0) lines.subList(0, excess).clear()
     }
 
     fun pushOutput(text: String) {
@@ -121,7 +140,7 @@ fun TerminalTab(ready: Boolean) {
             t = t.take(20_000) + "\n…(output dipotong di tampilan — total ${text.length} karakter)"
         }
         if (t.isNotBlank()) lines.addAll(t.lines())
-        while (lines.size > 500) lines.removeAt(0)
+        trimConsole()
     }
 
     fun execute(cmdRaw: String, confirmed: Boolean = false) {
@@ -140,10 +159,14 @@ fun TerminalTab(ready: Boolean) {
         input = ""
         histIdx = -1
         lines += "$ $cmd"
-        OptStore.addTermHistory(ctx, cmd)
-        history = OptStore.readTermHistory(ctx)
+        trimConsole()
         TermSession.job = TermSession.scope.launch {
             try {
+                // Riwayat persisten ditulis+dibaca di IO, bukan main.
+                history = withContext(Dispatchers.IO) {
+                    OptStore.addTermHistory(ctx, cmd)
+                    OptStore.readTermHistory(ctx)
+                }
                 // Serialisasi aksi yang sama dengan preset/Pulihkan:
                 // Terminal tidak menyela mutasi internal di tengah.
                 val r = ShizukuCtl.execTerminalSerialized(cmd)

@@ -202,10 +202,9 @@ object OptStore {
         runCatching { snapshotNoticeFile(context).writeText(text) }
     }
 
-    /** Pemberitahuan snapshot untuk Beranda, atau null bila tidak ada masalah. */
-    @Synchronized
-    fun snapshotNotice(context: Context): SnapshotNotice? {
-        return when (val load = loadSnapshot(context)) {
+    /** Pemberitahuan untuk hasil muat yang sudah ada (tanpa parse ulang). */
+    private fun noticeFor(context: Context, load: SnapshotLoad): SnapshotNotice? =
+        when (load) {
             is SnapshotLoad.Blocked -> SnapshotNotice(load.reason, blocked = true)
             else -> {
                 val f = snapshotNoticeFile(context)
@@ -217,6 +216,30 @@ object OptStore {
                 text?.let { SnapshotNotice(it, blocked = false) }
             }
         }
+
+    /** Pemberitahuan snapshot untuk Beranda, atau null bila tidak ada masalah. */
+    @Synchronized
+    fun snapshotNotice(context: Context): SnapshotNotice? =
+        noticeFor(context, loadSnapshot(context))
+
+    /** Keadaan snapshot untuk UI: ada/tidak + pemberitahuan, satu kali muat. */
+    data class SnapshotState(val hasSnapshot: Boolean, val notice: SnapshotNotice?)
+
+    /**
+     * [hasSnapshot] + [snapshotNotice] dalam satu kali baca+parse berkas.
+     * Jalur UI (startup, sesudah aksi) wajib memakai ini, bukan dua
+     * panggilan terpisah yang mem-parse JSON yang sama dua kali.
+     */
+    @Synchronized
+    fun snapshotState(context: Context): SnapshotState {
+        val load = loadSnapshot(context)
+        val has = when (load) {
+            is SnapshotLoad.Ok -> load.json.length() > 0
+            // Tombol tetap hidup agar user melihat kegagalannya.
+            is SnapshotLoad.Blocked -> true
+            SnapshotLoad.Missing -> false
+        }
+        return SnapshotState(has, noticeFor(context, load))
     }
 
     /** Tutup pemberitahuan non-blokir (pemulihan dari .bak sudah dibaca user). */

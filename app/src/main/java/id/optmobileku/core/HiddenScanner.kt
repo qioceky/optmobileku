@@ -172,11 +172,15 @@ object HiddenScanner {
         return segments.any { seg -> KEY_PATTERNS.any { seg.startsWith(it) } }
     }
 
+    // Regex dibuat sekali, bukan per nama aktivitas di semua paket.
+    private val CAMEL_BOUNDARY = Regex("([a-z0-9])([A-Z])")
+    private val SECRET_CODE_FORMAT = Regex("^\\d{3,10}$")
+
     private fun activityMatches(name: String): Boolean {
         // Pecah CamelCase + pemisah, lalu cocokkan awal segmen:
         // "LatestActivity"/"Contest" tidak lagi kena pola "test".
         val segments = name
-            .replace(Regex("([a-z0-9])([A-Z])"), "$1_$2")
+            .replace(CAMEL_BOUNDARY, "$1_$2")
             .lowercase()
             .split('_', '.', '$')
             .filter { it.isNotEmpty() }
@@ -459,7 +463,24 @@ object HiddenScanner {
 
     // ---------- Menu tersembunyi ----------
 
-    suspend fun scanActivities(context: Context): ActivityScanResult = withContext(Dispatchers.IO) {
+    // Cache hasil pindai seumur proses: pindah tab dan kembali tidak
+    // memindai ulang semua paket. Tombol Pindai Ulang memaksa segar;
+    // hasil gagal tidak di-cache.
+    @Volatile
+    private var cachedActivityScan: ActivityScanResult? = null
+
+    suspend fun scanActivities(
+        context: Context,
+        forceRefresh: Boolean = false,
+    ): ActivityScanResult {
+        if (!forceRefresh) cachedActivityScan?.let { return it }
+        return scanActivitiesFresh(context).also { result ->
+            if (!result.failed) cachedActivityScan = result
+        }
+    }
+
+    private suspend fun scanActivitiesFresh(context: Context): ActivityScanResult =
+        withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val packagesOrNull = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -476,17 +497,20 @@ object HiddenScanner {
         val out = mutableListOf<HiddenActivity>()
         for (info in packages) {
             if (info.packageName == context.packageName) continue
+            if (info.applicationInfo?.enabled == false) continue
             val acts = info.activities ?: continue
+            // Saring aktivitas dulu; label (IPC PackageManager) hanya
+            // dimuat untuk paket yang benar-benar punya hasil.
+            val matched = acts.filter { a ->
+                a.exported && a.enabled && activityMatches(a.name)
+            }
+            if (matched.isEmpty()) continue
             val label = runCatching { info.applicationInfo?.loadLabel(pm)?.toString() }
                 .getOrNull()?.takeIf { it.isNotBlank() } ?: info.packageName
             val isSystem = info.applicationInfo != null &&
                 (info.applicationInfo!!.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-            for (a in acts) {
-                if (!a.exported || !a.enabled) continue
-                if (info.applicationInfo?.enabled == false) continue
-                if (activityMatches(a.name)) {
-                    out += HiddenActivity(info.packageName, label, a.name, isSystem, a.permission)
-                }
+            for (a in matched) {
+                out += HiddenActivity(info.packageName, label, a.name, isSystem, a.permission)
             }
         }
         ActivityScanResult(
@@ -504,7 +528,7 @@ object HiddenScanner {
      * tidak dimatikan hanya karena query tidak meyakinkan.
      */
     fun secretCodeHasReceiver(context: Context, code: String): Boolean? {
-        if (!Regex("^\\d{3,10}$").matches(code)) return false
+        if (!SECRET_CODE_FORMAT.matches(code)) return false
         val intent = Intent("android.provider.Telephony.SECRET_CODE")
             .setData(android.net.Uri.parse("android_secret_code://$code"))
         return runCatching {
@@ -535,7 +559,7 @@ object HiddenScanner {
         ShizukuCtl.serialized {
             withContext(Dispatchers.IO) {
                 val name = "Kode rahasia *#*#$code#*#*"
-                if (!Regex("^\\d{3,10}$").matches(code)) {
+                if (!SECRET_CODE_FORMAT.matches(code)) {
                     return@withContext result(
                         context, name, false, "Kode tidak sah — hanya angka, ditolak sebelum perintah jalan",
                     )
