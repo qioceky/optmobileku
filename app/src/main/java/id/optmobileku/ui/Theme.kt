@@ -784,9 +784,9 @@ fun NeoChip(
         ) {
             if (icon != null) {
                 FaIcon(
-                    size = OptIconSize.sm,
                     icon, contentDescription = null, tint = fg,
                     modifier = Modifier.size(OptIconSize.sm).clearAndSetSemantics { },
+                    size = OptIconSize.sm,
                 )
                 Spacer(Modifier.width(6.dp))
             }
