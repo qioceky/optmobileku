@@ -3,10 +3,12 @@
     <!-- statusBarColor/navigationBarColor sengaja TIDAK disetel:
          diabaikan sejak Android 15 untuk targetSdk 35 (edge-to-edge
          paksa). Warna/ikon bar diatur enableEdgeToEdge() di
-         MainActivity; windowLight* menjaga ikon gelap di Android
-         lama. Tema terang dikunci sadar (identitas kertas). -->
+         MainActivity mengikuti tema terpilih (Terang Elegan, Gelap
+         Premium, Kuning Dirapikan) dan disesuaikan lagi saat tema
+         diganti di Pengaturan. windowBackground hanya latar sesaat
+         sebelum Compose tampil: kertas tema default. -->
     <style name="Theme.OptMobileku" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FFFDF7</item>
+        <item name="android:windowBackground">#FFFBEB</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>

@@ -1,6 +1,7 @@
 package id.optmobileku.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -15,12 +16,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,7 +35,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -144,59 +154,79 @@ fun AppsTab(
     val sel = selected
     if (sel == null) {
         Column(Modifier.fillMaxSize()) {
-            NeoCard(fill = OptBlue) {
-                Text(
-                    "Hanya profil utama (user 0): daftar dan semua aksi di tab ini " +
-                        "menyasar user 0. Profil kerja, Private Space, Secure Folder, " +
-                        "ruang kedua, dan aplikasi kloning di luar sasaran — tidak " +
-                        "diubah dari sini.",
-                    fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold,
-                )
-            }
-            Spacer(Modifier.height(9.dp))
+            NeoBanner(
+                "Hanya profil utama (user 0) — profil kerja, Private Space, " +
+                    "Secure Folder, dan aplikasi kloning di luar sasaran.",
+                fill = OptBlue, dot = null,
+            )
+            Spacer(Modifier.height(12.dp))
             if (!ready) {
-                NeoCard(fill = WarnFill) {
-                    Text("Mode lihat saja — aktifkan Shizuku untuk mengubah aplikasi. Daftar tetap bisa ditelusuri.", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(9.dp))
+                NeoBanner(
+                    "Mode lihat saja — aktifkan Shizuku untuk mengubah aplikasi. " +
+                        "Daftar tetap bisa ditelusuri.",
+                )
+                Spacer(Modifier.height(12.dp))
             }
             if (profiles.isNotEmpty()) {
                 val nGame = profiles.values.count { it == AppManager.PROFILE_GAME }
                 val nTidur = profiles.values.count { it == AppManager.PROFILE_TIDUR }
                 NeoCard {
-                    NeoSectionTitle("PROFIL APLIKASI")
-                    Text(
-                        "Tersimpan: 🎮 $nGame Mode Game • 😴 $nTidur Mode Tidur. " +
-                            "Profil = bucket + whitelist Doze + background, diterapkan sekaligus. " +
-                            "Terapkan ulang berguna sesudah HP restart.",
-                        color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    NeoButton("Terapkan Ulang Semua Profil", fill = Color.White, enabled = ready && busy == null) {
-                        doActionList("Terapkan semua profil") { AppManager.applyAllProfiles(context) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Profil tersimpan: $nGame Game • $nTidur Tidur",
+                                fontWeight = FontWeight.Black, fontSize = 14.sp, lineHeight = 18.sp,
+                            )
+                            Text(
+                                "Bucket + Doze + background sekaligus. Terapkan ulang " +
+                                    "berguna sesudah HP restart.",
+                                color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        NeoButton(
+                            "Terapkan Ulang",
+                            modifier = Modifier.width(150.dp),
+                            fill = CardSurface,
+                            enabled = ready && busy == null,
+                        ) {
+                            doActionList("Terapkan semua profil") { AppManager.applyAllProfiles(context) }
+                        }
                     }
                 }
-                Spacer(Modifier.height(9.dp))
+                Spacer(Modifier.height(12.dp))
             }
             if (busy != null || results.isNotEmpty()) {
                 ResultsCard(busy = busy, results = results)
-                Spacer(Modifier.height(9.dp))
             }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text("Cari aplikasi / package") },
                 singleLine = true,
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        TextButton(
+                            onClick = { query = "" },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .semantics { contentDescription = "Bersihkan pencarian" },
+                        ) { Text("×", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                    }
+                } else {
+                    null
+                },
                 keyboardOptions = KeyboardOptions(
                     autoCorrectEnabled = false,
                     imeAction = ImeAction.Search,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(
                     "Semua", "Pengguna", "Sistem", "Nonaktif", "Tercopot", "Umum dicopot",
@@ -204,16 +234,16 @@ fun AppsTab(
                     NeoChip(label = label, selected = filter == i) { filter = i }
                 }
             }
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 NeoChip(label = "Urut: Nama", selected = sortMode == 0) { sortMode = 0 }
                 NeoChip(label = "Urut: Ukuran APK", selected = sortMode == 1) { sortMode = 1 }
             }
             if (filter == 5) {
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(8.dp))
                 NeoCard(fill = WarnFill) {
                     Text(
                         "Label \"Umum dicopot\" adalah daftar terkurasi konservatif: aplikasi " +
@@ -226,10 +256,22 @@ fun AppsTab(
                     )
                 }
             }
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(12.dp))
             val all = apps
             if (all == null) {
                 Text("Memuat daftar aplikasi…", color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(12.dp))
+                repeat(3) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(76.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(NeutralFill)
+                            .clearAndSetSemantics { }
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
             } else {
                 val filtered = all.filter { e ->
                     val q = query.trim()
@@ -271,27 +313,48 @@ fun AppsTab(
                         )
                         Spacer(Modifier.height(8.dp))
                         NeoButton(
-                            "↩️ Pulihkan Semua yang Tampil (${filtered.size})",
+                            "Pulihkan Semua yang Tampil (${filtered.size})",
                             fill = OptYellow,
                             enabled = ready && busy == null,
                         ) { massRestoreTargets = filtered }
                     }
-                    Spacer(Modifier.height(9.dp))
+                    Spacer(Modifier.height(12.dp))
+                }
+                if (filtered.isEmpty()) {
+                    NeoEmptyState(
+                        title = "Tidak ada aplikasi yang cocok",
+                        desc = "Tidak ada hasil untuk pencarian/filter ini. " +
+                            "Bersihkan pencarian untuk melihat semua aplikasi lagi.",
+                        actionLabel = "Bersihkan Pencarian & Filter",
+                    ) {
+                        query = ""
+                        filter = 0
+                    }
                 }
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(filtered, key = { it.pkg }) { e ->
                         NeoCard(
                             onClick = { selected = e },
                             contentDescription = "${e.label}, ${e.pkg}" +
-                                if (!e.installedForUser0) ", tercopot untuk user ini" else "",
+                                (if (!e.installedForUser0) ", tercopot untuk user ini" else "") +
+                                (e.protectedReason?.let { ", dilindungi: $it" } ?: ""),
                         ) {
-                            Row {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(e.pkg, e.label)
+                                Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(e.label, fontWeight = FontWeight.Black, fontSize = 14.5.sp)
-                                    Text(e.pkg, color = Muted, fontSize = 11.5.sp)
+                                    Text(
+                                        e.label, fontWeight = FontWeight.Black, fontSize = 14.5.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        e.pkg, color = Muted, fontSize = 11.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
                                     Text(
                                         "APK: " + (e.apkSizeBytes?.let { formatBytes(it) }
                                             ?: "tidak diketahui"),
@@ -299,26 +362,29 @@ fun AppsTab(
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier
-                                            .padding(top = 5.dp)
+                                            .padding(top = 8.dp)
                                             .horizontalScroll(rememberScrollState()),
                                     ) {
                                         Chip(if (e.isSystem) "Sistem" else "Pengguna", OptBlue)
-                                        if (!e.installedForUser0) Chip("↩ Tercopot — bisa dipulihkan", ErrorFillStrong)
+                                        if (!e.installedForUser0) Chip("Tercopot — bisa dipulihkan", ErrorFillStrong)
                                         else if (!e.enabled) Chip("Nonaktif", ErrorFillStrong)
                                         if (e.bloatwareReason != null) Chip("Umum dicopot", WarnFill)
                                         Chip(tierChipText(e.riskTier), tierChipColor(e.riskTier))
-                                        if (e.protectedReason != null) Chip("🔒 ${e.protectedReason}", NeutralFill)
+                                        if (e.protectedReason != null) Chip("Dilindungi", NeutralFill)
                                         when (profiles[e.pkg]) {
-                                            AppManager.PROFILE_GAME -> Chip("🎮 Game", SuccessFill)
-                                            AppManager.PROFILE_TIDUR -> Chip("😴 Tidur", SleepFill)
+                                            AppManager.PROFILE_GAME -> Chip("Game", SuccessFill)
+                                            AppManager.PROFILE_TIDUR -> Chip("Tidur", SleepFill)
                                         }
                                     }
                                 }
-                                Text(
-                                    "›", fontWeight = FontWeight.Black, fontSize = 20.sp,
-                                    modifier = Modifier.clearAndSetSemantics { },
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    OptIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = Muted,
+                                    modifier = Modifier.size(20.dp).clearAndSetSemantics { },
                                 )
                             }
                         }
@@ -330,6 +396,7 @@ fun AppsTab(
         val targets = massRestoreTargets
         if (targets != null) {
             AlertDialog(
+                shape = RoundedCornerShape(20.dp),
                 onDismissRequest = { massRestoreTargets = null },
                 title = {
                     Text(
@@ -384,43 +451,62 @@ fun AppsTab(
 
     // ---------- Detail per aplikasi ----------
     Column(Modifier.fillMaxSize()) {
-        NeoButton("← Kembali ke daftar", fill = Color.White) { selected = null }
-        Spacer(Modifier.height(10.dp))
+        NeoButton(
+            "Kembali ke Daftar",
+            modifier = Modifier.width(190.dp),
+            fill = CardSurface,
+        ) { selected = null }
+        // Hasil aksi lengket di atas daftar detail: terlihat dekat
+        // titik ketuk, tidak terkubur di dasar scroll.
+        if (busy != null || results.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            ResultsCard(busy = busy, results = results)
+        }
+        Spacer(Modifier.height(12.dp))
         LazyColumn(
             Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 NeoCard {
-                    Text(sel.label, fontWeight = FontWeight.Black, fontSize = 17.sp)
-                    Text(sel.pkg, color = Muted, fontSize = 12.sp)
-                    Spacer(Modifier.height(5.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(sel.pkg, sel.label)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(sel.label, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 22.sp)
+                            Text(
+                                sel.pkg, color = Muted, fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Chip(if (sel.isSystem) "Sistem" else "Pengguna", OptBlue)
                         if (!sel.installedForUser0) {
-                            Chip("↩ Tercopot untuk user ini", ErrorFillStrong)
+                            Chip("Tercopot untuk user ini", ErrorFillStrong)
                         } else {
                             Chip(if (sel.enabled) "Aktif" else "Nonaktif", if (sel.enabled) SuccessFill else ErrorFillStrong)
                         }
                         Chip(tierChipText(sel.riskTier), tierChipColor(sel.riskTier))
-                        if (sel.protectedReason != null) Chip("🔒 ${sel.protectedReason}", NeutralFill)
+                        if (sel.protectedReason != null) Chip("Dilindungi", NeutralFill)
                         when (profiles[sel.pkg]) {
-                            AppManager.PROFILE_GAME -> Chip("🎮 Mode Game", SuccessFill)
-                            AppManager.PROFILE_TIDUR -> Chip("😴 Mode Tidur", SleepFill)
+                            AppManager.PROFILE_GAME -> Chip("Mode Game", SuccessFill)
+                            AppManager.PROFILE_TIDUR -> Chip("Mode Tidur", SleepFill)
                         }
                     }
                     if (sel.riskReason != null) {
                         Text(
-                            "⚠ ${sel.riskReason}",
+                            sel.riskReason,
                             color = Muted, fontSize = 12.sp,
                             modifier = Modifier.padding(top = 6.dp),
                         )
                     }
                     if (ready) {
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(8.dp))
                         val d = detail
                         Text(
                             if (d == null) "Memuat status…"
@@ -431,10 +517,10 @@ fun AppsTab(
                                 "Dibekukan (suspend): ${boolTextId(d.suspended)}",
                             fontSize = 12.5.sp
                         )
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(8.dp))
                         NeoButton(
-                            "↻ Muat Ulang Status",
-                            fill = Color.White,
+                            "Muat Ulang Status",
+                            fill = CardSurface,
                             enabled = busy == null,
                         ) { loadDetail(sel.pkg) }
                     }
@@ -489,13 +575,13 @@ fun AppsTab(
                         Spacer(Modifier.height(8.dp))
                         NeoButton(
                             "Buka Pengaturan Akses Penggunaan",
-                            fill = Color.White,
+                            fill = CardSurface,
                             enabled = busy == null,
                         ) { AppManager.openUsageAccessSettings(context) }
                         Spacer(Modifier.height(8.dp))
                         NeoButton(
-                            "↻ Muat Ulang Ukuran",
-                            fill = Color.White,
+                            "Muat Ulang Ukuran",
+                            fill = CardSurface,
                             enabled = busy == null,
                         ) {
                             scope.launch {
@@ -526,20 +612,26 @@ fun AppsTab(
 
             if (sel.protectedReason == null) {
                 item {
-                    NeoSectionTitle("PROFIL APLIKASI — DITERAPKAN SEKALIGUS")
+                    NeoSectionTitle("PROFIL — DITERAPKAN SEKALIGUS")
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "🎮 Mode Game: bucket Aktif + bebas Doze + background diizinkan.\n" +
-                            "😴 Mode Tidur: bucket Dibatasi + Doze penuh + background dibatasi (notifikasi bisa telat).\n" +
+                        "Mode Game: bucket Aktif + bebas Doze + background diizinkan.\n" +
+                            "Mode Tidur: bucket Dibatasi + Doze penuh + background dibatasi (notifikasi bisa telat).\n" +
                             "Keadaan asal aplikasi disnapshot dulu; Lepas Profil memulihkannya.",
                         color = Muted, fontSize = 12.sp
                     )
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        BucketButton("🎮 Mode Game", Modifier.weight(1f), ready && busy == null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BucketButton(
+                            "Mode Game", Modifier.weight(1f), ready && busy == null,
+                            selected = profiles[sel.pkg] == AppManager.PROFILE_GAME,
+                        ) {
                             doActionList("Profil Game") { AppManager.applyProfile(context, sel.pkg, AppManager.PROFILE_GAME) }
                         }
-                        BucketButton("😴 Mode Tidur", Modifier.weight(1f), ready && busy == null) {
+                        BucketButton(
+                            "Mode Tidur", Modifier.weight(1f), ready && busy == null,
+                            selected = profiles[sel.pkg] == AppManager.PROFILE_TIDUR,
+                        ) {
                             doActionList("Profil Tidur") { AppManager.applyProfile(context, sel.pkg, AppManager.PROFILE_TIDUR) }
                         }
                         // Snapshot trio ada = jalan pulang tersedia, walau
@@ -559,28 +651,34 @@ fun AppsTab(
                     }
                 }
                 item {
-                    NeoSectionTitle("BUCKET STANDBY (JARANG DIPAKAI = MAKIN DIBATASI)")
+                    NeoSectionTitle("BATASAN — BUCKET STANDBY (JARANG DIPAKAI = MAKIN DIBATASI)")
                     Spacer(Modifier.height(2.dp))
                     Text("Mengubah bucket memengaruhi seberapa bebas aplikasi jalan di latar.", color = Muted, fontSize = 12.sp)
                 }
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val buckets = listOf(
                             "active" to "Aktif", "working_set" to "Sering dipakai",
                             "frequent" to "Kadang", "rare" to "Jarang", "restricted" to "Dibatasi",
                         )
                         // Dua baris agar muat: 3 + 2
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 buckets.take(3).forEach { (value, label) ->
-                                    BucketButton(label, Modifier.weight(1f), ready && busy == null) {
+                                    BucketButton(
+                                        label, Modifier.weight(1f), ready && busy == null,
+                                        selected = detail?.bucketLabel?.startsWith(label) == true,
+                                    ) {
                                         doAction("Bucket $label") { AppManager.setStandbyBucket(context, sel.pkg, value, label) }
                                     }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 buckets.drop(3).forEach { (value, label) ->
-                                    BucketButton(label, Modifier.weight(1f), ready && busy == null) {
+                                    BucketButton(
+                                        label, Modifier.weight(1f), ready && busy == null,
+                                        selected = detail?.bucketLabel?.startsWith(label) == true,
+                                    ) {
                                         doAction("Bucket $label") { AppManager.setStandbyBucket(context, sel.pkg, value, label) }
                                     }
                                 }
@@ -628,6 +726,15 @@ fun AppsTab(
                             AppManager.setBackgroundIgnored(context, sel.pkg, detail?.backgroundIgnored == false)
                         }
                     }
+                }
+                item {
+                    NeoSectionTitle("ZONA BAHAYA", color = ErrorText)
+                    Text(
+                        "Aksi di bawah menghentikan/menyembunyikan aplikasi. " +
+                            "Yang destruktif tetap meminta konfirmasi.",
+                        color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
                 item {
                     ActionCard(
@@ -684,7 +791,7 @@ fun AppsTab(
                                 desc = "Aplikasi sistem ini sedang tercopot untuk user ini. " +
                                     "Pulihkan dari APK sistem yang masih ada (install-existing); " +
                                     "data yang dipertahankan saat copot (-k) ikut kembali dipakai.",
-                                buttonText = "↩️ Pulihkan Aplikasi",
+                                buttonText = "Pulihkan Aplikasi",
                                 enabled = ready && busy == null,
                             ) { doAction("Pulihkan aplikasi") { AppManager.installExisting(context, sel.pkg) } }
                         }
@@ -720,20 +827,20 @@ fun AppsTab(
                 item {
                     NeoCard(fill = NeutralFill) {
                         Text(
-                            "🔒 Aplikasi ini dilindungi (${sel.protectedReason}) — tombol membatasi/menghapus " +
+                            "Aplikasi ini dilindungi (${sel.protectedReason}) — tombol membatasi/menghapus " +
                                 "sengaja tidak disediakan dan juga ditolak lapisan inti demi keamanan HP.",
                             fontSize = 13.sp, fontWeight = FontWeight.Bold
                         )
                         if (!sel.installedForUser0) {
-                            Spacer(Modifier.height(9.dp))
+                            Spacer(Modifier.height(12.dp))
                             Text(
                                 "Aplikasi ini tercopot untuk user ini — memulihkannya adalah arah " +
                                     "pemulihan, jadi tetap disediakan.",
                                 color = Muted, fontSize = 12.5.sp,
                             )
-                            Spacer(Modifier.height(9.dp))
+                            Spacer(Modifier.height(12.dp))
                             NeoButton(
-                                "↩️ Pulihkan Aplikasi",
+                                "Pulihkan Aplikasi",
                                 fill = OptYellow,
                                 enabled = ready && busy == null,
                             ) { doAction("Pulihkan aplikasi") { AppManager.installExisting(context, sel.pkg) } }
@@ -742,7 +849,6 @@ fun AppsTab(
                 }
             }
 
-            item { ResultsCard(busy = busy, results = results) }
             if (busy == null && results.any { !it.success && !it.info }) {
                 item {
                     val hasSnapshot = remember(sel.pkg, results) {
@@ -756,10 +862,10 @@ fun AppsTab(
                                     "jadi jalan pulangnya belum hilang.",
                                 fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                             )
-                            Spacer(Modifier.height(9.dp))
+                            Spacer(Modifier.height(12.dp))
                             NeoButton(
-                                "↩ Coba Pulihkan Trio Asal Lagi",
-                                fill = Color.White,
+                                "Coba Pulihkan Trio Asal Lagi",
+                                fill = CardSurface,
                                 enabled = ready,
                             ) {
                                 doActionList("Pulihkan trio asal") {
@@ -775,6 +881,7 @@ fun AppsTab(
 
     if (confirmCompile) {
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { confirmCompile = false },
             title = { Text("Compile ${sel.label}?", fontWeight = FontWeight.Black) },
             text = {
@@ -801,13 +908,14 @@ fun AppsTab(
 
     if (confirmDisable) {
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { confirmDisable = false },
             title = { Text("Nonaktifkan ${sel.label}?", fontWeight = FontWeight.Black) },
             text = {
                 Text(
                     "Aplikasi akan hilang dari launcher dan berhenti total sampai kamu " +
                         "mengaktifkannya lagi dari sini." +
-                        (sel.riskReason?.let { "\n\n⚠ $it" } ?: "") +
+                        (sel.riskReason?.let { "\n\n$it" } ?: "") +
                         "\n\nLanjutkan?"
                 )
             },
@@ -823,13 +931,14 @@ fun AppsTab(
 
     if (confirmSuspend) {
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { confirmSuspend = false },
             title = { Text("Bekukan ${sel.label}?", fontWeight = FontWeight.Black) },
             text = {
                 Text(
                     "Aplikasi tidak bisa dibuka dan notifikasinya berhenti sampai kamu " +
                         "mencairkannya lagi dari layar ini." +
-                        (sel.riskReason?.let { "\n\n⚠ $it" } ?: "") +
+                        (sel.riskReason?.let { "\n\n$it" } ?: "") +
                         "\n\nLanjutkan?"
                 )
             },
@@ -845,6 +954,7 @@ fun AppsTab(
 
     if (confirmUninstall) {
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { confirmUninstall = false },
             title = { Text("Copot ${sel.label} untuk user ini?", fontWeight = FontWeight.Black) },
             text = {
@@ -853,7 +963,7 @@ fun AppsTab(
                         "user ini, APK sistem tetap ada, dan data DIPERTAHANKAN karena flag -k. " +
                         "Kamu bisa memulihkannya kapan pun dari filter Tercopot di daftar " +
                         "(tombol Pulihkan)." +
-                        (sel.riskReason?.let { "\n\n⚠ $it" } ?: "") +
+                        (sel.riskReason?.let { "\n\n$it" } ?: "") +
                         "\n\nLanjutkan?"
                 )
             },
@@ -875,7 +985,7 @@ private fun Chip(text: String, fill: Color) {
         Modifier
             .clip(RoundedCornerShape(99.dp))
             .background(fill)
-            .border(1.8.dp, Ink, RoundedCornerShape(99.dp))
+            .border(1.5.dp, LineStrong, RoundedCornerShape(99.dp))
             .then(
                 if (spoken != null) {
                     Modifier.semantics(mergeDescendants = true) {
@@ -890,8 +1000,14 @@ private fun Chip(text: String, fill: Color) {
 }
 
 @Composable
-private fun BucketButton(label: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
-    NeoChip(label = label, enabled = enabled, modifier = modifier, onClick = onClick)
+private fun BucketButton(
+    label: String,
+    modifier: Modifier,
+    enabled: Boolean,
+    selected: Boolean? = null,
+    onClick: () -> Unit,
+) {
+    NeoChip(label = label, selected = selected, enabled = enabled, modifier = modifier, onClick = onClick)
 }
 
 @Composable
@@ -906,11 +1022,10 @@ private fun ActionCard(
     NeoCard {
         Text(title, fontWeight = FontWeight.Black, fontSize = 15.sp)
         Text(desc, color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp))
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(12.dp))
         NeoButton(
             buttonText,
-            fill = if (danger) OptRed else Color.White,
-            textColor = Ink,
+            fill = if (danger) OptRed else CardSurface,
             enabled = enabled,
         ) { onClick() }
     }
@@ -923,15 +1038,66 @@ private fun boolTextId(v: Boolean?): String = when (v) {
 }
 
 private fun tierChipText(tier: AppManager.RiskTier): String = when (tier) {
-    AppManager.RiskTier.TERKUNCI -> "🔒 Terkunci"
-    AppManager.RiskTier.TINGGI -> "🔴 Risiko tinggi"
-    AppManager.RiskTier.SEDANG -> "🟡 Risiko sedang"
-    AppManager.RiskTier.AMAN -> "🟢 Risiko rendah"
+    AppManager.RiskTier.TERKUNCI -> "Terkunci"
+    AppManager.RiskTier.TINGGI -> "Risiko tinggi"
+    AppManager.RiskTier.SEDANG -> "Risiko sedang"
+    AppManager.RiskTier.AMAN -> "Risiko rendah"
 }
 
+@Composable
 private fun tierChipColor(tier: AppManager.RiskTier): Color = when (tier) {
     AppManager.RiskTier.TERKUNCI -> NeutralFill
     AppManager.RiskTier.TINGGI -> ErrorFillStrong
     AppManager.RiskTier.SEDANG -> WarnFill
     AppManager.RiskTier.AMAN -> SuccessFill
 }
+
+/**
+ * Ikon aplikasi asli 40dp dari PackageManager; bila tidak terbaca
+ * (mis. tercopot), kotak inisial nama. Dekoratif bagi TalkBack —
+ * nama aplikasi sudah ada di teks/semantics baris.
+ */
+@Composable
+private fun AppIcon(pkg: String, label: String) {
+    val context = LocalContext.current
+    val bitmap = remember(pkg) { loadAppIcon(context, pkg) }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clearAndSetSemantics { },
+        )
+    } else {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(NeutralFill)
+                .border(1.dp, Line, RoundedCornerShape(10.dp))
+                .clearAndSetSemantics { },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                label.firstOrNull()?.uppercase() ?: "?",
+                fontWeight = FontWeight.Black, fontSize = 16.sp,
+            )
+        }
+    }
+}
+
+private fun loadAppIcon(context: android.content.Context, pkg: String): ImageBitmap? =
+    runCatching {
+        val drawable = context.packageManager.getApplicationIcon(pkg)
+        val sizePx = 96
+        val bmp = android.graphics.Bitmap.createBitmap(
+            sizePx, sizePx, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val canvas = android.graphics.Canvas(bmp)
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(canvas)
+        bmp.asImageBitmap()
+    }.getOrNull()

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,9 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
@@ -111,236 +116,327 @@ fun HiddenTab(
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            NeoCard {
-                Text("🔍 FITUR TERSEMBYI", fontWeight = FontWeight.Black, fontSize = 15.sp)
-                Text(
-                    "Pemindai dua arah: kunci setting yang tidak tampil di Pengaturan, dan menu/layar " +
-                        "rahasia aplikasi. Mengubah kunci selalu disnapshot dulu (ikut Pulihkan Semua) " +
-                        "dan dibaca-balik — bila sistem menimpa lagi, hasilnya akan berkata begitu.",
-                    color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
-                )
-            }
-        }
+    var segment by rememberSaveable { mutableStateOf(0) } // 0 kunci, 1 menu
+
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "Kunci setting di luar Pengaturan dan menu/layar rahasia aplikasi. " +
+                "Mengubah kunci selalu disnapshot dulu (ikut Pulihkan Semua) dan dibaca-balik.",
+            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+        )
+        Spacer(Modifier.height(12.dp))
         if (!ready) {
-            item {
-                NeoCard(fill = WarnFill) {
-                    Text(
-                        "Mode lihat saja — pindai kunci & kode rahasia butuh Shizuku aktif. " +
-                            "Pindai menu aplikasi tetap jalan.",
-                        fontSize = 12.5.sp, fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            NeoBanner(
+                "Mode lihat saja — pindai kunci & kode rahasia butuh Shizuku aktif. " +
+                    "Pindai menu aplikasi tetap jalan.",
+            )
+            Spacer(Modifier.height(12.dp))
         }
         if (busy != null || results.isNotEmpty()) {
-            item { ResultsCard(busy = busy, results = results) }
+            ResultsCard(busy = busy, results = results)
         }
+        NeoSegmented(
+            options = listOf("Kunci Setting", "Menu Tersembunyi"),
+            selected = segment,
+        ) { segment = it }
+        Spacer(Modifier.height(12.dp))
 
-        // ---------- Kunci setting ----------
-        item {
-            Row {
+        if (segment == 0) {
+            // ---------- Kunci setting: cari lengket di atas daftar ----------
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     NeoSectionTitle("KUNCI SETTING TERSEMBYI")
                     Text(
-                        "Dari system/secure/global, disaring pola menarik (refresh, GPU, game, vendor tran_*…).",
-                        color = Muted, fontSize = 12.sp
+                        "Dari system/secure/global, disaring pola menarik " +
+                            "(refresh, GPU, game, vendor tran_*…).",
+                        color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
                     )
                 }
+                Spacer(Modifier.width(12.dp))
                 NeoButton(
                     if (keys == null) "Pindai" else "Pindai Ulang",
-                    modifier = Modifier.width(118.dp),
-                    fill = Color.White,
+                    modifier = Modifier.width(130.dp),
+                    fill = CardSurface,
                     enabled = ready && busy == null,
                 ) { refreshKeys() }
             }
-        }
-        item {
+            Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text("Cari kunci / nilai") },
                 singleLine = true,
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        TextButton(
+                            onClick = { query = "" },
+                            modifier = Modifier.size(48.dp),
+                        ) { Text("×", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                    }
+                } else {
+                    null
+                },
                 keyboardOptions = KeyboardOptions(
                     autoCorrectEnabled = false,
                     imeAction = ImeAction.Search,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
-        if (keysScanFailed) {
-            item {
-                NeoCard(fill = ErrorFillStrong) {
-                    Text(
-                        "✕ Pindai kunci GAGAL — bukan 0 hasil. Periksa Shizuku lalu Pindai Ulang.",
-                        fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-        val scan = keys
-        if (scan == null) {
-            if (!keysScanFailed) {
-                item { Text("Belum dipindai — aktifkan Shizuku lalu ketuk Pindai.", color = Muted, fontSize = 12.5.sp) }
-            }
-        } else {
-            val ks = scan.keys
-            if (scan.failedNamespaces.isNotEmpty()) {
-                item {
-                    NeoCard(fill = WarnFill) {
-                        Text(
-                            "⚠ Sebagian namespace gagal dibaca: " +
-                                scan.failedNamespaces.joinToString(", ") +
-                                ". Hasil di bawah tidak lengkap — bukan berarti kuncinya tidak ada.",
-                            fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-                        )
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (keysScanFailed) {
+                    item {
+                        NeoEmptyState(
+                            title = "Pindai kunci gagal",
+                            desc = "Ini bukan 0 hasil — pemindaian tidak selesai. " +
+                                "Periksa Shizuku di Beranda, lalu coba lagi.",
+                            actionLabel = "Coba Pindai Lagi",
+                            actionEnabled = ready,
+                        ) { refreshKeys() }
                     }
                 }
-            }
-            val q = query.trim()
-            val filtered = ks.filter {
-                q.isBlank() || it.key.contains(q, ignoreCase = true) ||
-                    it.namespace.contains(q, ignoreCase = true) ||
-                    (it.value?.contains(q, ignoreCase = true) == true)
-            }
-            item {
-                Text(
-                    "${filtered.size} dari ${ks.size} kunci menarik (dari ${scan.totalScanned} kunci terbaca) • ${ks.count { it.editable }} bisa diubah",
-                    color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold
-                )
-            }
-            items(filtered, key = { it.namespace + ":" + it.key }) { k ->
-                NeoCard(
-                    onClick = {
-                        detailTarget = k
-                        editValue = k.value ?: ""
-                    },
-                    contentDescription = "Kunci ${k.namespace} ${k.key}, " +
-                        "nilai ${k.value ?: "tidak ada"}" +
-                        if (k.editable) ", bisa diubah" else "",
-                ) {
-                    Row {
-                        Text(
-                            k.namespace.uppercase(),
-                            fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Muted,
-                            modifier = Modifier.padding(top = 2.dp, end = 7.dp)
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(k.key, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                "= ${k.value ?: "(tidak ada)"}${if (k.editable) " • bisa diubah" else ""}",
-                                color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace
+                val scan = keys
+                if (scan == null) {
+                    if (!keysScanFailed) {
+                        item {
+                            NeoEmptyState(
+                                title = "Belum dipindai",
+                                desc = "Aktifkan Shizuku, lalu ketuk Pindai untuk membaca " +
+                                    "kunci tersembunyi dari system/secure/global.",
+                                actionLabel = "Pindai Sekarang",
+                                actionEnabled = ready,
+                            ) { refreshKeys() }
+                        }
+                    }
+                } else {
+                    val ks = scan.keys
+                    if (scan.failedNamespaces.isNotEmpty()) {
+                        item {
+                            NeoBanner(
+                                "Sebagian namespace gagal dibaca: " +
+                                    scan.failedNamespaces.joinToString(", ") +
+                                    ". Hasil di bawah tidak lengkap — bukan berarti kuncinya tidak ada.",
                             )
                         }
+                    }
+                    val q = query.trim()
+                    val filtered = ks.filter {
+                        q.isBlank() || it.key.contains(q, ignoreCase = true) ||
+                            it.namespace.contains(q, ignoreCase = true) ||
+                            (it.value?.contains(q, ignoreCase = true) == true)
+                    }
+                    item {
                         Text(
-                            "›", fontWeight = FontWeight.Black, fontSize = 18.sp,
-                            modifier = Modifier.clearAndSetSemantics { },
+                            "${filtered.size} dari ${ks.size} kunci menarik " +
+                                "(dari ${scan.totalScanned} kunci terbaca) • " +
+                                "${ks.count { it.editable }} bisa diubah (titik aksen)",
+                            color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            lineHeight = 16.sp,
                         )
                     }
+                    if (filtered.isEmpty()) {
+                        item {
+                            NeoEmptyState(
+                                title = "Tidak ada kunci yang cocok",
+                                desc = "Tidak ada hasil untuk pencarian ini. " +
+                                    "Bersihkan pencarian untuk melihat semua kunci lagi.",
+                                actionLabel = "Bersihkan Pencarian",
+                            ) { query = "" }
+                        }
+                    }
+                    filtered.groupBy { it.namespace }.forEach { (namespace, group) ->
+                        item(key = "ns-$namespace") {
+                            NeoSectionTitle(namespace.uppercase())
+                        }
+                        items(group, key = { it.namespace + ":" + it.key }) { k ->
+                            NeoCard(
+                                onClick = {
+                                    detailTarget = k
+                                    editValue = k.value ?: ""
+                                },
+                                contentDescription = "Kunci ${k.namespace} ${k.key}, " +
+                                    "nilai ${k.value ?: "tidak ada"}" +
+                                    if (k.editable) ", bisa diubah" else "",
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (k.editable) {
+                                        StatusDot(true)
+                                        Spacer(Modifier.width(10.dp))
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            k.key,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "= ${k.value ?: "(tidak ada)"}",
+                                            color = Muted, fontSize = 12.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Icon(
+                                        OptIcons.ChevronRight,
+                                        contentDescription = null,
+                                        tint = Muted,
+                                        modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-        }
-
-        // ---------- Menu tersembunyi ----------
-        item {
-            Spacer(Modifier.height(4.dp))
-            NeoSectionTitle("MENU TERSEMBYI — KODE RAHASIA")
-            Text(
-                "Kode dikirim sebagai broadcast SECRET_CODE lewat shell — setara mengetik *#*#kode#*#* di dialer. " +
-                    "Tidak semua HP punya penerimanya; aplikasi tidak bisa memastikan layarnya muncul.",
-                color = Muted, fontSize = 12.sp
-            )
-        }
-        items(HiddenScanner.SECRET_CODES, key = { it.code }) { sc ->
-            val hasReceiver = remember(sc.code) {
-                HiddenScanner.secretCodeHasReceiver(context, sc.code)
-            }
-            NeoCard {
-                Text(sc.title, fontWeight = FontWeight.Black, fontSize = 14.5.sp)
-                Text("*#*#${sc.code}#*#*", fontFamily = FontFamily.Monospace, color = Muted, fontSize = 12.sp)
-                Text(sc.desc, color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp))
-                Text(
-                    when (hasReceiver) {
-                        true -> "Penerima kode terdeteksi di HP ini."
-                        false -> "Tidak ada penerima kode ini terdeteksi di HP ini — kemungkinan tidak akan membuka apa-apa."
-                        null -> "Penerima kode tidak bisa dipastikan dari sini."
-                    },
-                    color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-                Spacer(Modifier.height(8.dp))
-                NeoButton("Kirim Kode", fill = Color.White, enabled = ready && busy == null) {
-                    pendingSecretCode = sc
-                }
-            }
-        }
-        item {
-            Spacer(Modifier.height(4.dp))
-            Row {
-                Column(Modifier.weight(1f)) {
-                    NeoSectionTitle("MENU TERSEMBYI — LAYAR APLIKASI")
-                    Text(
-                        "Aktivitas exported yang namanya berpola engineer/test/debug/hidden/dll. Ketuk untuk mencoba membuka.",
-                        color = Muted, fontSize = 12.sp
-                    )
-                }
-                NeoButton("Pindai Ulang", modifier = Modifier.width(118.dp), fill = Color.White, enabled = busy == null) { refreshActs() }
-            }
-        }
-        if (actsScanFailed) {
-            item {
-                NeoCard(fill = ErrorFillStrong) {
-                    Text(
-                        "✕ Pindai layar aplikasi GAGAL — bukan 0 hasil. Coba Pindai Ulang.",
-                        fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-        val actScan = acts
-        if (actScan == null) {
-            if (!actsScanFailed) {
-                item { Text("Memindai layar aplikasi…", color = Muted, fontSize = 12.5.sp) }
-            }
-        } else if (actScan.activities.isEmpty()) {
-            if (!actScan.failed) {
-                item {
-                    Text(
-                        "Tidak ditemukan layar berpola rahasia yang exported " +
-                            "(dari ${actScan.packagesScanned} aplikasi dipindai).",
-                        color = Muted, fontSize = 12.5.sp,
-                    )
-                }
+                item { Spacer(Modifier.height(4.dp)) }
             }
         } else {
-            val ac = actScan.activities
-            item {
-                Text(
-                    "${ac.size} layar ditemukan dari ${actScan.packagesScanned} aplikasi",
-                    color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                )
-            }
-            items(ac, key = { it.pkg + "/" + it.activity }) { a ->
-                NeoCard(
-                    onClick = {
-                        if (a.risky) pendingActivity = a else launchHidden(a)
-                    },
-                    contentDescription = "${a.appLabel}, ${a.shortName}" +
-                        if (a.risky) ", layar factory atau engineer, konfirmasi dulu" else "",
-                ) {
-                    Text(a.appLabel, fontWeight = FontWeight.Black, fontSize = 14.sp)
-                    Text(a.shortName, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+            // ---------- Menu tersembunyi ----------
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    NeoSectionTitle("KODE RAHASIA")
                     Text(
-                        a.pkg + " • " + (if (a.isSystem) "Sistem" else "Pengguna") +
-                            (if (a.risky) " • ⚠ factory/engineer — konfirmasi dulu" else "") +
-                            (a.permission?.let { " • butuh izin $it" } ?: ""),
-                        color = Muted, fontSize = 11.5.sp,
+                        "Kode dikirim sebagai broadcast SECRET_CODE lewat shell — setara mengetik " +
+                            "*#*#kode#*#* di dialer. Tidak semua HP punya penerimanya; aplikasi " +
+                            "tidak bisa memastikan layarnya muncul.",
+                        color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
+                items(HiddenScanner.SECRET_CODES, key = { it.code }) { sc ->
+                    val hasReceiver = remember(sc.code) {
+                        HiddenScanner.secretCodeHasReceiver(context, sc.code)
+                    }
+                    NeoCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(sc.title, fontWeight = FontWeight.Black, fontSize = 14.5.sp)
+                                Text(
+                                    "*#*#${sc.code}#*#*",
+                                    fontFamily = FontFamily.Monospace, color = Muted, fontSize = 12.sp,
+                                )
+                                Text(
+                                    sc.desc, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                                Text(
+                                    when (hasReceiver) {
+                                        true -> "Penerima kode terdeteksi di HP ini."
+                                        false -> "Tidak ada penerima kode ini terdeteksi di HP ini — kemungkinan tidak akan membuka apa-apa."
+                                        null -> "Penerima kode tidak bisa dipastikan dari sini."
+                                    },
+                                    color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    lineHeight = 16.sp,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            NeoButton(
+                                "Kirim Kode",
+                                modifier = Modifier.width(118.dp),
+                                fill = CardSurface,
+                                enabled = ready && busy == null,
+                            ) { pendingSecretCode = sc }
+                        }
+                    }
+                }
+                item {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            NeoSectionTitle("LAYAR APLIKASI")
+                            Text(
+                                "Aktivitas exported yang namanya berpola engineer/test/debug/hidden/dll. " +
+                                    "Ketuk untuk mencoba membuka.",
+                                color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        NeoButton(
+                            "Pindai Ulang",
+                            modifier = Modifier.width(130.dp),
+                            fill = CardSurface,
+                            enabled = busy == null,
+                        ) { refreshActs() }
+                    }
+                }
+                if (actsScanFailed) {
+                    item {
+                        NeoEmptyState(
+                            title = "Pindai layar aplikasi gagal",
+                            desc = "Ini bukan 0 hasil — pemindaian tidak selesai. Coba pindai ulang.",
+                            actionLabel = "Coba Pindai Lagi",
+                        ) { refreshActs() }
+                    }
+                }
+                val actScan = acts
+                if (actScan == null) {
+                    if (!actsScanFailed) {
+                        item {
+                            Text("Memindai layar aplikasi…", color = Muted, fontSize = 12.5.sp)
+                        }
+                    }
+                } else if (actScan.activities.isEmpty()) {
+                    if (!actScan.failed) {
+                        item {
+                            NeoEmptyState(
+                                title = "Tidak ada layar tersembunyi ditemukan",
+                                desc = "Tidak ditemukan layar berpola rahasia yang exported " +
+                                    "(dari ${actScan.packagesScanned} aplikasi dipindai).",
+                            )
+                        }
+                    }
+                } else {
+                    val ac = actScan.activities
+                    item {
+                        Text(
+                            "${ac.size} layar ditemukan dari ${actScan.packagesScanned} aplikasi",
+                            color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    items(ac, key = { it.pkg + "/" + it.activity }) { a ->
+                        NeoCard(
+                            onClick = {
+                                if (a.risky) pendingActivity = a else launchHidden(a)
+                            },
+                            contentDescription = "${a.appLabel}, ${a.shortName}" +
+                                if (a.risky) ", layar factory atau engineer, konfirmasi dulu" else "",
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(a.appLabel, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                                    Text(
+                                        a.shortName, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        a.pkg + " • " + (if (a.isSystem) "Sistem" else "Pengguna") +
+                                            (if (a.risky) " • factory/engineer — konfirmasi dulu" else "") +
+                                            (a.permission?.let { " • butuh izin $it" } ?: ""),
+                                        color = Muted, fontSize = 11.5.sp, lineHeight = 15.sp,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    OptIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = Muted,
+                                    modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                                )
+                            }
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(4.dp)) }
             }
         }
-        item { Spacer(Modifier.height(2.dp)) }
     }
 
     // ---------- Dialog detail/ubah kunci ----------
@@ -350,6 +446,7 @@ fun HiddenTab(
         val verdict = HiddenScanner.validateValue(target.key, target.value, editValue)
         val valueValid = verdict.allowed
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { detailTarget = null },
             title = { Text(target.key, fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Black) },
             text = {
@@ -375,7 +472,7 @@ fun HiddenTab(
                         )
                         if (editValue.isNotBlank() && verdict.reason != null) {
                             Text(
-                                (if (verdict.allowed) "⚠ " else "✕ ") + verdict.reason,
+                                verdict.reason,
                                 color = if (verdict.allowed) Muted else ErrorText,
                                 fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(top = 8.dp),
@@ -431,6 +528,7 @@ fun HiddenTab(
         val (t, v) = riskKey
         val verdict = HiddenScanner.validateValue(t.key, t.value, v)
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { pendingRiskKey = null },
             title = { Text("Kunci tidak dikenal — yakin?", fontWeight = FontWeight.Black) },
             text = {
@@ -465,6 +563,7 @@ fun HiddenTab(
     val pendingAct = pendingActivity
     if (pendingAct != null) {
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { pendingActivity = null },
             title = { Text("Buka layar factory/engineer?", fontWeight = FontWeight.Black) },
             text = {
@@ -491,6 +590,7 @@ fun HiddenTab(
     val pendingCode = pendingSecretCode
     if (pendingCode != null) {
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { pendingSecretCode = null },
             title = { Text("Kirim kode *#*#${pendingCode.code}#*#*?", fontWeight = FontWeight.Black) },
             text = {

@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -18,11 +21,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,6 +44,8 @@ fun NetDisplaySection(
     ready: Boolean,
     onAfterAction: () -> Unit,
     onBusyChange: (String?) -> Unit = {},
+    jaringanModifier: Modifier = Modifier,
+    tampilanModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -82,12 +87,12 @@ fun NetDisplaySection(
 
     // Hasil seksi ini di atas, dekat awal seksi — bukan terkubur
     // sesudah kartu wm di paling bawah.
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(20.dp))
     ResultsCard(busy = busy, results = results)
 
     // ---------------- JARINGAN ----------------
-    NeoSectionTitle("JARINGAN")
-    Spacer(Modifier.height(7.dp))
+    NeoSectionTitle("JARINGAN", modifier = jaringanModifier)
+    Spacer(Modifier.height(8.dp))
 
     NeoCard {
         Text("DNS Pribadi", fontWeight = FontWeight.Black, fontSize = 15.sp)
@@ -100,8 +105,8 @@ fun NetDisplaySection(
             },
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
         )
-        Spacer(Modifier.height(9.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SegButton("Mati", s?.dnsMode == "off", enabled, Modifier.weight(1f)) {
                 doAction("DNS mode Mati") { listOf(Optimizer.setPrivateDnsMode(context, "off", "Mati")) }
             }
@@ -119,7 +124,7 @@ fun NetDisplaySection(
                 doAction("DNS hostname") { Optimizer.setPrivateDnsHost(context, dnsHost) }
             }
         }
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = dnsHost,
             onValueChange = { dnsHost = it },
@@ -137,7 +142,8 @@ fun NetDisplaySection(
             Text(
                 "Hostname belum sah: pakai nama host saja tanpa spasi, port, path, " +
                     "atau karakter shell.",
-                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+                color = ErrorText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
         Text(
@@ -148,33 +154,36 @@ fun NetDisplaySection(
         )
         Spacer(Modifier.height(8.dp))
         NeoButton(
-            "Terapkan Hostname DNS", fill = Color.White,
+            "Terapkan Hostname DNS", fill = CardSurface,
             enabled = enabled && Optimizer.isValidDnsHostname(dnsHost),
         ) {
             doAction("DNS hostname") { Optimizer.setPrivateDnsHost(context, dnsHost) }
         }
     }
-    Spacer(Modifier.height(11.dp))
+    Spacer(Modifier.height(12.dp))
 
-    ToggleCardV03(
-        title = "Penghemat Data (semua aplikasi)",
-        desc = "Restrict background: aplikasi tidak bisa pakai data di latar kecuali diizinkan per aplikasi di Pengaturan sistem.",
-        on = s?.restrictBackground,
-        enabled = enabled,
-    ) { on -> doAction("Penghemat data") { listOf(Optimizer.setRestrictBackground(context, on)) } }
-    Spacer(Modifier.height(11.dp))
-
-    ToggleCardV03(
-        title = "Scan WiFi Selalu Aktif",
-        desc = "Bila OFF, hemat baterai tapi lokasi berbasis WiFi jadi kurang akurat. Bawaan Android biasanya ON.",
-        on = s?.wifiScanAlways,
-        enabled = enabled,
-    ) { on -> doAction("Scan WiFi") { listOf(Optimizer.setWifiScanAlways(context, on)) } }
+    NeoCard {
+        ToggleRowV03(
+            title = "Penghemat Data (semua aplikasi)",
+            desc = "Restrict background: aplikasi tidak bisa pakai data di latar kecuali diizinkan per aplikasi di Pengaturan sistem.",
+            on = s?.restrictBackground,
+            enabled = enabled,
+        ) { on -> doAction("Penghemat data") { listOf(Optimizer.setRestrictBackground(context, on)) } }
+        Spacer(Modifier.height(16.dp))
+        NeoDivider()
+        Spacer(Modifier.height(16.dp))
+        ToggleRowV03(
+            title = "Scan WiFi Selalu Aktif",
+            desc = "Bila OFF, hemat baterai tapi lokasi berbasis WiFi jadi kurang akurat. Bawaan Android biasanya ON.",
+            on = s?.wifiScanAlways,
+            enabled = enabled,
+        ) { on -> doAction("Scan WiFi") { listOf(Optimizer.setWifiScanAlways(context, on)) } }
+    }
 
     // ---------------- TAMPILAN ----------------
-    Spacer(Modifier.height(14.dp))
-    NeoSectionTitle("TAMPILAN")
-    Spacer(Modifier.height(7.dp))
+    Spacer(Modifier.height(20.dp))
+    NeoSectionTitle("TAMPILAN", modifier = tampilanModifier)
+    Spacer(Modifier.height(8.dp))
 
     NeoCard {
         Text("Skala Font", fontWeight = FontWeight.Black, fontSize = 15.sp)
@@ -182,8 +191,8 @@ fun NetDisplaySection(
             "Ukuran teks sistem. Saat ini: ${s?.fontScale ?: "bawaan (1.0)"}",
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
         )
-        Spacer(Modifier.height(9.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("0.85" to "Kecil", "1" to "Normal", "1.15" to "Besar", "1.3" to "XL").forEach { (v, label) ->
                 SegButton(label, s?.fontScale?.toFloatOrNull() == v.toFloatOrNull(), enabled, Modifier.weight(1f)) {
                     doAction("Skala font") { listOf(Optimizer.setFontScale(context, v)) }
@@ -191,29 +200,46 @@ fun NetDisplaySection(
             }
         }
     }
-    Spacer(Modifier.height(11.dp))
+    Spacer(Modifier.height(12.dp))
 
     NeoCard(fill = WarnFill) {
-        Text("Refresh Rate — EKSPERIMENTAL ⚠️", fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text("Refresh Rate — Eksperimental", fontWeight = FontWeight.Black, fontSize = 15.sp)
         Text(
-            "Menulis jalur generik Android (peak_refresh_rate). Jalur vendor " +
-                "Transsion/XOS (tran_refresh_mode dkk) HANYA ditulis di HP " +
-                "Transsion (Infinix/Tecno/itel) atau bila kuncinya sudah ada; " +
-                "di merek lain kunci tran_* dilewati dan dilaporkan dilewati, " +
-                "bukan pura-pura berhasil. Hasil tiap kunci dibaca-balik satu-satu di bawah.\n" +
-                "Catatan terverifikasi di Infinix (XOS): setting ini menentukan PLAFON refresh. " +
-                "Di tampilan umum, XOS menahan refresh di 90Hz dari pabriknya (dari Pengaturan bawaan pun sama); " +
-                "120/144Hz-nya aktif di game & aplikasi terpilih. Jadi plafon 144 di sini = plafon 144 di Pengaturan bawaan.\n" +
-                "Saat ini: puncak ${s?.peakHz ?: "bawaan"} • minimum ${s?.minHz ?: "bawaan"}" +
+            "Saat ini: puncak ${s?.peakHz ?: "bawaan"} • minimum ${s?.minHz ?: "bawaan"}" +
                 if (s?.isTranssion == true) {
                     " • mode XOS ${s?.tranRefreshMode ?: "tidak terbaca"}"
                 } else {
                     " • jalur vendor merek ini belum didukung"
                 },
-            color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
+            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            modifier = Modifier.padding(top = 4.dp),
         )
-        Spacer(Modifier.height(9.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        var refreshDetail by rememberSaveable { mutableStateOf(false) }
+        if (refreshDetail) {
+            Text(
+                "Menulis jalur generik Android (peak_refresh_rate). Jalur vendor " +
+                    "Transsion/XOS (tran_refresh_mode dkk) HANYA ditulis di HP " +
+                    "Transsion (Infinix/Tecno/itel) atau bila kuncinya sudah ada; " +
+                    "di merek lain kunci tran_* dilewati dan dilaporkan dilewati, " +
+                    "bukan pura-pura berhasil. Hasil tiap kunci dibaca-balik satu-satu.\n" +
+                    "Catatan terverifikasi di Infinix (XOS): setting ini menentukan PLAFON refresh. " +
+                    "Di tampilan umum, XOS menahan refresh di 90Hz dari pabriknya (dari Pengaturan bawaan pun sama); " +
+                    "120/144Hz-nya aktif di game & aplikasi terpilih. Jadi plafon 144 di sini = plafon 144 di Pengaturan bawaan.",
+                color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        TextButton(
+            onClick = { refreshDetail = !refreshDetail },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(
+                if (refreshDetail) "Tutup rincian" else "Kenapa plafon 90Hz? Baca rincian",
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("60", "90", "120", "144").forEach { hz ->
                 SegButton("${hz}Hz", s?.peakHz?.toFloatOrNull() == hz.toFloatOrNull(), enabled, Modifier.weight(1f)) {
                     doAction("Refresh rate $hz") { Optimizer.setPeakRefreshRate(context, hz) }
@@ -221,26 +247,32 @@ fun NetDisplaySection(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            NeoButton("Lepas Semua", fill = Color.White, enabled = enabled, modifier = Modifier.weight(1f)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeoButton("Lepas Semua", fill = CardSurface, enabled = enabled, modifier = Modifier.weight(1f)) {
                 doAction("Refresh rate lepas") { Optimizer.clearPeakRefreshRate(context) }
             }
-            NeoButton("Diagnosis ke Log", fill = Color.White, enabled = enabled, modifier = Modifier.weight(1f)) {
+            NeoButton("Diagnosis ke Log", fill = CardSurface, enabled = enabled, modifier = Modifier.weight(1f)) {
                 doAction("Diagnosis refresh") { listOf(Optimizer.diagnoseRefreshRate(context)) }
             }
         }
         Spacer(Modifier.height(8.dp))
         NeoButton(
             if (s?.minHz != null) "Matikan Paksa Refresh Tetap" else "Paksa Refresh Tetap (boros baterai)",
-            fill = Color.White, enabled = enabled,
+            fill = CardSurface, enabled = enabled,
         ) {
             doAction("Paksa refresh tetap") {
                 listOf(Optimizer.setForceConstantRefresh(context, s?.minHz == null))
             }
         }
     }
-    Spacer(Modifier.height(11.dp))
+    Spacer(Modifier.height(12.dp))
 
+    var lanjutanOpen by rememberSaveable { mutableStateOf(false) }
+    NeoAccordion(
+        title = "Lanjutan — Kepadatan & Ukuran Layar (wm)",
+        expanded = lanjutanOpen,
+        onToggle = { lanjutanOpen = !lanjutanOpen },
+    ) {
     NeoCard {
         Text("Kepadatan Layar (wm density)", fontWeight = FontWeight.Black, fontSize = 15.sp)
         Text(
@@ -248,8 +280,8 @@ fun NetDisplaySection(
                 "Mengubah dpi mengubah ukuran tampilan seketika. Tombol Reset selalu tersedia.",
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
         )
-        Spacer(Modifier.height(9.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SegButton("−20 dpi", false, enabled, Modifier.weight(1f)) {
                 val cur = (s?.densityOverride ?: s?.densityPhysical)?.toIntOrNull()
                 if (cur != null) {
@@ -271,7 +303,7 @@ fun NetDisplaySection(
             }
         }
     }
-    Spacer(Modifier.height(11.dp))
+    Spacer(Modifier.height(12.dp))
 
     NeoCard {
         Text("Ukuran Layar (wm size)", fontWeight = FontWeight.Black, fontSize = 15.sp)
@@ -280,8 +312,8 @@ fun NetDisplaySection(
                 "Mode 90% memberi sedikit ruang ekstra & bisa membantu sebagian game. Reset untuk kembali.",
             color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
         )
-        Spacer(Modifier.height(9.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SegButton("90%", false, enabled, Modifier.weight(1f)) {
                 wmConfirm = "Ukuran layar jadi 90% dari fisik? Tampilan akan berubah seketika." to {
                     doAction("Ukuran layar") { listOf(Optimizer.setWmSizePercent(context, 90)) }
@@ -292,9 +324,11 @@ fun NetDisplaySection(
             }
         }
     }
+    }
     val confirm = wmConfirm
     if (confirm != null) {
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { wmConfirm = null },
             title = { Text("Ubah Tampilan?", fontWeight = FontWeight.Black) },
             text = { Text(confirm.first) },
@@ -327,16 +361,15 @@ private fun SegButton(
 }
 
 @Composable
-private fun ToggleCardV03(
+private fun ToggleRowV03(
     title: String,
     desc: String,
     on: Boolean?,
     enabled: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    NeoCard {
-        Row {
-            Column(Modifier.weight(1f)) {
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Black, fontSize = 15.sp)
                 Text(desc, color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp))
                 Text(
@@ -347,9 +380,9 @@ private fun ToggleCardV03(
                     },
                     fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
                 )
-            }
-            NeoSwitchPill(title = title, on = on, enabled = enabled, onChange = onChange)
         }
+        Spacer(Modifier.width(12.dp))
+        NeoSwitchPill(title = title, on = on, enabled = enabled, onChange = onChange)
     }
 }
 

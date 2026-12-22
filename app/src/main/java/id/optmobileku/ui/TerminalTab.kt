@@ -35,9 +35,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -188,53 +188,88 @@ fun TerminalTab(ready: Boolean) {
         }
     }
 
+    var showHelp by rememberSaveable { mutableStateOf(false) }
+
     Column(Modifier.fillMaxSize()) {
-        NeoCard {
-            Text("💻 TERMINAL SHELL", fontWeight = FontWeight.Black, fontSize = 14.5.sp)
-            Text(
-                "Jalankan perintah shell Android lewat Shizuku. Bukan sesi interaktif: perintah " +
-                    "yang menggantung dipotong di 120 detik — pakai bentuk sekali-jalan " +
-                    "(top -n 1, ping -c 3, logcat -d). Perintah destruktif meminta konfirmasi " +
-                    "berisi akibatnya; rahasia di perintah/output tersamar di log & riwayat.",
-                color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 3.dp)
-            )
-        }
-        if (!ready) {
-            Spacer(Modifier.height(9.dp))
-            NeoCard(fill = WarnFill) {
+        // Kepala ringkas: konsol yang jadi bintang, penjelasan terlipat.
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Terminal Shell", fontWeight = FontWeight.Black, fontSize = 16.sp, lineHeight = 20.sp)
                 Text(
-                    "Shizuku belum siap — terminal hanya bisa dipakai setelah Shizuku tersambung (tab Beranda).",
-                    fontSize = 12.5.sp, fontWeight = FontWeight.Bold
+                    "Shell Shizuku (uid 2000, bukan root) • sekali-jalan, bukan sesi interaktif",
+                    color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            NeoButton(
+                if (showHelp) "Tutup" else "Bantuan",
+                modifier = Modifier.width(104.dp),
+                fill = CardSurface,
+            ) { showHelp = !showHelp }
+        }
+        if (showHelp) {
+            Spacer(Modifier.height(12.dp))
+            NeoCard {
+                Text(
+                    "Jalankan perintah shell Android lewat Shizuku. Bukan sesi interaktif: perintah " +
+                        "yang menggantung dipotong di 120 detik — pakai bentuk sekali-jalan " +
+                        "(top -n 1, ping -c 3, logcat -d). Perintah destruktif meminta konfirmasi " +
+                        "berisi akibatnya; rahasia di perintah/output tersamar di log & riwayat.",
+                    color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
                 )
             }
         }
-        Spacer(Modifier.height(9.dp))
+        if (!ready) {
+            Spacer(Modifier.height(12.dp))
+            NeoBanner(
+                "Shizuku belum siap — terminal hanya bisa dipakai setelah Shizuku tersambung (tab Beranda).",
+            )
+        }
+        Spacer(Modifier.height(12.dp))
 
         // Perintah cepat: ketuk untuk mengisi kotak input.
         Row(
             Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             QUICK_COMMANDS.forEach { (label, cmd) ->
                 NeoChip(label = label) { input = cmd }
             }
         }
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(12.dp))
 
-        // Konsol
+        // Baris alat tipis di kepala konsol.
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(
+                if (running) {
+                    "Menjalankan: ${TermSession.runningCmd.value?.take(40) ?: "perintah"}…"
+                } else {
+                    "${history.size} perintah di riwayat"
+                },
+                color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = { lines.clear() },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text("Bersihkan Konsol", fontWeight = FontWeight.Bold) }
+        }
+
+        // Konsol dominan: mengisi sisa layar, menyusut saat keyboard
+        // tampil (imePadding di root), input tetap terlihat.
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(ConsoleBg)
-                .border(2.5.dp, Ink, RoundedCornerShape(12.dp))
-                .padding(10.dp)
+                .border(1.5.dp, LineStrong, RoundedCornerShape(16.dp))
+                .padding(12.dp)
         ) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(lines) { _, line ->
                     val color = when {
-                        line.startsWith("$ ") -> OptYellow
+                        line.startsWith("$ ") -> ConsoleAccent
                         line.startsWith("[exit") -> ConsoleDim
                         line.startsWith("(") -> ConsoleError
                         else -> ConsoleFg
@@ -242,7 +277,8 @@ fun TerminalTab(ready: Boolean) {
                     Text(
                         line,
                         color = color,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = if (line.startsWith("$ ")) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier.padding(vertical = 1.dp)
@@ -250,20 +286,13 @@ fun TerminalTab(ready: Boolean) {
                 }
             }
         }
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(12.dp))
 
-        if (running) {
+        // Baris input lengket di atas keyboard/navbar: saat perintah
+        // berjalan, Berhenti menggantikan Kirim di tempat yang sama.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NeoButton(
-                "⏹ Berhenti — ${TermSession.runningCmd.value?.take(40) ?: "perintah berjalan"}",
-                fill = OptRed, textColor = Ink,
-            ) { stopRunning() }
-            Spacer(Modifier.height(9.dp))
-        }
-
-        // Baris input + navigasi riwayat
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            NeoButton(
-                "▲", modifier = Modifier.width(52.dp), fill = Color.White,
+                "▲", modifier = Modifier.width(52.dp), fill = CardSurface,
                 enabled = history.isNotEmpty() && !running,
                 contentDescription = "Perintah sebelumnya",
             ) {
@@ -273,7 +302,7 @@ fun TerminalTab(ready: Boolean) {
                 }
             }
             NeoButton(
-                "▼", modifier = Modifier.width(52.dp), fill = Color.White,
+                "▼", modifier = Modifier.width(52.dp), fill = CardSurface,
                 enabled = history.isNotEmpty() && !running,
                 contentDescription = "Perintah berikutnya",
             ) {
@@ -305,23 +334,19 @@ fun TerminalTab(ready: Boolean) {
                 keyboardActions = KeyboardActions(onSend = { execute(input) }),
                 modifier = Modifier.weight(1f),
             )
-            NeoButton(
-                if (running) "…" else "Kirim",
-                modifier = Modifier.width(88.dp),
-                enabled = ready && !running && input.isNotBlank(),
-            ) { execute(input) }
-        }
-        Spacer(Modifier.height(7.dp))
-        Row {
-            TextButton(
-                onClick = { lines.clear() },
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text("Bersihkan Konsol", fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (running) "Menjalankan…" else "${history.size} perintah di riwayat",
-                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)
-            )
+            if (running) {
+                NeoButton(
+                    "Berhenti",
+                    modifier = Modifier.width(96.dp),
+                    fill = OptRed,
+                ) { stopRunning() }
+            } else {
+                NeoButton(
+                    "Kirim",
+                    modifier = Modifier.width(88.dp),
+                    enabled = ready && input.isNotBlank(),
+                ) { execute(input) }
+            }
         }
     }
 
@@ -332,6 +357,7 @@ fun TerminalTab(ready: Boolean) {
         var typed by remember(cmd) { mutableStateOf("") }
         val strongOk = !verdict.strong || typed.trim() == "JALANKAN"
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { pendingDanger = null },
             title = {
                 Text(
@@ -410,6 +436,7 @@ fun TerminalTab(ready: Boolean) {
     if (paste != null) {
         val pasteLines = paste.lines().map { it.trim() }.filter { it.isNotEmpty() }
         AlertDialog(
+            shape = RoundedCornerShape(20.dp),
             onDismissRequest = { pendingPaste = null },
             title = { Text("Tempelan ${pasteLines.size} baris", fontWeight = FontWeight.Black) },
             text = {
