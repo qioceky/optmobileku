@@ -62,6 +62,7 @@ fun JournalSection(
     var conflict by remember { mutableStateOf<Pair<String, String>?>(null) }
     var typedRisk by remember { mutableStateOf("") }
     var pendingUndo by remember { mutableStateOf<FeatureLogic.JournalEntry?>(null) }
+    var visibleCount by remember { mutableStateOf(20) }
 
     fun reload() {
         scope.launch {
@@ -119,14 +120,14 @@ fun JournalSection(
 
     Column {
         NeoCard {
-            Text(L10n.s(R.string.journal_jurnal_perubahan_f55561), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(L10n.s(R.string.journal_jurnal_perubahan_f55561), fontWeight = FontWeight.Bold, fontSize = OptType.title)
             Text(
                 L10n.s(R.string.journal_setiap_perubahan_terverifikasi_tercatat_90d7c2, JournalStore.MAX_ENTRIES),
-                color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
             val last = entries.lastOrNull { it.undoable && !it.undone }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(OptSpace.md))
             NeoButton(
                 text = when {
                     last == null -> L10n.s(R.string.journal_belum_ada_aksi_untuk_a64e34)
@@ -138,38 +139,44 @@ fun JournalSection(
             if (!ready) {
                 Text(
                     L10n.s(R.string.journal_urungkan_butuh_shizuku_siap_2fd8e3),
-                    color = Muted, fontSize = 12.5.sp,
+                    color = Muted, fontSize = OptType.secondary,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
         ResultsCard(busy = busy, results = results)
         when {
             corrupt -> NeoCard(fill = ErrorFill) {
                 Text(
                     L10n.s(R.string.journal_jurnal_rusak_urungkan_tidak_179f4b),
-                    fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold, fontSize = OptType.title,
                 )
                 Text(
                     L10n.s(R.string.journal_berkas_jurnal_rusak_dan_f95af8),
-                    color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            !loaded -> Text(L10n.s(R.string.journal_memuat_jurnal_f3d977), color = Muted, fontSize = 13.sp)
+            !loaded -> Text(L10n.s(R.string.journal_memuat_jurnal_f3d977), color = Muted, fontSize = OptType.body)
             entries.isEmpty() -> NeoEmptyState(
                 title = L10n.s(R.string.journal_jurnal_masih_kosong_107f7c),
                 desc = L10n.s(R.string.journal_jalankan_preset_di_beranda_7e0543),
             )
             else -> {
-                entries.asReversed().forEach { entry ->
+                entries.asReversed().take(visibleCount).forEach { entry ->
                     JournalEntryCard(
                         entry = entry,
                         enabled = ready && busy == null,
                         onUndo = { startUndo(entry) },
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(OptSpace.md))
+                }
+                if (entries.size > visibleCount) {
+                    NeoButton(
+                        text = "+ ${entries.size - visibleCount}",
+                        fill = CardSurface,
+                    ) { visibleCount += 20 }
                 }
             }
         }
@@ -184,9 +191,9 @@ fun JournalSection(
                 Column {
                     Text(
                         L10n.s(R.string.journal_entri_ini_menyentuh_aplikasi_333ce3),
-                        fontSize = 13.sp, lineHeight = 18.sp,
+                        fontSize = OptType.body, lineHeight = 18.sp,
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(OptSpace.md))
                     NeoTextField(
                         value = typedRisk,
                         onValueChange = { typedRisk = it },
@@ -219,7 +226,7 @@ fun JournalSection(
         NeoDialog(
             onDismissRequest = { conflict = null },
             title = { Text(L10n.s(R.string.journal_nilai_sudah_berubah_lagi_220b50)) },
-            text = { Text(conflictState.second, fontSize = 13.sp, lineHeight = 18.sp) },
+            text = { Text(conflictState.second, fontSize = OptType.body, lineHeight = 18.sp) },
             confirmButton = {
                 NeoDialogButton(
                     primary = true, danger = true,
@@ -261,7 +268,7 @@ private fun JournalEntryCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(entry.label, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
+                Text(entry.label, fontWeight = FontWeight.Bold, fontSize = OptType.bodyLarge, lineHeight = 18.sp)
                 Text(
                     "$stamp • ${FeatureLogic.journalSummary(entry)}" +
                         when {
@@ -269,7 +276,7 @@ private fun JournalEntryCard(
                             !entry.undoable -> L10n.s(R.string.journal_not_undoable_suffix)
                             else -> ""
                         },
-                    color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 if (entry.isGroup) {
@@ -284,7 +291,7 @@ private fun JournalEntryCard(
                 }
             }
             if (entry.undoable && !entry.undone) {
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(OptSpace.md))
                 NeoButton(
                     L10n.s(R.string.journal_urungkan_692062),
                     fill = OptYellow,

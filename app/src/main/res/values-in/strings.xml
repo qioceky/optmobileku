@@ -240,7 +240,7 @@
     <string name="app_tutup_348c43">Tutup</string>
     <string name="app_tutup_pemberitahuan_766e0a">Tutup Pemberitahuan</string>
     <string name="app_tutup_pengingat_ini_9b6f16">Tutup Pengingat Ini</string>
-    <string name="app_v0_1_fondasi_shizuku_22402d">v0.1: fondasi Shizuku, preset, dan Pulihkan Semua.\nv0.2: tab Aplikasi — batasi, bekukan, nonaktifkan, copot aplikasi sistem yang bisa dipulihkan, daftar lindung.\nv0.3: jaringan &amp; tampilan — DNS Pribadi, penghemat data, pemindaian Wi-Fi, font, refresh rate, kepadatan/ukuran layar.\nv0.4: profil per aplikasi Mode Game / Mode Tidur.\nv0.5: ekspor Log ke berkas dan tile Quick Settings.\nv0.6: tab Rahasia — kunci pengaturan dan menu tersembunyi.\nv0.7: tab Terminal — konsol shell lewat Shizuku.\nv0.8: pengaman diperkuat, cadangan berkas, ukuran aplikasi, kompilasi profil kecepatan, diagnosis baterai, pulihkan massal.\nv0.9: tampilan premium, navbar kapsul melayang, ikon vektor.\nv0.9.1: tema tunggal Kuning Dirapikan.\nv1.0.0: Bahasa Indonesia dan English, aksi aplikasi massal, jurnal urungkan, pembatasan per aplikasi, pengingat sesudah restart, cek update manual, dan pemeriksa APK unduhan.\nv1.0.3: perbaikan sambungan Shizuku — satu percobaan bind bersih, tanpa percobaan beruntun.\nv1.0.4: fallback proses langsung bila service shell Shizuku tidak bisa start.</string>
+    <string name="app_v0_1_fondasi_shizuku_22402d">v0.1: fondasi Shizuku, preset, dan Pulihkan Semua.\nv0.2: tab Aplikasi — batasi, bekukan, nonaktifkan, copot aplikasi sistem yang bisa dipulihkan, daftar lindung.\nv0.3: jaringan &amp; tampilan — DNS Pribadi, penghemat data, pemindaian Wi-Fi, font, refresh rate, kepadatan/ukuran layar.\nv0.4: profil per aplikasi Mode Game / Mode Tidur.\nv0.5: ekspor Log ke berkas dan tile Quick Settings.\nv0.6: tab Rahasia — kunci pengaturan dan menu tersembunyi.\nv0.7: tab Terminal — konsol shell lewat Shizuku.\nv0.8: pengaman diperkuat, cadangan berkas, ukuran aplikasi, kompilasi profil kecepatan, diagnosis baterai, pulihkan massal.\nv0.9: tampilan premium, navbar kapsul melayang, ikon vektor.\nv0.9.1: tema tunggal Kuning Dirapikan.\nv1.0.0: Bahasa Indonesia dan English, aksi aplikasi massal, jurnal urungkan, pembatasan per aplikasi, pengingat sesudah restart, cek update manual, dan pemeriksa APK unduhan.\nv1.0.3: perbaikan sambungan Shizuku — satu percobaan bind bersih, tanpa percobaan beruntun.\nv1.0.4: fallback proses langsung bila service shell Shizuku tidak bisa start.\nv1.1.0: upgrade tampilan premium — hierarki lebih jelas, urutan log dan keadaan membingungkan diperbaiki, dialog dan sheet lebih aman, perbaikan font besar dan landscape.</string>
     <string name="app_vivo_iqoo_funtouch_originos_b9b5b6">Vivo / iQOO (Funtouch/OriginOS) — belum teruji di merek ini</string>
     <string name="app_xiaomi_redmi_poco_hyperos_2cde26">Xiaomi / Redmi / POCO (HyperOS/MIUI) — belum teruji di merek ini</string>
     <string name="app_ya_bagikan_8713a5">Ya, Bagikan</string>
@@ -1477,10 +1477,42 @@
     <string name="update_apk_not_apk">Berkas ini bukan APK Android yang terbaca.</string>
     <string name="update_apk_too_big">Berkas ini terlalu besar untuk APK Opt Mobileku, jadi tidak diperiksa.</string>
     <string name="whats_new_title">Baru di v%1$s</string>
-    <string name="whats_new_body">• Perbaikan lanjutan Shizuku yang nyangkut di “Menghubungkan…”: service shell memakai catatan server baru, sambung ulang tidak lagi antre di belakang percobaan macet, dan Beranda menampilkan tahap sambungan terakhir agar kegagalan terlihat persis berhentinya di mana.</string>
+    <string name="whats_new_body">• Tampilan lebih tenang dan premium: hierarki teks lebih jelas, jarak konsisten, fokus dan umpan balik tekan terlihat, saklar sungguhan dengan thumb bergerak.
+• Keadaan membingungkan diperbaiki: kontrol nonaktif tidak lagi tampak aktif, log eksekusi terbaca urutan yang benar, peringatan APK berbahaya dan impor menonjol merah di atas.
+• Lebih nyaman di layar sempit, landscape, font besar, dan saat keyboard terbuka: dialog dan sheet Lainnya bisa digulir, tombol bertumpuk bukan terjepit, hasil pencarian tetap terlihat.
+• Teks Indonesia dan English dirapikan di Beranda, Log, Rahasia, dan Terminal.</string>
     <string name="whats_new_got_it">Mengerti</string>
     <string name="app_hubungkan_service_shell_9d4b17">Hubungkan service shell</string>
     <string name="app_gagal_menghubungkan_ke_shizuku_8b2d41">Gagal menghubungkan ke Shizuku</string>
     <string name="app_izin_sudah_diberikan_tapi_5c7e02">Izin sudah diberikan, tapi service shell gagal dihubungkan: %1$s. Ketuk Segarkan Status untuk mencoba lagi dengan sambungan bersih.</string>
     <string name="app_gagal_menghubungkan_service_shell_1f3a9c">Gagal menghubungkan service shell Shizuku: %1$s</string>
+    <string name="theme_nonaktif">nonaktif</string>
+    <string name="ui_last_stage">Tahap terakhir: %1$s</string>
+    <string name="ui_fallback_chip">Mode proses langsung</string>
+    <string name="ui_connecting">Menghubungkan…</string>
+    <string name="ui_not_installed_short">Belum terpasang</string>
+    <string name="ui_permission_short">Izin belum diberikan</string>
+    <string name="ui_connect_failed">Gagal hubung</string>
+    <string name="ui_not_running_short">Belum jalan</string>
+    <string name="ui_refresh">Segarkan</string>
+    <string name="ui_delete_crash">Hapus log crash</string>
+    <string name="ui_delete_crash_confirm">Hapus log crash tersimpan? Tindakan ini tidak bisa diurungkan.</string>
+    <string name="ui_clear_log_scope">Menghapus log perubahan dan log eksekusi perintah yang tampil di sini. Jurnal urungkan dan log crash tidak ikut terhapus.</string>
+    <string name="ui_terminal_command_label">Perintah shell</string>
+    <string name="ui_terminal_command_hint">mis. settings get global adb_enabled</string>
+    <string name="ui_type_to_confirm">Ketik %1$s untuk konfirmasi</string>
+    <string name="ui_jump_bottom">Lompat ke output terbaru</string>
+    <string name="ui_scanning">Memindai…</string>
+    <string name="ui_loading_apps">Memuat aplikasi…</string>
+    <string name="ui_see_result">Lihat hasil</string>
+    <string name="ui_danger_verdict">Peringatan: APK ini tidak cocok dengan rilis resmi</string>
+    <string name="ui_official_verdict">Cocok dengan penandatangan rilis resmi</string>
+    <string name="ui_import_warning_title">Periksa sebelum impor</string>
+    <string name="ui_value_unchanged">Nilai belum berubah.</string>
+    <string name="ui_empty_value">Nilai kosong. Isi nilai atau batalkan.</string>
+    <string name="ui_stopping">[meminta service menghentikan perintah…]</string>
+    <string name="ui_log_before_save">menyimpan.</string>
+    <string name="ui_log_before_share">membagikan.</string>
+    <string name="ui_log_before_copy">menyalin.</string>
+    <string name="ui_scanned_at"> • dipindai %1$s</string>
 </resources>

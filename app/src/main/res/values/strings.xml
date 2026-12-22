@@ -240,7 +240,7 @@
     <string name="app_tutup_348c43">Close</string>
     <string name="app_tutup_pemberitahuan_766e0a">Dismiss Notice</string>
     <string name="app_tutup_pengingat_ini_9b6f16">Dismiss This Reminder</string>
-    <string name="app_v0_1_fondasi_shizuku_22402d">v0.1: Shizuku foundation, presets, and Restore All.\nv0.2: Apps tab — restrict, freeze, disable, uninstall restorable system apps, protected list.\nv0.3: network &amp; display — Private DNS, Data Saver, Wi-Fi scanning, font, refresh rate, screen density/size.\nv0.4: per-app Game Mode / Sleep Mode profiles.\nv0.5: export Log to a file and the Quick Settings tile.\nv0.6: Hidden tab — settings keys and hidden menus.\nv0.7: Terminal tab — shell console through Shizuku.\nv0.8: stronger safeguards, file backup, app sizes, speed-profile compile, battery diagnosis, bulk restore.\nv0.9: premium look, floating pill navbar, vector icons.\nv0.9.1: the single refined yellow theme.\nv1.0.0: Bahasa Indonesia and English, batch app actions, undo journal, per-app restrictions, restart reminder, manual update check, and a downloaded-APK verifier.\nv1.0.3: Shizuku connection fix — single clean bind attempt, no repeated attempts.\nv1.0.4: direct-process fallback when the Shizuku shell service cannot start.</string>
+    <string name="app_v0_1_fondasi_shizuku_22402d">v0.1: Shizuku foundation, presets, and Restore All.\nv0.2: Apps tab — restrict, freeze, disable, uninstall restorable system apps, protected list.\nv0.3: network &amp; display — Private DNS, Data Saver, Wi-Fi scanning, font, refresh rate, screen density/size.\nv0.4: per-app Game Mode / Sleep Mode profiles.\nv0.5: export Log to a file and the Quick Settings tile.\nv0.6: Hidden tab — settings keys and hidden menus.\nv0.7: Terminal tab — shell console through Shizuku.\nv0.8: stronger safeguards, file backup, app sizes, speed-profile compile, battery diagnosis, bulk restore.\nv0.9: premium look, floating pill navbar, vector icons.\nv0.9.1: the single refined yellow theme.\nv1.0.0: Bahasa Indonesia and English, batch app actions, undo journal, per-app restrictions, restart reminder, manual update check, and a downloaded-APK verifier.\nv1.0.3: Shizuku connection fix — single clean bind attempt, no repeated attempts.\nv1.0.4: direct-process fallback when the Shizuku shell service cannot start.\nv1.1.0: premium display upgrade — clearer hierarchy, fixed log order and confusing states, safer dialogs and sheets, large-font and landscape fixes.</string>
     <string name="app_vivo_iqoo_funtouch_originos_b9b5b6">Vivo / iQOO (Funtouch/OriginOS) — not tested on this brand yet</string>
     <string name="app_xiaomi_redmi_poco_hyperos_2cde26">Xiaomi / Redmi / POCO (HyperOS/MIUI) — not tested on this brand yet</string>
     <string name="app_ya_bagikan_8713a5">Yes, Share</string>
@@ -1483,10 +1483,42 @@
     <string name="update_apk_not_apk">This file is not a readable Android APK.</string>
     <string name="update_apk_too_big">This file is too large to be an Opt Mobileku APK, so it was not checked.</string>
     <string name="whats_new_title">What\'s New in v%1$s</string>
-    <string name="whats_new_body">• Another fix for Shizuku staying on “Connecting…”: the shell service now uses a fresh server record, reconnecting no longer queues behind a stuck attempt, and the home screen shows the last connection stage so any failure is visible exactly where it stops.</string>
+    <string name="whats_new_body">• A calmer, more premium look: clearer type hierarchy, consistent spacing, visible focus and press feedback, and a real switch with a moving thumb.
+• Fixed confusing states: disabled controls no longer look active, the execution log now reads in the right order, and dangerous APK or import warnings stand out in red at the top.
+• Easier on small screens, landscape, large fonts, and with the keyboard open: dialogs and the More sheet scroll, buttons stack instead of squeezing, and search results stay visible.
+• English and Indonesian text cleaned up across the home, log, secret, and terminal screens.</string>
     <string name="whats_new_got_it">Got It</string>
     <string name="app_hubungkan_service_shell_9d4b17">Connect the shell service</string>
     <string name="app_gagal_menghubungkan_ke_shizuku_8b2d41">Could not connect to Shizuku</string>
     <string name="app_izin_sudah_diberikan_tapi_5c7e02">Permission is already granted, but the shell service could not be connected: %1$s. Tap Refresh Status to try again with a clean reconnect.</string>
     <string name="app_gagal_menghubungkan_service_shell_1f3a9c">Failed to connect the Shizuku shell service: %1$s</string>
+    <string name="theme_nonaktif">inactive</string>
+    <string name="ui_last_stage">Last stage: %1$s</string>
+    <string name="ui_fallback_chip">Direct-process mode</string>
+    <string name="ui_connecting">Connecting…</string>
+    <string name="ui_not_installed_short">Not installed</string>
+    <string name="ui_permission_short">Permission needed</string>
+    <string name="ui_connect_failed">Connection failed</string>
+    <string name="ui_not_running_short">Not running</string>
+    <string name="ui_refresh">Refresh</string>
+    <string name="ui_delete_crash">Delete crash log</string>
+    <string name="ui_delete_crash_confirm">Delete the saved crash log? This cannot be undone.</string>
+    <string name="ui_clear_log_scope">Clears the change log and command execution log shown here. The undo journal and crash log are not cleared by this action.</string>
+    <string name="ui_terminal_command_label">Shell command</string>
+    <string name="ui_terminal_command_hint">e.g. settings get global adb_enabled</string>
+    <string name="ui_type_to_confirm">Type %1$s to confirm</string>
+    <string name="ui_jump_bottom">Jump to latest output</string>
+    <string name="ui_scanning">Scanning…</string>
+    <string name="ui_loading_apps">Loading apps…</string>
+    <string name="ui_see_result">See result</string>
+    <string name="ui_danger_verdict">Warning: this APK does not match the official release</string>
+    <string name="ui_official_verdict">Matches the official release signer</string>
+    <string name="ui_import_warning_title">Review before importing</string>
+    <string name="ui_value_unchanged">The value has not changed yet.</string>
+    <string name="ui_empty_value">The value is empty. Enter a value or cancel.</string>
+    <string name="ui_stopping">[asking the service to stop the command…]</string>
+    <string name="ui_log_before_save">saving.</string>
+    <string name="ui_log_before_share">sharing.</string>
+    <string name="ui_log_before_copy">copying.</string>
+    <string name="ui_scanned_at"> • scanned %1$s</string>
 </resources>

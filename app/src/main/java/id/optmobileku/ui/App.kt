@@ -160,7 +160,7 @@ private data class LocalState(
     val bootPending: Boolean,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OptMobilekuApp() {
     val context = LocalContext.current
@@ -176,7 +176,7 @@ fun OptMobilekuApp() {
         var copiedWhat by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(copiedWhat) {
             if (copiedWhat != null) {
-                delay(2500)
+                delay(5000)
                 copiedWhat = null
             }
         }
@@ -185,7 +185,7 @@ fun OptMobilekuApp() {
                 copiedWhat = what
             }
         }
-        val sheetState = rememberModalBottomSheetState()
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var shizukuState by remember { mutableStateOf(ShizukuCtl.state(context)) }
         // Sebab kegagalan bind terakhir, ditampilkan di hero — bukan
         // ditelan seperti v1.0.0 ("Connecting…" selamanya).
@@ -385,6 +385,9 @@ fun OptMobilekuApp() {
         BackHandler(enabled = tab != Tab.Beranda && !showMore) {
             if (cameFromMore && tab !in listOf(Tab.Beranda, Tab.Optimasi, Tab.Aplikasi)) {
                 showMore = true
+                // Back berikutnya menutup sheet lalu ke Beranda,
+                // bukan berputar membuka sheet lagi.
+                cameFromMore = false
             } else {
                 cameFromMore = false
                 tab = Tab.Beranda
@@ -415,7 +418,7 @@ fun OptMobilekuApp() {
                 text = {
                     Text(
                         L10n.s(R.string.whats_new_body),
-                        fontSize = 13.sp, lineHeight = 19.sp,
+                        fontSize = OptType.body, lineHeight = 19.sp,
                     )
                 },
                 confirmButton = {
@@ -457,9 +460,9 @@ fun OptMobilekuApp() {
                 Box(
                     Modifier
                         .size(if (compactHeader) 32.dp else 40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(OptRadius.iconBox))
                         .background(OptYellow)
-                        .border(1.5.dp, LineStrong, RoundedCornerShape(12.dp))
+                        .border(1.5.dp, LineStrong, RoundedCornerShape(OptRadius.iconBox))
                         .clearAndSetSemantics { },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -470,40 +473,62 @@ fun OptMobilekuApp() {
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(OptSpace.md))
                 Text(
                     L10n.s(R.string.app_opt_mobileku_b66504),
-                    fontSize = 20.sp,
+                    fontSize = OptType.headline,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.2).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(OptSpace.md))
                 val shizukuReady = shizukuState == ShizukuCtl.State.READY
+                val headerLabel = when (shizukuState) {
+                    ShizukuCtl.State.READY -> L10n.s(R.string.app_siap_2aa0db)
+                    ShizukuCtl.State.NOT_INSTALLED -> L10n.s(R.string.ui_not_installed_short)
+                    ShizukuCtl.State.NOT_RUNNING -> L10n.s(R.string.ui_not_running_short)
+                    ShizukuCtl.State.DENIED -> L10n.s(R.string.ui_permission_short)
+                    ShizukuCtl.State.NOT_BOUND ->
+                        if (bindError != null) L10n.s(R.string.ui_connect_failed)
+                        else L10n.s(R.string.ui_connecting)
+                }
                 Row(
                     Modifier
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(CardSurface)
-                        .border(1.5.dp, LineStrong, RoundedCornerShape(99.dp))
+                        .clip(RoundedCornerShape(OptRadius.chip))
+                        .background(
+                            when {
+                                shizukuReady -> SuccessFill
+                                shizukuState == ShizukuCtl.State.NOT_BOUND && bindError == null -> WarnFill
+                                else -> CardSurface
+                            },
+                        )
+                        .border(1.5.dp, LineStrong, RoundedCornerShape(OptRadius.chip))
                         .semantics(mergeDescendants = true) {
-                            contentDescription = if (shizukuReady) {
-                                L10n.s(R.string.app_status_shizuku_siap_ketuk_305fd7)
-                            } else {
-                                L10n.s(R.string.app_status_shizuku_belum_jalan_d07252)
-                            }
+                            contentDescription = headerLabel
                         }
-                        .clickable(role = Role.Button) { tab = Tab.Beranda }
+                        .clickable(role = Role.Button) { cameFromMore = false; tab = Tab.Beranda }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StatusDot(shizukuReady, size = 10.dp)
-                    Spacer(Modifier.width(8.dp))
+                    if (shizukuState == ShizukuCtl.State.NOT_BOUND && bindError == null) {
+                        NeoSpinner(size = 14.dp)
+                    } else {
+                        StatusDot(
+                            when (shizukuState) {
+                                ShizukuCtl.State.READY -> true
+                                ShizukuCtl.State.DENIED -> null
+                                else -> false
+                            },
+                            size = 10.dp,
+                        )
+                    }
+                    Spacer(Modifier.width(OptSpace.sm))
                     Text(
-                        if (shizukuReady) L10n.s(R.string.app_siap_2aa0db) else L10n.s(R.string.app_belum_jalan_748b69),
-                        fontSize = 12.5.sp,
+                        headerLabel,
+                        fontSize = OptType.secondary,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -563,7 +588,7 @@ fun OptMobilekuApp() {
                             onRequestPermission = { ShizukuCtl.requestPermission() },
                             onInstallShizuku = { ShizukuCtl.openInStore(context) },
                             onOpenShizuku = { ShizukuCtl.openShizukuApp(context) },
-                            onGoInfo = { tab = Tab.Info },
+                            onGoInfo = { cameFromMore = false; tab = Tab.Info },
                             onPreset = { preset ->
                                 doAction(L10n.s(R.string.opt_preset_0f7267, preset.label)) {
                                     Optimizer.applyPreset(context, preset)
@@ -584,13 +609,14 @@ fun OptMobilekuApp() {
                                     reloadLocal()
                                 }
                             },
-                            onGoApps = { tab = Tab.Aplikasi },
+                            onGoApps = { cameFromMore = false; tab = Tab.Aplikasi },
                         )
                         Tab.Optimasi -> OptimasiTab(
                             scrollState = optimasiScroll,
                             ready = shizukuState == ShizukuCtl.State.READY,
                             current = current,
                             busy = busy,
+                            otherBusy = netBusy,
                             results = results,
                             onAnim = { scale ->
                                 doAction(L10n.s(R.string.opt_skala_animasi_b8cea8)) {
@@ -689,6 +715,12 @@ fun OptMobilekuApp() {
                                 }
                             },
                             hasCrash = hasCrash,
+                            onDeleteCrash = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { CrashLogger.clear(context) }
+                                    reloadLocal()
+                                }
+                            },
                         )
                         Tab.Info -> InfoTab(
                             ready = shizukuState == ShizukuCtl.State.READY,
@@ -704,7 +736,7 @@ fun OptMobilekuApp() {
                             onOpenShizuku = { ShizukuCtl.openShizukuApp(context) },
                         )
                     }
-                    if (scrollState != null) Spacer(Modifier.height(16.dp))
+                    if (scrollState != null) Spacer(Modifier.height(OptSpace.lg))
                 }
             }
 
@@ -724,7 +756,7 @@ fun OptMobilekuApp() {
             }
             LaunchedEffect(results, stripBusy) {
                 if (stripBusy == null && results.isNotEmpty() && failCount == 0) {
-                    delay(8000)
+                    delay(15000)
                     stripDismissedFor = results
                 }
             }
@@ -736,9 +768,9 @@ fun OptMobilekuApp() {
                         .widthIn(max = contentMaxWidth)
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(OptRadius.control))
                         .background(SuccessFill)
-                        .border(1.5.dp, LineStrong, RoundedCornerShape(16.dp))
+                        .border(1.5.dp, LineStrong, RoundedCornerShape(OptRadius.control))
                         .liveResults()
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -747,10 +779,10 @@ fun OptMobilekuApp() {
                         OptIcons.Check, contentDescription = null, tint = Ink,
                         modifier = Modifier.size(18.dp).clearAndSetSemantics { },
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(OptSpace.sm))
                     Text(
                         L10n.s(R.string.app_tersalin_c2c5c6, copiedWhat),
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        fontSize = OptType.body, fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -760,7 +792,7 @@ fun OptMobilekuApp() {
                         .widthIn(max = contentMaxWidth)
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(OptRadius.control))
                         .background(
                             when {
                                 stripBusy != null -> OptBlue
@@ -768,8 +800,8 @@ fun OptMobilekuApp() {
                                 else -> SuccessFill
                             }
                         )
-                        .border(1.5.dp, LineStrong, RoundedCornerShape(16.dp))
-                        .liveResults()
+                        .border(1.5.dp, LineStrong, RoundedCornerShape(OptRadius.control))
+                        .heightIn(min = 56.dp)
                         .then(
                             if (stripBusy == null) {
                                 Modifier.clickable(role = Role.Button) {
@@ -784,7 +816,11 @@ fun OptMobilekuApp() {
                                         berandaScroll
                                     }
                                     scope.launch {
-                                        target.animateScrollTo(target.maxValue)
+                                        if (tab == Tab.Optimasi) {
+                                            target.animateScrollTo(0)
+                                        } else {
+                                            target.animateScrollTo(target.maxValue)
+                                        }
                                     }
                                 }
                             } else {
@@ -796,7 +832,7 @@ fun OptMobilekuApp() {
                 ) {
                     if (stripBusy != null) {
                         NeoSpinner()
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(OptSpace.sm))
                     }
                     Text(
                         if (stripBusy != null) {
@@ -804,13 +840,13 @@ fun OptMobilekuApp() {
                         } else {
                             L10n.s(R.string.app_hasil_terakhir_berhasil_gagal_656c5d, okCount, failCount)
                         },
-                        fontSize = 12.5.sp,
+                        fontSize = OptType.secondary,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).liveResults(),
                     )
                     if (stripBusy == null && failCount > 0 && tab != Tab.Log) {
                         TextButton(
-                            onClick = { tab = Tab.Log },
+                            onClick = { cameFromMore = false; tab = Tab.Log },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(L10n.s(R.string.app_lihat_log_d9a5a5), fontWeight = FontWeight.Bold) }
                     }
@@ -862,12 +898,12 @@ fun OptMobilekuApp() {
             ) {
                 Column(
                     Modifier
-                        .navigationBarsPadding()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 16.dp)
                 ) {
                     NeoSectionTitle(L10n.s(R.string.app_lainnya_adc48f))
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(OptSpace.md))
                     val moreTabs = listOf(
                         Triple(Tab.Rahasia, OptIcons.EyeOff, L10n.s(R.string.app_kunci_menu_tersembunyi_9fa46b)),
                         Triple(
@@ -887,15 +923,16 @@ fun OptMobilekuApp() {
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 64.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(OptRadius.control))
                                 .background(if (active) SelectedFill else NeutralFill)
                                 .border(
                                     if (active) 1.5.dp else 1.dp,
                                     if (active) LineStrong else Ink.copy(alpha = 0.12f),
-                                    RoundedCornerShape(16.dp),
+                                    RoundedCornerShape(OptRadius.control),
                                 )
                                 .semantics(mergeDescendants = true) {
-                                    contentDescription = L10n.s(R.string.app_tab_56e7b8, t.label, desc, if (active) L10n.s(R.string.misc_sedang_dibuka_a908fe) else "")
+                                    contentDescription = L10n.s(R.string.app_tab_56e7b8, t.label, desc, if (active) L10n.s(R.string.misc_sedang_dibuka_a908fe) else "") +
+                                        if (t == Tab.Log && hasCrash) ". " + L10n.s(R.string.app_ada_log_crash_terakhir_39c6f2) else ""
                                 }
                                 .selectable(selected = active, role = Role.Tab) {
                                     tab = t
@@ -908,9 +945,9 @@ fun OptMobilekuApp() {
                             Box(
                                 Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(OptRadius.iconBox))
                                     .background(if (active) OptYellow else Paper)
-                                    .border(1.5.dp, LineStrong, RoundedCornerShape(12.dp))
+                                    .border(1.5.dp, LineStrong, RoundedCornerShape(OptRadius.iconBox))
                                     .clearAndSetSemantics { },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -921,20 +958,20 @@ fun OptMobilekuApp() {
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(OptSpace.md))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     t.label,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
+                                    fontSize = OptType.title,
                                     lineHeight = 20.sp,
                                 )
-                                Text(desc, color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp)
+                                Text(desc, color = Muted, fontSize = OptType.secondary, lineHeight = 16.sp)
                                 if (t == Tab.Log && hasCrash) {
                                     Text(
                                         L10n.s(R.string.app_ada_log_crash_terakhir_39c6f2),
                                         color = ErrorText,
-                                        fontSize = 12.5.sp,
+                                        fontSize = OptType.secondary,
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
@@ -948,20 +985,23 @@ fun OptMobilekuApp() {
                                     .clearAndSetSemantics { },
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(OptSpace.sm))
                     }
                     // Pemilih bahasa (v1.0.0): sistem/Indonesia/English,
                     // persisten, berlaku lewat recreate() tanpa reinstall.
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(OptSpace.sm))
                     NeoSectionTitle(L10n.s(R.string.language_title))
                     Spacer(Modifier.height(6.dp))
                     Text(
                         L10n.s(R.string.language_desc),
-                        color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
+                        color = Muted, fontSize = OptType.secondary, lineHeight = 16.sp,
                     )
                     Spacer(Modifier.height(10.dp))
                     val currentLanguage = LanguagePref.get(context)
-                    NeoChipScrollRow(fadeColor = CardSurface) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         listOf(
                             AppLanguage.SYSTEM to R.string.language_system,
                             AppLanguage.INDONESIAN to R.string.language_indonesian,
@@ -972,6 +1012,7 @@ fun OptMobilekuApp() {
                                 selected = currentLanguage == language,
                             ) {
                                 if (currentLanguage != language) {
+                                    showMore = false
                                     LanguagePref.set(context, language)
                                     L10n.init(context)
                                     PresetTileService.requestRefresh(context)
@@ -1109,7 +1150,7 @@ private fun PremiumNavBar(
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .height(68.dp)
+                .heightIn(min = if (fontScale >= 1.3f) 84.dp else 68.dp)
                 .then(
                     if (p.hardShadow) {
                         Modifier
@@ -1145,8 +1186,8 @@ private fun PremiumNavBar(
                 Modifier
                     .offset(x = pillOffset + 2.dp, y = 8.dp)
                     .width(cellWidth - 4.dp)
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .height(if (fontScale >= 1.3f) 68.dp else 52.dp)
+                    .clip(RoundedCornerShape(OptRadius.control))
                     .background(p.navPill)
                     .clearAndSetSemantics { }
             )
@@ -1160,9 +1201,9 @@ private fun PremiumNavBar(
                         label = tujuan.label,
                         icon = if (tab == tujuan) activeIcon else icon,
                         selected = tab == tujuan,
-                        showLabel = fontScale < 1.3f || tab == tujuan,
+                        showLabel = true,
                         contentDescription = L10n.s(R.string.app_tab_7ef224, tujuan.label),
-                        badge = false,
+                        badge = false, badgeDanger = false,
                         modifier = Modifier.weight(1f),
                     ) { onSelect(tujuan) }
                 }
@@ -1170,7 +1211,7 @@ private fun PremiumNavBar(
                     label = if (inMore) tab.label else L10n.s(R.string.app_lainnya_3872e7),
                     icon = OptIcons.More,
                     selected = inMore,
-                    showLabel = fontScale < 1.3f || inMore,
+                    showLabel = true,
                     contentDescription = (if (inMore) {
                         L10n.s(R.string.app_tab_lainnya_saat_ini_7a305f, tab.label)
                     } else {
@@ -1179,9 +1220,14 @@ private fun PremiumNavBar(
                         L10n.s(R.string.app_perintah_terminal_sedang_berjalan_ccd718)
                     } else {
                         ""
+                    } + if (hasCrash && tab != Tab.Log) {
+                        ". " + L10n.s(R.string.app_ada_log_crash_terakhir_39c6f2)
+                    } else {
+                        ""
                     },
                     badge = (hasCrash && tab != Tab.Log) ||
                         (terminalRunning && tab != Tab.Terminal),
+                    badgeDanger = hasCrash && tab != Tab.Log,
                     modifier = Modifier.weight(1f),
                 ) { onMore() }
             }
@@ -1197,6 +1243,7 @@ private fun NavCell(
     showLabel: Boolean,
     contentDescription: String,
     badge: Boolean,
+    badgeDanger: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -1205,7 +1252,7 @@ private fun NavCell(
     Box(
         modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(OptRadius.control))
             .semantics(mergeDescendants = true) {
                 this.contentDescription = contentDescription
             }
@@ -1230,12 +1277,13 @@ private fun NavCell(
                 Text(
                     label,
                     color = fg,
-                    fontSize = 11.5.sp,
+                    fontSize = OptType.caption,
                     lineHeight = 15.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     letterSpacing = 0.2.sp,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
         }
@@ -1246,8 +1294,8 @@ private fun NavCell(
                     .padding(top = 6.dp, end = 10.dp)
                     .size(10.dp)
                     .clip(CircleShape)
-                    .background(OptRed)
-                    .border(1.5.dp, p.navSurface, CircleShape)
+                    .background(if (badgeDanger) OptRed else OptYellow)
+                    .border(1.5.dp, p.ink, CircleShape)
                     .clearAndSetSemantics { }
             )
         }
@@ -1328,14 +1376,12 @@ private fun BerandaTab(
             // selamanya seperti v1.0.0.
             Triple(
                 false, L10n.s(R.string.app_gagal_menghubungkan_ke_shizuku_8b2d41),
-                L10n.s(R.string.app_izin_sudah_diberikan_tapi_5c7e02, bindError) +
-                    "\nTahap terakhir: " + bindStage,
+                L10n.s(R.string.app_izin_sudah_diberikan_tapi_5c7e02, bindError),
             )
         } else {
             Triple(
                 null, L10n.s(R.string.app_menghubungkan_ke_shizuku_043d59),
-                L10n.s(R.string.app_sedang_menyambungkan_service_shell_185a7c) +
-                    "\nTahap terakhir: " + bindStage,
+                L10n.s(R.string.app_sedang_menyambungkan_service_shell_185a7c),
             )
         }
     }
@@ -1345,24 +1391,45 @@ private fun BerandaTab(
     // siap hijau muda + centang, belum siap kuning muda + peringatan.
     NeoCard(fill = if (ready) SuccessFill else WarnFill, emphasis = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                if (ready) OptIcons.Check else OptIcons.Warning,
-                contentDescription = null,
-                tint = Ink,
-                modifier = Modifier.size(22.dp).clearAndSetSemantics { },
-            )
-            Spacer(Modifier.width(8.dp))
-            StatusDot(dotOn)
-            Spacer(Modifier.width(8.dp))
+            if (shizukuState == ShizukuCtl.State.NOT_BOUND && bindError == null) {
+                NeoSpinner(size = 22.dp)
+            } else {
+                Icon(
+                    if (ready) OptIcons.Check else OptIcons.Warning,
+                    contentDescription = null,
+                    tint = Ink,
+                    modifier = Modifier.size(22.dp).clearAndSetSemantics { },
+                )
+            }
+            Spacer(Modifier.width(OptSpace.sm))
             Text(
-                title, fontWeight = FontWeight.Bold, fontSize = 17.sp,
-                lineHeight = 22.sp, modifier = Modifier.weight(1f),
+                title, fontWeight = FontWeight.Bold, fontSize = OptType.titleLarge,
+                lineHeight = 22.sp,
+                modifier = Modifier.weight(1f).liveResults(),
             )
+            if (ready) {
+                NeoChip(
+                    label = L10n.s(R.string.ui_refresh),
+                    selected = null,
+                ) { onRefreshShizuku() }
+            }
+        }
+        if (ready && ShizukuCtl.mode == ShizukuCtl.Mode.FALLBACK) {
+            Spacer(Modifier.height(OptSpace.sm))
+            NeoStatusChip(L10n.s(R.string.ui_fallback_chip), fill = WarnFill)
         }
         Text(
-            desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp,
+            desc, color = Muted, fontSize = OptType.body, lineHeight = 18.sp,
             modifier = Modifier.padding(top = 8.dp),
         )
+        if (shizukuState == ShizukuCtl.State.NOT_BOUND) {
+            Text(
+                L10n.s(R.string.ui_last_stage, bindStage),
+                color = Muted, fontSize = OptType.caption, lineHeight = 15.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
         if (!ready) {
             // Ceklis onboarding 4 langkah: kemajuan terbaca dari status
             // Shizuku sendiri, berubah sendiri lewat listener binder.
@@ -1375,7 +1442,7 @@ private fun BerandaTab(
                 ShizukuCtl.State.DENIED -> 2
                 else -> 3
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(OptSpace.md))
             listOf(
                 L10n.s(R.string.app_pasang_aplikasi_shizuku_662454),
                 L10n.s(R.string.app_jalankan_shizuku_debugging_nirkabel_091c1b),
@@ -1408,19 +1475,19 @@ private fun BerandaTab(
                             )
                         } else {
                             Text(
-                                "${i + 1}", fontSize = 12.5.sp,
+                                "${i + 1}", fontSize = OptType.secondary,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(OptSpace.sm))
                     Text(
                         step + when {
                             i < stepDone -> L10n.s(R.string.app_selesai_dca4ab)
                             i == stepDone -> L10n.s(R.string.app_langkah_ini_1c822a)
                             else -> ""
                         },
-                        fontSize = 13.sp, lineHeight = 18.sp,
+                        fontSize = OptType.body, lineHeight = 18.sp,
                         fontWeight = if (i == stepDone) {
                             FontWeight.SemiBold
                         } else {
@@ -1434,12 +1501,12 @@ private fun BerandaTab(
         if (openShizukuFailed) {
             Text(
                 L10n.s(R.string.app_aplikasi_shizuku_tidak_bisa_0c2fe0),
-                color = ErrorText, fontSize = 13.sp, lineHeight = 18.sp,
+                color = ErrorText, fontSize = OptType.body, lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 8.dp).liveResults(),
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
         when (shizukuState) {
             ShizukuCtl.State.NOT_INSTALLED ->
                 NeoButton(L10n.s(R.string.app_pasang_shizuku_e15bcc), fill = OptYellow) { onInstallShizuku() }
@@ -1447,20 +1514,25 @@ private fun BerandaTab(
                 NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = OptYellow) {
                     openShizukuFailed = !onOpenShizuku()
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(OptSpace.sm))
                 NeoButton(L10n.s(R.string.app_lihat_panduan_b6ccbd), fill = CardSurface) { onGoInfo() }
             }
             ShizukuCtl.State.DENIED -> {
                 NeoButton(L10n.s(R.string.app_minta_izin_shizuku_48ce9f), fill = OptYellow) { onRequestPermission() }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(OptSpace.sm))
                 NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = CardSurface) {
                     openShizukuFailed = !onOpenShizuku()
                 }
             }
-            else -> NeoButton(L10n.s(R.string.app_segarkan_status_7ee6d5), fill = CardSurface) { onRefreshShizuku() }
+            ShizukuCtl.State.NOT_BOUND -> NeoButton(
+                L10n.s(R.string.app_segarkan_status_7ee6d5),
+                fill = if (bindError != null) OptYellow else CardSurface,
+                busy = bindError == null,
+            ) { onRefreshShizuku() }
+            ShizukuCtl.State.READY -> Unit
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
 
     // Pemberitahuan integritas snapshot (korup terkarantina / pulih dari .bak):
     // tetap mengganggu tepat di bawah hero, memang harus terlihat.
@@ -1469,14 +1541,14 @@ private fun BerandaTab(
             Text(
                 if (snapshotNotice.blocked) L10n.s(R.string.app_snapshot_rusak_perubahan_diblokir_bfb8bb)
                 else L10n.s(R.string.app_snapshot_dipulihkan_dari_cadangan_f28b65),
-                fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold, fontSize = OptType.title,
             )
             Text(
                 snapshotNotice.text,
-                color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(OptSpace.md))
             if (snapshotNotice.blocked) {
                 NeoButton(L10n.s(R.string.app_mulai_snapshot_baru_3cc6ee), fill = OptRed) {
                     onStartNewSnapshot()
@@ -1485,7 +1557,7 @@ private fun BerandaTab(
                 NeoButton(L10n.s(R.string.app_tutup_pemberitahuan_766e0a), fill = CardSurface) { onDismissSnapshotNotice() }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
     }
 
     // Tawaran terapkan ulang sesudah restart: hanya pengingat +
@@ -1495,7 +1567,7 @@ private fun BerandaTab(
         NeoCard(fill = OptBlue, emphasis = true) {
             Text(
                 L10n.s(R.string.app_hp_baru_restart_c0fe7f),
-                fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold, fontSize = OptType.title,
             )
             Text(
                 if (ready) {
@@ -1503,16 +1575,16 @@ private fun BerandaTab(
                 } else {
                     L10n.s(R.string.app_shizuku_tanpa_root_mati_e31632)
                 },
-                color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(OptSpace.md))
             NeoButton(
                 L10n.s(R.string.app_terapkan_ulang_preset_profil_de8898),
                 fill = OptYellow,
                 enabled = ready && busy == null,
             ) { onReapplyBoot() }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(OptSpace.sm))
             NeoButton(
                 L10n.s(R.string.app_tutup_pengingat_ini_9b6f16),
                 fill = CardSurface,
@@ -1520,24 +1592,24 @@ private fun BerandaTab(
             ) { onDismissBoot() }
             Text(
                 L10n.s(R.string.app_pengingat_sesudah_restart_bisa_d59f75),
-                color = Muted, fontSize = 12.5.sp,
+                color = Muted, fontSize = OptType.secondary,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
     }
 
     // Perangkat turun kelas: satu kartu ringkas + chip status saat ini.
     // StatFs/baterai dibaca sekali per masuk Beranda, bukan tiap recomposition.
     val deviceInfoText = remember(context) { deviceInfo(context) }
     NeoCard {
-        Text(deviceTitle(), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(deviceTitle(), fontWeight = FontWeight.Bold, fontSize = OptType.title)
         Text(
-            deviceInfoText, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            deviceInfoText, color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
         if (current != null) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(OptSpace.md))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1554,28 +1626,29 @@ private fun BerandaTab(
             }
         } else if (ready) {
             Text(
-                L10n.s(R.string.app_membaca_pengaturan_saat_ini_13ee86), color = Muted, fontSize = 12.5.sp,
+                L10n.s(R.string.app_membaca_pengaturan_saat_ini_13ee86), color = Muted, fontSize = OptType.secondary,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(OptSpace.xl))
 
     NeoSectionTitle(L10n.s(R.string.app_preset_e02d65))
     Text(
         L10n.s(R.string.app_preset_aktif_276e45, presetLabel),
-        color = Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+        color = Muted, fontSize = OptType.secondary, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
     )
     // Ketuk preset membuka pratinjau isi perubahan dulu; preset yang
     // sudah aktif tetap satu ketuk untuk menerapkan ulang.
     var pendingPreset by remember { mutableStateOf<Optimizer.Preset?>(null) }
     fun presetClicked(preset: Optimizer.Preset) {
-        if (presetState == preset.state) onPreset(preset)
-        else pendingPreset = preset
+        // Preset aktif pun lewat pratinjau: tidak menerapkan ulang
+        // diam-diam hanya karena ketukan tidak sengaja.
+        pendingPreset = preset
     }
     // Font-scale besar: 3 kolom preset rawan label terpotong,
     // jadi bertumpuk satu kolom penuh.
-    if (LocalDensity.current.fontScale >= 1.3f) {
+    if (LocalDensity.current.fontScale >= 1.15f || LocalConfiguration.current.screenWidthDp < 380) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PresetButton(
                 L10n.s(R.string.app_hemat_dad4fb), OptIcons.Battery, Modifier.fillMaxWidth(), ready && busy == null,
@@ -1620,7 +1693,7 @@ private fun BerandaTab(
             text = {
                 Column {
                     Text(L10n.s(R.string.app_perubahan_yang_akan_diterapkan_4ecbef))
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(OptSpace.sm))
                     PresetPreviewRow(
                         L10n.s(R.string.opt_skala_animasi_b8cea8),
                         current?.animationScale?.let { "${it}x" } ?: L10n.s(R.string.app_belum_terbaca_475067),
@@ -1640,14 +1713,14 @@ private fun BerandaTab(
                     } else {
                         Text(
                             L10n.s(R.string.app_baterai_adaptif_dilewati_butuh_869172),
-                            color = Muted, fontSize = 13.sp,
+                            color = Muted, fontSize = OptType.body,
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(OptSpace.sm))
                     Text(
                         L10n.s(R.string.app_nilai_asal_dicatat_otomatis_7f7c4a),
-                        color = Muted, fontSize = 13.sp, lineHeight = 18.sp,
+                        color = Muted, fontSize = OptType.body, lineHeight = 18.sp,
                     )
                 }
             },
@@ -1668,11 +1741,11 @@ private fun BerandaTab(
     if (!ready) {
         Text(
             L10n.s(R.string.app_preset_bisa_dijalankan_setelah_64b0a3),
-            color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
+            color = Muted, fontSize = OptType.secondary, lineHeight = 16.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
     }
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(OptSpace.xl))
 
     // Jalan pulang terjangkau: tepat sesudah preset, sebelum rincian hasil.
     NeoButton(
@@ -1688,11 +1761,11 @@ private fun BerandaTab(
             } else {
                 L10n.s(R.string.app_pulihkan_butuh_shizuku_siap_9de283)
             },
-            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
 
     ResultsCard(busy = busy, results = results, announce = false)
 
@@ -1711,24 +1784,24 @@ private fun BerandaTab(
         NeoCard {
             Text(
                 L10n.s(R.string.app_diagnosis_baca_saja_tidak_f3fd74),
-                color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
             )
             val diag = diagnosis
             if (diag != null) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(OptSpace.sm))
                 Text(
                     diag.lines.joinToString("\n") { "${it.first}: ${it.second}" },
-                    fontSize = 13.sp, lineHeight = 18.sp,
+                    fontSize = OptType.body, lineHeight = 18.sp,
                 )
                 if (!diag.dozeReadable) {
                     Text(
                         L10n.s(R.string.app_bagian_doze_butuh_shizuku_626dad),
-                        color = Muted, fontSize = 12.5.sp,
+                        color = Muted, fontSize = OptType.secondary,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(OptSpace.md))
             NeoButton(
                 text = when {
                     diagBusy -> L10n.s(R.string.app_memuat_diagnosis_6a8a59)
@@ -1746,7 +1819,7 @@ private fun BerandaTab(
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
 
     // Laporan kesehatan baca-saja (v1.0.0): wakelock/alarm/job
     // teratas per aplikasi. Dimuat atas ketukan, pola dumpsys tidak
@@ -1762,37 +1835,37 @@ private fun BerandaTab(
         NeoCard {
             Text(
                 L10n.s(R.string.app_baca_saja_siapa_menahan_409e1f),
-                color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
             )
             val report = health
             if (report != null && !report.shizukuReady) {
                 Text(
                     L10n.s(R.string.app_shizuku_belum_siap_laporan_466c20),
-                    color = ErrorText, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    color = ErrorText, fontSize = OptType.secondary, lineHeight = 17.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
             report?.sections?.forEach { section ->
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(OptSpace.lg))
                 NeoDivider()
-                Spacer(Modifier.height(16.dp))
-                Text(section.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Spacer(Modifier.height(OptSpace.lg))
+                Text(section.title, fontWeight = FontWeight.Bold, fontSize = OptType.bodyLarge)
                 Text(
                     section.explanation,
-                    color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 when {
                     !section.readable -> Text(
                         L10n.s(R.string.app_tidak_terbaca_di_hp_d693ac),
-                        color = Muted, fontSize = 12.5.sp,
+                        color = Muted, fontSize = OptType.secondary,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     section.hits.isEmpty() -> Text(
                         section.rawExcerpt
                             ?: L10n.s(R.string.app_tidak_ada_temuan_terbaca_93a81e),
-                        color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                        color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     else -> {
@@ -1800,21 +1873,21 @@ private fun BerandaTab(
                             Text(
                                 "• ${hit.pkg} — ${hit.count}x" +
                                     (hit.example?.let { " ($it)" } ?: ""),
-                                fontSize = 12.5.sp, lineHeight = 17.sp,
+                                fontSize = OptType.secondary, lineHeight = 17.sp,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                         if (section.truncated) {
                             Text(
                                 L10n.s(R.string.app_output_dumpsys_terpotong_batas_f0c57c),
-                                color = Muted, fontSize = 12.5.sp,
+                                color = Muted, fontSize = OptType.secondary,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(OptSpace.md))
             NeoButton(
                 text = when {
                     healthBusy -> L10n.s(R.string.app_memuat_laporan_a3c7e0)
@@ -1830,7 +1903,7 @@ private fun BerandaTab(
                     healthBusy = false
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(OptSpace.sm))
             NeoButton(
                 L10n.s(R.string.app_batasi_aplikasi_di_tab_791af3),
                 fill = CardSurface,
@@ -1851,7 +1924,7 @@ private fun PresetButton(
     onClick: () -> Unit,
 ) {
     val p = LocalOptPalette.current
-    val hard = p.hardShadow && active
+    val hard = p.hardShadow && active && enabled
     Box(
         modifier = modifier.padding(
             end = if (hard) 3.dp else 0.dp,
@@ -1863,7 +1936,7 @@ private fun PresetButton(
                 Modifier
                     .matchParentSize()
                     .offset(x = 3.dp, y = 3.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(OptRadius.control))
                     .background(p.ink)
                     .clearAndSetSemantics { }
             )
@@ -1879,25 +1952,26 @@ private fun PresetButton(
                     } else {
                         Modifier.shadow(
                             elevation = if (active) 4.dp else 2.dp,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(OptRadius.control),
                             clip = false,
                             ambientColor = p.ink.copy(alpha = 0.10f),
                             spotColor = p.ink.copy(alpha = 0.16f),
                         )
                     }
                 )
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(OptRadius.control))
                 .background(
                     when {
-                        active -> p.accent
+                        active && enabled -> p.accent
+                        active -> p.disabledFill
                         enabled -> p.card
                         else -> p.disabledFillSoft
                     }
                 )
                 .border(
-                    if (active) 1.5.dp else p.borderWidth,
-                    if (active) p.lineStrong else p.line,
-                    RoundedCornerShape(16.dp),
+                    if (enabled) 1.5.dp else 1.dp,
+                    if (enabled) p.lineStrong else p.line,
+                    RoundedCornerShape(OptRadius.control),
                 )
                 .semantics(mergeDescendants = true) {
                     contentDescription = spoken
@@ -1913,13 +1987,13 @@ private fun PresetButton(
                     icon,
                     contentDescription = null,
                     tint = when {
+                        !enabled -> p.disabledText
                         active -> p.onAccent
-                        enabled -> p.ink
-                        else -> p.disabledText
+                        else -> p.ink
                     },
                     modifier = Modifier.size(22.dp).clearAndSetSemantics { },
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(OptSpace.sm))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Slot centang selalu ada agar label tidak bergeser
                     // saat preset menjadi aktif.
@@ -1927,7 +2001,7 @@ private fun PresetButton(
                         if (active) {
                             Icon(
                                 OptIcons.Check, contentDescription = null,
-                                tint = p.onAccent, modifier = Modifier.size(16.dp),
+                                tint = if (enabled) p.onAccent else p.disabledText, modifier = Modifier.size(16.dp),
                             )
                         }
                     }
@@ -1935,13 +2009,13 @@ private fun PresetButton(
                     Text(
                     label,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
+                    fontSize = OptType.body,
                     lineHeight = 17.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = when {
+                        !enabled -> p.disabledText
                         active -> p.onAccent
-                        enabled -> p.ink
-                        else -> p.disabledText
+                        else -> p.ink
                     },
                     )
                 }
@@ -1957,10 +2031,10 @@ private fun PresetPreviewRow(name: String, now: String, target: String) {
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(name, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        Text(now, color = Muted, fontSize = 13.sp)
-        Text("  →  ", color = Muted, fontSize = 13.sp)
-        Text(target, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(name, fontSize = OptType.title, modifier = Modifier.weight(1f), maxLines = 2)
+        Text(now, color = Muted, fontSize = OptType.body)
+        Text("  →  ", color = Muted, fontSize = OptType.body)
+        Text(target, fontSize = OptType.body, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -1977,25 +2051,27 @@ fun ResultsCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NeoSpinner()
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(OptSpace.md))
                 Text(
                     L10n.s(R.string.app_sedang_menjalankan_ada6fc, busy),
-                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold, fontSize = OptType.title,
                     lineHeight = 20.sp,
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
         return
     }
     if (results.isEmpty()) return
-    val allOk = remember(results) { results.filter { !it.info }.all { it.success } }
+    val counted = remember(results) { results.filter { !it.info } }
+    val allOk = counted.isNotEmpty() && counted.all { it.success }
+    val infoOnly = counted.isEmpty()
     NeoCard(
-        fill = if (allOk) SuccessFill else ErrorFill,
+        fill = when { infoOnly -> OptBlue; allOk -> SuccessFill; else -> ErrorFill },
         emphasis = true,
         modifier = if (announce) Modifier.liveResults() else Modifier,
     ) {
-        Text(L10n.s(R.string.app_hasil_terakhir_d9280d), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(L10n.s(R.string.app_hasil_terakhir_d9280d), fontWeight = FontWeight.SemiBold, fontSize = OptType.title)
         results.forEach { r ->
             Row(
                 Modifier.padding(top = 8.dp),
@@ -2015,16 +2091,16 @@ fun ResultsCard(
                     tint = Ink,
                     modifier = Modifier.size(18.dp).padding(top = 2.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(OptSpace.sm))
                 Text(
                     "${r.name} — ${r.detail}",
-                    fontSize = 13.sp, lineHeight = 18.sp,
+                    fontSize = OptType.body, lineHeight = 18.sp,
                     modifier = Modifier.weight(1f),
                 )
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
 }
 
 // ---------------- Optimasi ----------------
@@ -2035,6 +2111,7 @@ private fun OptimasiTab(
     ready: Boolean,
     current: Optimizer.CurrentState?,
     busy: String?,
+    otherBusy: String? = null,
     results: List<Optimizer.TweakResult>,
     onAnim: (String) -> Unit,
     onPowerSaver: (Boolean) -> Unit,
@@ -2063,11 +2140,12 @@ private fun OptimasiTab(
         NeoBanner(
             L10n.s(R.string.app_hanya_bisa_dilihat_lihat_efca5f),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
     }
 
+    val anyBusy = busy ?: otherBusy
     // Hasil di atas: terlihat tanpa scroll ke ujung daftar panjang.
-    ResultsCard(busy = busy, results = results, announce = false)
+    ResultsCard(busy = anyBusy, results = results, announce = false)
 
     NeoChipScrollRow(fadeColor = Paper, modifier = capture("chip")) {
         listOf(
@@ -2080,52 +2158,52 @@ private fun OptimasiTab(
             NeoChip(label = label) { jumpTo(key) }
         }
     }
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(OptSpace.xl))
 
     NeoSectionTitle(L10n.s(R.string.app_kelancaran_2c9140), modifier = capture("kelancaran"))
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(OptSpace.sm))
     NeoCard {
-        Text(L10n.s(R.string.app_skala_animasi_7f52dd), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L10n.s(R.string.app_skala_animasi_7f52dd), fontWeight = FontWeight.Bold, fontSize = OptType.title)
         Text(
             L10n.s(R.string.app_jendela_transisi_animator_sekaligus_539231, current?.animationScale ?: L10n.s(R.string.misc_bawaan_1_0_743992)),
-            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("0" to L10n.s(R.string.app_0_mati_d0dc95), "0.5" to "0.5x", "1" to "1x").forEach { (value, label) ->
                 val isCurrent = current?.animationScale?.toFloatOrNull() == value.toFloatOrNull()
                 NeoChip(
                     label = label,
                     selected = isCurrent,
-                    enabled = ready && busy == null,
+                    enabled = ready && anyBusy == null,
                     modifier = Modifier.weight(1f),
                 ) { onAnim(value) }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(OptSpace.lg))
         NeoDivider()
-        Spacer(Modifier.height(16.dp))
-        Text(L10n.s(R.string.app_optimasi_aplikasi_art_d0e8af), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Spacer(Modifier.height(OptSpace.lg))
+        Text(L10n.s(R.string.app_optimasi_aplikasi_art_d0e8af), fontWeight = FontWeight.Bold, fontSize = OptType.title)
         Text(
             L10n.s(R.string.app_kompilasi_ulang_semua_aplikasi_bdc66a),
-            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
-        Spacer(Modifier.height(12.dp))
-        NeoButton(L10n.s(R.string.app_jalankan_optimasi_art_d58777), enabled = ready && busy == null) { onDexopt() }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(OptSpace.md))
+        NeoButton(L10n.s(R.string.app_jalankan_optimasi_art_d58777), enabled = ready && anyBusy == null) { onDexopt() }
+        Spacer(Modifier.height(OptSpace.lg))
         NeoDivider()
-        Spacer(Modifier.height(16.dp))
-        Text(L10n.s(R.string.app_pangkas_cache_170620), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Spacer(Modifier.height(OptSpace.lg))
+        Text(L10n.s(R.string.app_pangkas_cache_170620), fontWeight = FontWeight.Bold, fontSize = OptType.title)
         Text(
             L10n.s(R.string.app_bersihkan_cache_semua_aplikasi_b91d0e),
-            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
         var showTrimConfirm by remember { mutableStateOf(false) }
-        NeoButton(L10n.s(R.string.app_bersihkan_cache_36aaa8), fill = CardSurface, enabled = ready && busy == null) {
+        NeoButton(L10n.s(R.string.app_bersihkan_cache_36aaa8), fill = CardSurface, enabled = ready && anyBusy == null) {
             showTrimConfirm = true
         }
         if (showTrimConfirm) {
@@ -2154,30 +2232,31 @@ private fun OptimasiTab(
             )
         }
     }
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(OptSpace.xl))
 
     NeoSectionTitle(L10n.s(R.string.app_baterai_f89e3a), modifier = capture("baterai"))
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(OptSpace.sm))
     NeoCard {
         ToggleRow(
             title = L10n.s(R.string.app_penghemat_baterai_dfdec5),
             desc = L10n.s(R.string.app_mode_hemat_daya_sistem_2b787f),
             on = current?.powerSaverOn,
-            enabled = ready && busy == null,
+            enabled = ready && anyBusy == null,
         ) { onPowerSaver(it) }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(OptSpace.lg))
         NeoDivider()
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(OptSpace.lg))
         ToggleRow(
             title = L10n.s(R.string.app_baterai_adaptif_4568bd),
             desc = L10n.s(R.string.app_android_membatasi_aplikasi_yang_ed470f),
             on = current?.adaptiveBatteryOn,
-            enabled = ready && busy == null,
+            enabled = ready && anyBusy == null,
         ) { onAdaptive(it) }
     }
 
     NetDisplaySection(
         ready = ready,
+        externalBusy = anyBusy,
         onAfterAction = onAfterAction,
         onBusyChange = onNetBusy,
         jaringanModifier = capture("jaringan"),
@@ -2186,6 +2265,7 @@ private fun OptimasiTab(
 
     ComfortSection(
         ready = ready,
+        externalBusy = anyBusy,
         onAfterAction = onAfterAction,
         onBusyChange = onNetBusy,
         modifier = capture("kenyamanan"),
@@ -2203,22 +2283,20 @@ private fun ToggleRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = OptType.title)
             Text(
-                desc, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                desc, color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            Text(
-                when (on) {
-                    true -> L10n.s(R.string.app_status_aktif_b4f016)
-                    false -> L10n.s(R.string.app_status_mati_2f99c0)
-                    null -> L10n.s(R.string.app_status_belum_terbaca_8df63f)
-                },
-                fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            if (on == null) {
+                Text(
+                    L10n.s(R.string.app_status_belum_terbaca_8df63f),
+                    fontSize = OptType.secondary, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(OptSpace.md))
         NeoSwitchPill(title = title, on = on, enabled = enabled, onChange = onChange)
     }
 }
@@ -2235,6 +2313,7 @@ private fun LogTab(
     onClearLog: () -> Unit,
     onCopyCrash: () -> Unit,
     hasCrash: Boolean,
+    onDeleteCrash: () -> Unit = {},
 ) {
     val anyLog = logLines.isNotEmpty() || execLines.isNotEmpty()
     val context = LocalContext.current
@@ -2250,6 +2329,7 @@ private fun LogTab(
     // Aksi log yang menunggu pratinjau+peringatan: simpan/bagikan/salin.
     var pendingLogAction by remember { mutableStateOf<String?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showDeleteCrashConfirm by remember { mutableStateOf(false) }
     val saveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
@@ -2321,7 +2401,20 @@ private fun LogTab(
             }
         }
     }
-    val shownExec = remember(execLines) { execLines.withIndex().reversed() }
+    // Entri eksekusi dikelompokkan per perintah (baris "[waktu] $ ..."
+    // membuka entri), entri terbaru di atas, baris di dalam entri
+    // tetap urutan aslinya — bukan dibalik per baris.
+    val shownExec = remember(execLines) {
+        val entries = mutableListOf<MutableList<String>>()
+        execLines.forEach { line ->
+            if (line.startsWith("[") && line.contains("] $ ") || entries.isEmpty()) {
+                entries.add(mutableListOf(line))
+            } else {
+                entries.last().add(line)
+            }
+        }
+        entries.reversed()
+    }
 
     // LazyColumn: log ratusan baris tidak dikomposisi sekaligus, dan
     // tombol aksi berada di atas (tidak terkubur sesudah seluruh log).
@@ -2334,16 +2427,20 @@ private fun LogTab(
                 NeoCard(fill = ErrorFill, emphasis = true) {
                     Text(
                         L10n.s(R.string.app_ada_log_crash_terakhir_39c6f2),
-                        fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold, fontSize = OptType.title,
                     )
                     Text(
                         L10n.s(R.string.app_salin_untuk_diagnosis_isinya_0108d4),
-                        color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                        color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(OptSpace.md))
                     NeoButton(L10n.s(R.string.app_salin_log_crash_terakhir_385961), fill = OptRed) {
                         onCopyCrash()
+                    }
+                    Spacer(Modifier.height(OptSpace.sm))
+                    NeoButton(L10n.s(R.string.ui_delete_crash), fill = CardSurface) {
+                        showDeleteCrashConfirm = true
                     }
                 }
             }
@@ -2353,21 +2450,21 @@ private fun LogTab(
             NeoCard {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("$okCount", fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp)
-                        Text(L10n.s(R.string.app_berhasil_d7180f), color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        Text("$okCount", fontWeight = FontWeight.Bold, fontSize = OptType.display, lineHeight = 28.sp)
+                        Text(L10n.s(R.string.app_berhasil_d7180f), color = Muted, fontSize = OptType.secondary, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("$failCount", fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp)
-                        Text(L10n.s(R.string.app_gagal_50cead), color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        Text("$failCount", fontWeight = FontWeight.Bold, fontSize = OptType.display, lineHeight = 28.sp)
+                        Text(L10n.s(R.string.app_gagal_50cead), color = Muted, fontSize = OptType.secondary, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
                             "${logLines.size + execLines.size}",
-                            fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp,
+                            fontWeight = FontWeight.Bold, fontSize = OptType.display, lineHeight = 28.sp,
                         )
                         Text(
                             L10n.s(R.string.app_total_baris_perubahan_eksekusi_d32bdd, logLines.size, execLines.size),
-                            color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                            color = Muted, fontSize = OptType.secondary, fontWeight = FontWeight.Bold,
                             lineHeight = 16.sp,
                         )
                     }
@@ -2405,8 +2502,16 @@ private fun LogTab(
         item {
             Text(
                 L10n.s(R.string.log_old_not_translated),
-                color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
             )
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeoChip(
+                    label = L10n.s(R.string.app_hapus_log_b3003a),
+                    enabled = anyLog,
+                ) { showClearConfirm = true }
+            }
         }
         item {
             NeoSegmented(
@@ -2444,7 +2549,7 @@ private fun LogTab(
             } else {
                 items(shownChanges, key = { it.index }) { (_, line) ->
                     SelectionContainer {
-                        Text(line, fontSize = 12.5.sp, lineHeight = 17.sp)
+                        Text(line, fontSize = OptType.secondary, lineHeight = 17.sp)
                     }
                 }
             }
@@ -2452,7 +2557,7 @@ private fun LogTab(
             item {
                 Text(
                     L10n.s(R.string.app_setiap_perintah_shell_perintah_d0d1aa),
-                    color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                 )
             }
             if (execLines.isEmpty()) {
@@ -2463,42 +2568,60 @@ private fun LogTab(
                     )
                 }
             } else {
-                items(shownExec, key = { it.index }) { (_, line) ->
-                    SelectionContainer {
-                        Text(
-                            line,
-                            fontSize = 11.5.sp,
-                            lineHeight = 15.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
+                items(shownExec, key = { it.firstOrNull() ?: it.hashCode() }) { entry ->
+                    NeoCard {
+                        SelectionContainer {
+                            Column {
+                                entry.forEach { line ->
+                                    Text(
+                                        line,
+                                        fontSize = OptType.caption,
+                                        lineHeight = 15.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = when {
+                                            line.contains("exit=0") -> Ink
+                                            line.contains("exit=") -> ErrorText
+                                            else -> Ink
+                                        },
+                                        fontWeight = if (line.contains("] $ ")) {
+                                            FontWeight.Bold
+                                        } else {
+                                            FontWeight.Normal
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-            }
-        }
-        item {
-            // Zona bahaya log: terpisah jauh dari aksi ekspor, wajib konfirmasi.
-            TextButton(
-                onClick = { showClearConfirm = true },
-                enabled = anyLog,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    L10n.s(R.string.app_hapus_log_b3003a),
-                    color = if (anyLog) ErrorText else DisabledText,
-                    fontWeight = FontWeight.Bold,
-                )
             }
         }
         item { Spacer(Modifier.height(4.dp)) }
     }
 
+    if (showDeleteCrashConfirm) {
+        NeoDialog(
+            onDismissRequest = { showDeleteCrashConfirm = false },
+            title = { Text(L10n.s(R.string.ui_delete_crash)) },
+            text = { Text(L10n.s(R.string.ui_delete_crash_confirm)) },
+            confirmButton = {
+                NeoDialogButton(primary = true, danger = true, onClick = {
+                    showDeleteCrashConfirm = false
+                    onDeleteCrash()
+                }) { Text(L10n.s(R.string.app_ya_hapus_84d25c), fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                NeoDialogButton(onClick = { showDeleteCrashConfirm = false }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
+            },
+        )
+    }
     if (showClearConfirm) {
         NeoDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text(L10n.s(R.string.app_hapus_semua_log_429ef5)) },
             text = {
                 Text(
-                    L10n.s(R.string.app_log_perubahan_dan_log_edf02c)
+                    L10n.s(R.string.app_log_perubahan_dan_log_edf02c) + "\n\n" + L10n.s(R.string.ui_clear_log_scope)
                 )
             },
             confirmButton = {
@@ -2534,18 +2657,24 @@ private fun LogTab(
                 Column {
                     Text(
                         L10n.s(R.string.app_log_berisi_perintah_shell_bcea1d, when (logAction) {
-                                "simpan" -> "menyimpan."
-                                "bagikan" -> "membagikan."
-                                else -> "menyalin."
+                                "simpan" -> L10n.s(R.string.ui_log_before_save)
+                                "bagikan" -> L10n.s(R.string.ui_log_before_share)
+                                else -> L10n.s(R.string.ui_log_before_copy)
                             }),
-                        fontSize = 13.sp, lineHeight = 18.sp,
+                        fontSize = OptType.body, lineHeight = 18.sp,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    if (previewText != null && previewText.length > 3000 && !showAllPreview) {
+                        Spacer(Modifier.height(OptSpace.sm))
+                        NeoChip(
+                            label = L10n.s(R.string.app_lihat_semua_karakter_4dc194, previewText.length),
+                        ) { showAllPreview = true }
+                    }
+                    Spacer(Modifier.height(OptSpace.sm))
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(max = 220.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(OptRadius.iconBox))
                             .background(ConsoleBg)
                             .verticalScroll(rememberScrollState())
                             .padding(9.dp)
@@ -2561,22 +2690,15 @@ private fun LogTab(
                                 },
                                 color = ConsoleFg,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.5.sp,
+                                fontSize = OptType.caption,
                             )
                         }
                     }
                 }
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (previewText != null && previewText.length > 3000 && !showAllPreview) {
-                        NeoDialogButton(modifier = Modifier.weight(1f), onClick = { showAllPreview = true }) {
-                            Text(L10n.s(R.string.app_lihat_semua_karakter_4dc194, previewText.length))
-                        }
-                    }
-                    NeoDialogButton(
+                NeoDialogButton(
                         primary = true,
-                        modifier = Modifier.weight(1f),
                         enabled = previewText != null,
                         onClick = {
                             val text = previewText
@@ -2606,7 +2728,6 @@ private fun LogTab(
                         },
                         fontWeight = FontWeight.Bold,
                     )
-                    }
                 }
             },
             dismissButton = {
@@ -2631,21 +2752,30 @@ private fun InfoTab(
         openSection = if (openSection == key) null else key
     }
 
+    var guideExpanded by rememberSaveable { mutableStateOf(false) }
     // Hero: Panduan Shizuku — yang dicari pengguna baru, langkah bernomor.
     NeoSectionTitle(L10n.s(R.string.app_panduan_shizuku_923b03))
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(OptSpace.sm))
     NeoCard(fill = SelectedFill) {
         Text(
             if (ready) L10n.s(R.string.app_statusmu_shizuku_siap_optimasi_415bbe)
             else L10n.s(R.string.app_statusmu_shizuku_belum_jalan_a095bf),
-            fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold, fontSize = OptType.title, lineHeight = 20.sp,
         )
         Text(
             L10n.s(R.string.app_prasyarat_aplikasi_shizuku_terpasang_9143f4),
-            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 8.dp),
         )
-        Spacer(Modifier.height(12.dp))
+        if (ready) {
+            Spacer(Modifier.height(OptSpace.sm))
+            NeoChip(
+                label = if (guideExpanded) L10n.s(R.string.app_tutup_348c43) else L10n.s(R.string.app_lihat_panduan_b6ccbd),
+                selected = guideExpanded,
+            ) { guideExpanded = !guideExpanded }
+        }
+        if (!ready || guideExpanded) {
+        Spacer(Modifier.height(OptSpace.md))
         val steps = listOf(
             L10n.s(R.string.app_pasang_aplikasi_shizuku_play_3f7c1a),
             L10n.s(R.string.app_aktifkan_opsi_pengembang_pengaturan_662863),
@@ -2668,25 +2798,26 @@ private fun InfoTab(
                 ) {
                     Text(
                         "${i + 1}",
-                        color = OnAccent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                        color = OnAccent, fontWeight = FontWeight.Bold, fontSize = OptType.body,
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(OptSpace.md))
                 Text(
-                    step, fontSize = 13.sp, lineHeight = 18.sp,
+                    step, fontSize = OptType.body, lineHeight = 18.sp,
                     modifier = Modifier
                         .weight(1f)
                         .padding(top = 4.dp),
                 )
             }
-            if (i < steps.lastIndex) Spacer(Modifier.height(12.dp))
+            if (i < steps.lastIndex) Spacer(Modifier.height(OptSpace.md))
         }
-        Spacer(Modifier.height(12.dp))
+        }
+        Spacer(Modifier.height(OptSpace.md))
         NeoBanner(
             L10n.s(R.string.app_tiap_restart_hp_shizuku_2e44e9),
             dot = null,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
         var openShizukuFailed by remember { mutableStateOf(false) }
         NeoButton(L10n.s(R.string.app_buka_shizuku_dec0f5), fill = OptYellow) {
             openShizukuFailed = !onOpenShizuku()
@@ -2694,12 +2825,12 @@ private fun InfoTab(
         if (openShizukuFailed) {
             Text(
                 L10n.s(R.string.app_aplikasi_shizuku_tidak_bisa_c5be7c),
-                color = ErrorText, fontSize = 13.sp, lineHeight = 18.sp,
+                color = ErrorText, fontSize = OptType.body, lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 8.dp).liveResults(),
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(OptSpace.sm))
         NeoButton(L10n.s(R.string.app_buka_pengaturan_android_f97df2), fill = CardSurface) {
             runCatching {
                 context.startActivity(
@@ -2709,15 +2840,15 @@ private fun InfoTab(
             }
         }
     }
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(OptSpace.xl))
 
     // Kartu Update: cek manual via browser + pemeriksa APK unduhan.
     // Aplikasi tetap tanpa izin INTERNET; yang online browser pilihan
     // pengguna atas ketukan sadar.
     NeoSectionTitle(L10n.s(R.string.update_title))
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(OptSpace.sm))
     UpdateCard()
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(OptSpace.xl))
 
     // Sisanya terlipat: satu lipatan terbuka sekali waktu.
     NeoAccordion(L10n.s(R.string.app_catatan_per_merek_9a42d2), openSection == "merek", { toggle("merek") }) {
@@ -2744,57 +2875,57 @@ private fun InfoTab(
             if (deviceGroup != null) {
                 Text(
                     L10n.s(R.string.app_merek_hp_ini_terdeteksi_4dd1bc, Build.MANUFACTURER, Build.MODEL),
-                    fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold, fontSize = OptType.body, lineHeight = 18.sp,
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(OptSpace.md))
                 NeoDivider()
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(OptSpace.md))
             }
             orderedBrands.forEachIndexed { i, (group, name, body) ->
                 Text(
                     if (group == deviceGroup) L10n.s(R.string.app_hp_ini_281faf, name) else name,
-                    fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold, fontSize = OptType.body, lineHeight = 18.sp,
                 )
                 Text(
-                    body, color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    body, color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 if (i < orderedBrands.lastIndex) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(OptSpace.md))
                     NeoDivider()
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(OptSpace.md))
                 }
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
     NeoAccordion(L10n.s(R.string.app_cakupan_prasyarat_07cd2a), openSection == "cakupan", { toggle("cakupan") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_hanya_profil_utama_daftar_975141),
-                fontSize = 13.sp, lineHeight = 18.sp,
+                fontSize = OptType.body, lineHeight = 18.sp,
             )
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
     NeoAccordion(L10n.s(R.string.app_tab_rahasia_88e881), openSection == "rahasia", { toggle("rahasia") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_tab_rahasia_di_menu_cfe1ad),
-                fontSize = 13.sp, lineHeight = 18.sp,
+                fontSize = OptType.body, lineHeight = 18.sp,
             )
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
     NeoAccordion(L10n.s(R.string.app_tile_quick_settings_f761b6), openSection == "tile", { toggle("tile") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_ganti_preset_tanpa_membuka_6a810b),
-                fontSize = 13.sp, lineHeight = 18.sp,
+                fontSize = OptType.body, lineHeight = 18.sp,
             )
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
     NeoAccordion(L10n.s(R.string.app_pengingat_sesudah_restart_ca72a1), openSection == "restart", { toggle("restart") }) {
         NeoCard {
             var reminderOn by remember {
@@ -2816,20 +2947,20 @@ private fun InfoTab(
                 Column(Modifier.weight(1f)) {
                     Text(
                         L10n.s(R.string.app_pengingat_sesudah_restart_a1d702),
-                        fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold, fontSize = OptType.title,
                     )
                     Text(
                         L10n.s(R.string.app_shizuku_tanpa_root_mati_2aa87c),
-                        color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                        color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Text(
                         if (reminderOn) L10n.s(R.string.app_status_aktif_a03c6b) else L10n.s(R.string.app_status_mati_2f99c0),
-                        fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                        fontSize = OptType.secondary, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(OptSpace.md))
                 NeoSwitchPill(
                     title = L10n.s(R.string.app_pengingat_sesudah_restart_a1d702),
                     on = reminderOn,
@@ -2845,12 +2976,12 @@ private fun InfoTab(
                 }
             }
             if (reminderOn && android.os.Build.VERSION.SDK_INT >= 33 && !notifGranted) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(OptSpace.md))
                 Text(
                     L10n.s(R.string.app_izin_notifikasi_belum_diberikan_68b8ef),
-                    color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(OptSpace.sm))
                 NeoButton(L10n.s(R.string.app_izinkan_notifikasi_pengingat_96e7c5), fill = CardSurface) {
                     notifLauncher.launch(
                         android.Manifest.permission.POST_NOTIFICATIONS,
@@ -2859,43 +2990,44 @@ private fun InfoTab(
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
     NeoAccordion(L10n.s(R.string.app_snapshot_cadangan_8922bf), openSection == "cadangan", { toggle("cadangan") }) {
         BackupCard(onAfterImport = onAfterImport)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
         NeoCard {
             Text(
                 L10n.s(R.string.app_salin_catatan_nilai_asal_0e6397),
-                fontSize = 13.sp, lineHeight = 18.sp,
+                fontSize = OptType.body, lineHeight = 18.sp,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(OptSpace.md))
             NeoButton(L10n.s(R.string.app_salin_snapshot_json_faa19e), fill = CardSurface) {
                 onCopySnapshot()
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
     NeoAccordion(L10n.s(R.string.app_batas_jujur_934d0f), openSection == "batas", { toggle("batas") }) {
         NeoCard {
             Text(
                 L10n.s(R.string.app_shizuku_hak_shell_adb_608ac4),
-                fontSize = 13.sp, lineHeight = 18.sp,
+                fontSize = OptType.body, lineHeight = 18.sp,
             )
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(OptSpace.md))
     NeoAccordion(L10n.s(R.string.app_riwayat_versi_8bd526), openSection == "riwayat", { toggle("riwayat") }) {
         NeoCard {
             Text(
-                L10n.s(R.string.app_v0_1_fondasi_shizuku_22402d),
-                fontSize = 13.sp, lineHeight = 18.sp,
+                L10n.s(R.string.app_v0_1_fondasi_shizuku_22402d)
+                    .lines().reversed().joinToString("\n"),
+                fontSize = OptType.body, lineHeight = 18.sp,
             )
         }
     }
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(OptSpace.xl))
     Text(
         L10n.s(R.string.app_opt_mobileku_v_tanpa_e28fc1, BuildConfig.VERSION_NAME),
-        color = Muted, fontSize = 12.5.sp, lineHeight = 16.sp,
+        color = Muted, fontSize = OptType.secondary, lineHeight = 16.sp,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -2914,7 +3046,7 @@ private fun UpdateCard() {
     var noBrowser by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
-    var apkResult by remember { mutableStateOf<String?>(null) }
+    var apkResult by remember { mutableStateOf<Pair<String, Boolean?>?>(null) }
 
     val apkLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -2927,16 +3059,16 @@ private fun UpdateCard() {
                 ApkVerifier.inspect(context, uri)
             }
             checking = false
-            apkResult = result?.describe() ?: error
+            apkResult = (result?.describe() ?: error) to result?.isOfficialUpdate
         }
     }
 
     NeoCard {
         Text(
             L10n.s(R.string.update_installed, BuildConfig.VERSION_NAME),
-            fontSize = 13.sp, lineHeight = 18.sp,
+            fontSize = OptType.body, lineHeight = 18.sp,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
         NeoButton(L10n.s(R.string.update_check), fill = OptYellow) {
             noBrowser = !runCatching {
                 context.startActivity(
@@ -2946,14 +3078,14 @@ private fun UpdateCard() {
             }.isSuccess
         }
         if (noBrowser) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(OptSpace.sm))
             Text(
                 L10n.s(R.string.update_no_browser),
-                color = ErrorText, fontSize = 13.sp, lineHeight = 18.sp,
+                color = ErrorText, fontSize = OptType.body, lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.liveResults(),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(OptSpace.sm))
             NeoButton(L10n.s(R.string.update_copy_address), fill = CardSurface) {
                 copied = copyToClipboard(
                     context,
@@ -2964,22 +3096,23 @@ private fun UpdateCard() {
             if (copied) {
                 Text(
                     L10n.s(R.string.update_copied),
-                    fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                    fontSize = OptType.secondary, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 8.dp).liveResults(),
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(OptSpace.lg))
         NeoDivider()
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(OptSpace.lg))
         Text(
             L10n.s(R.string.update_verify_hint),
-            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
         NeoButton(
             L10n.s(R.string.update_verify_apk),
             fill = CardSurface,
+            busy = checking,
             enabled = !checking,
         ) {
             apkLauncher.launch(
@@ -2991,23 +3124,38 @@ private fun UpdateCard() {
             )
         }
         if (checking) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(OptSpace.sm))
             Text(
                 L10n.s(R.string.update_apk_checking),
-                fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                fontSize = OptType.secondary, fontWeight = FontWeight.Bold,
                 modifier = Modifier.liveResults(),
             )
         }
         val result = apkResult
         if (result != null) {
-            Spacer(Modifier.height(8.dp))
-            SelectionContainer {
+            Spacer(Modifier.height(OptSpace.sm))
+            NeoCard(
+                fill = if (result.second == true) SuccessFill else ErrorFill,
+                emphasis = true,
+            ) {
                 Text(
-                    result,
-                    fontSize = 12.5.sp, lineHeight = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    if (result.second == true) {
+                        L10n.s(R.string.ui_official_verdict)
+                    } else {
+                        L10n.s(R.string.ui_danger_verdict)
+                    },
+                    fontWeight = FontWeight.Bold, fontSize = OptType.title, lineHeight = 20.sp,
+                    color = if (result.second == true) Ink else ErrorText,
                     modifier = Modifier.liveResults(),
                 )
+                Spacer(Modifier.height(OptSpace.sm))
+                SelectionContainer {
+                    Text(
+                        result.first,
+                        fontSize = OptType.secondary, lineHeight = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
@@ -3118,12 +3266,13 @@ private fun BackupCard(onAfterImport: () -> Unit) {
     NeoCard {
         Text(
             L10n.s(R.string.app_ekspor_catatan_nilai_asal_897841),
-            fontSize = 13.sp, lineHeight = 18.sp,
+            fontSize = OptType.body, lineHeight = 18.sp,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(OptSpace.md))
         NeoButton(
             L10n.s(R.string.app_ekspor_cadangan_ke_berkas_9fbf13),
             fill = OptYellow,
+            busy = busy,
             enabled = !busy,
         ) {
             busy = true
@@ -3150,7 +3299,7 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(OptSpace.sm))
         NeoButton(
             L10n.s(R.string.app_impor_cadangan_dari_berkas_4b280a),
             fill = CardSurface,
@@ -3158,10 +3307,17 @@ private fun BackupCard(onAfterImport: () -> Unit) {
         ) { importLauncher.launch(arrayOf("*/*")) }
         val msg = message
         if (msg != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
+            Spacer(Modifier.height(OptSpace.sm))
+            NeoBanner(
                 msg,
-                fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold,
+                fill = if (msg.contains("gagal", true) || msg.contains("failed", true) ||
+                    msg.contains("dibatalkan", true) || msg.contains("cancel", true)
+                ) {
+                    ErrorFill
+                } else {
+                    SuccessFill
+                },
+                dot = null,
                 modifier = Modifier.liveResults(),
             )
         }
@@ -3183,6 +3339,25 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                         .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    if (parsed.risky.isNotEmpty() || parsed.rejected.isNotEmpty()) {
+                        NeoBanner(
+                            L10n.s(R.string.ui_import_warning_title) + ": " +
+                                listOfNotNull(
+                                    if (parsed.risky.isNotEmpty()) {
+                                        L10n.s(R.string.app_perhatian_entri_berisiko_butuh_f4623f, parsed.risky.size, parsed.risky.joinToString("\n") { "• $it" })
+                                    } else {
+                                        null
+                                    },
+                                    if (parsed.rejected.isNotEmpty()) {
+                                        L10n.s(R.string.app_perhatian_entri_dilewati_pagar_dff7ad, parsed.rejected.size, parsed.rejected.take(10).joinToString("\n") { "• $it" }, if (parsed.rejected.size > 10) L10n.s(R.string.misc_dan_lainnya_d07e60, parsed.rejected.size - 10) else "")
+                                    } else {
+                                        null
+                                    },
+                                ).joinToString("\n"),
+                            fill = ErrorFill, dot = false,
+                        )
+                        Spacer(Modifier.height(OptSpace.md))
+                    }
                     Text(
                         L10n.s(R.string.app_diekspor_isi_berkas_catatan_3a1578, exportedText, (parsed.appVersion?.let { L10n.s(R.string.misc_opt_mobileku_v_f3d609, it) } ?: ""), (parsed.deviceLabel?.let { L10n.s(R.string.misc_dari_perangkat_81e157, it) } ?: ""), parsed.snapshot.length(), parsed.profiles.length(), parsed.profileSnapshots.length(), (parsed.journal?.optJSONArray("entries")?.length()?.let {
                                 L10n.s(R.string.app_preview_entries, it)
@@ -3202,23 +3377,8 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                                     } else {
                                         parsed.snapshot.optString(id)
                                     }
-                                } +
-                            if (parsed.risky.isNotEmpty()) {
-                                L10n.s(R.string.app_perhatian_entri_berisiko_butuh_f4623f, parsed.risky.size, parsed.risky.joinToString("\n") { "• $it" })
-                            } else {
-                                ""
-                            } +
-                            if (parsed.rejected.isNotEmpty()) {
-                                L10n.s(R.string.app_perhatian_entri_dilewati_pagar_dff7ad, parsed.rejected.size, parsed.rejected.take(10)
-                                        .joinToString("\n") { "• $it" }, if (parsed.rejected.size > 10) {
-                                        L10n.s(R.string.misc_dan_lainnya_d07e60, parsed.rejected.size - 10)
-                                    } else {
-                                        ""
-                                    })
-                            } else {
-                                ""
-                            },
-                        fontSize = 13.sp, lineHeight = 18.sp,
+                                },
+                        fontSize = OptType.body, lineHeight = 18.sp,
                     )
                 }
             },
