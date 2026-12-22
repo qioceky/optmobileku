@@ -1,6 +1,14 @@
 # RANCANGAN — Opt Mobileku (settingan optimasi Android via Shizuku)
 
-Tanggal: 2026-11-13. Status: **v0.8.0 RILIS 2026-12-22** —
+Tanggal: 2026-11-13. Status: **v0.9.0 tampilan premium** (code 12,
+menunggu rilis coordinator) — tiga tema pilihan user sekaligus masuk
+pemilih tema di Pengaturan dengan pratinjau mini, ganti seketika tanpa
+restart, persisten: A Terang Elegan (ivory + emerald), B Gelap Premium
+(midnight + emas), C Kuning Dirapikan (default, termasuk untuk pengguna
+lama); navbar floating pill. README dipangkas ringkas (±70 baris,
+banner terang/gelap + pratinjau tema berlabel mockup), detail pindah ke
+`docs/panduan.md` + `docs/faq.md`. Belum ada URL/CI rilis v0.9.0 saat
+catatan ini ditulis. **v0.8.0 RILIS 2026-12-22** —
 https://github.com/qioceky/optmobileku/releases/tag/v0.8.0
 Paket A (fondasi snapshot fail-closed/atomik), B (keamanan aksi),
 C (UI/platform), dan D (fitur baru + keterlihatan repo) terimplementasi
