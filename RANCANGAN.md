@@ -1,6 +1,17 @@
 # RANCANGAN — Opt Mobileku (settingan optimasi Android via Shizuku)
 
-Tanggal: 2026-11-13. Status: **v0.9.1 RILIS 2026-12-22** (code 13) —
+Tanggal: 2026-11-13. Status: **v1.0.0** (code 14) — hasil audit
+menyeluruh v0.9.1 dalam enam tahap: validasi impor/shell/daftar
+lindung diperkuat, R8 + cache daftar/ikon + muat lokal async, dialog
+dan kolom teks bertema + pratinjau preset + ceklis onboarding, aksi
+aplikasi massal + jurnal urungkan + pembatasan per aplikasi +
+pengingat sesudah restart, bahasa Indonesia/English mengikuti sistem
+dengan pemilih di aplikasi, dan pengumuman update tahap 1 (cek manual
+membuka halaman rilis di browser, dialog "Baru di versi ini" sekali
+tampil, pemeriksa APK unduhan via SAF) — tetap tanpa izin INTERNET;
+cek update otomatis tahap 2 tidak diambil karena mengubah janji
+tanpa-internet. Angka CI/APK persis dicatat sesudah rilis terbit.
+Sebelumnya **v0.9.1 RILIS 2026-12-22** (code 13) —
 https://github.com/qioceky/optmobileku/releases/tag/v0.9.1
 CI `50942961434` success, APK 6.915.504 byte SHA-256
 `a224069c…0586`, signer pin sama, tanpa INTERNET; belum teruji

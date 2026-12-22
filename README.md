@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-  <img src="docs/assets/banner-light.svg" alt="Opt Mobileku" width="100%">
+  <img src="docs/assets/banner-light.svg" alt="Opt Mobileku" width="720">
 </picture>
 
 # Opt Mobileku
@@ -23,7 +23,8 @@ root, di sini tanpa root dan tanpa iklan. Setiap perubahan dicatat nilai
 asalnya lebih dulu, jadi **Pulihkan Semua** mengembalikan pengaturan yang
 tercatat ke nilai asalnya. Profil aplikasi, cache yang sudah dipangkas,
 dan aplikasi yang dicopot dipulihkan lewat jalurnya masing-masing.
-Aplikasinya tidak punya izin internet sama sekali.
+Aplikasinya tidak punya izin internet sama sekali. Antarmuka Bahasa
+Indonesia/English mengikuti bahasa sistem, bisa diganti di Lainnya > Bahasa.
 
 <div align="center">
 <img src="docs/assets/pratinjau-kuning-mockup.png" alt="Pratinjau tema Kuning Dirapikan (mockup)" width="380">
@@ -40,6 +41,7 @@ Aplikasinya tidak punya izin internet sama sekali.
 - Tab Rahasia: pindai kunci pengaturan dan menu tersembunyi, berpagar dan ikut snapshot.
 - Terminal shell Shizuku dengan konfirmasi perintah destruktif, log eksekusi teredaksi yang bisa diekspor.
 - Cadangan berkas: ekspor dan impor snapshot plus profil, berchecksum, dengan pratinjau sebelum impor.
+- Bahasa Indonesia/English, cek update manual dari tab Info, dan pemeriksa APK unduhan (package, tanda tangan, versi) sebelum dipasang.
 - Tampilan premium tema tunggal Kuning Dirapikan, navbar kapsul melayang. Tanpa iklan, tanpa akun, tanpa izin internet.
 
 ## Mulai
@@ -67,8 +69,9 @@ hanya menyasar profil utama. Rinciannya di [panduan](docs/panduan.md#pengaman-sn
 - [RANCANGAN.md](RANCANGAN.md): rancangan dan catatan keputusan.
 - [English](README.en.md)
 
-Status: v0.9.1 memakai tema tunggal Kuning Dirapikan; fondasi snapshot
-dan keamanan aksi sejak v0.8.0.
+Status: v1.0.0 menambah bahasa Indonesia/English, aksi aplikasi massal,
+jurnal urungkan, pengingat restart, dan cek update manual; fondasi
+snapshot dan keamanan aksi sejak v0.8.0.
 
 ## Lisensi
 

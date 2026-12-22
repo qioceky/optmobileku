@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-  <img src="docs/assets/banner-light.svg" alt="Opt Mobileku" width="100%">
+  <img src="docs/assets/banner-light.svg" alt="Opt Mobileku" width="720">
 </picture>
 
 # Opt Mobileku
@@ -33,13 +33,14 @@ The app has no internet permission at all. The interface follows the system lang
 
 ## Features
 
-- One-tap Saver, Balanced, and Performance presets, plus a Quick Settings tile.
+- One-tap Saver, Balanced, and Performance presets with a change preview, plus a Quick Settings tile.
 - Original-value snapshots and a Restore All that is honest about its scope.
 - Apps and bloatware: freeze, restrict, disable, uninstall system apps from the main profile (restorable); user apps are uninstalled through Android Settings. Per-app risk labels, bulk restore.
 - Manual tuning: animations, battery and Doze, Private DNS, refresh rate, speed-profile compile, cache trim.
 - Hidden tab: scan hidden settings keys and menus, fenced and covered by snapshots.
 - Shizuku shell terminal with destructive-command confirmation, redacted exportable execution log.
 - File backup: export and import snapshots plus profiles, checksummed, with a preview before import.
+- Bahasa Indonesia/English interface, manual update check from the Info tab, and a downloaded-APK verifier (package, signature, version) before installing.
 - Premium single refined-yellow-theme look with a floating pill navbar. No ads, no account, no internet permission.
 
 ## Getting started
@@ -69,8 +70,9 @@ in the [FAQ](docs/faq.md) (both Indonesian).
 - [RANCANGAN.md](RANCANGAN.md): design notes and decisions.
 - [Bahasa Indonesia](README.md)
 
-Status: v0.9.1 uses the single refined yellow theme; the snapshot and
-action-safety foundation landed in v0.8.0.
+Status: v1.0.0 adds the Bahasa Indonesia/English interface, batch app
+actions, an undo journal, a restart reminder, and a manual update
+check; the snapshot and action-safety foundation landed in v0.8.0.
 
 ## License
 

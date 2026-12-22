@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: FAQ dan panduan / FAQ and guide
+    url: https://github.com/qioceky/optmobileku/blob/main/docs/faq.md
+    about: Jawaban soal keamanan, Shizuku, dan batas aplikasi sebelum membuka issue.
+  - name: Rilis terbaru / Latest release
+    url: https://github.com/qioceky/optmobileku/releases/latest
+    about: Unduh versi terbaru lebih dulu; bug lama mungkin sudah diperbaiki.

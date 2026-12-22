@@ -1,0 +1,54 @@
+name: Laporan bug / Bug report
+description: Laporkan bug Opt Mobileku (Bahasa Indonesia atau English).
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sebelum melapor, cek dulu [FAQ](https://github.com/qioceky/optmobileku/blob/main/docs/faq.md) dan [panduan](https://github.com/qioceky/optmobileku/blob/main/docs/panduan.md). Jangan sertakan data pribadi; log aplikasi sudah teredaksi, periksa lagi sebelum ditempel.
+  - type: input
+    id: versi
+    attributes:
+      label: Versi Opt Mobileku / App version
+      placeholder: "v1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: perangkat
+    attributes:
+      label: Model HP dan versi Android / Phone model and Android version
+      placeholder: "Infinix HOT 60 Pro, Android 16"
+    validations:
+      required: true
+  - type: dropdown
+    id: shizuku
+    attributes:
+      label: Shizuku aktif lewat / Shizuku started via
+      options:
+        - Debugging nirkabel / Wireless debugging
+        - ADB dari PC / ADB from a PC
+        - Root
+        - Belum aktif / Not running yet
+    validations:
+      required: true
+  - type: textarea
+    id: langkah
+    attributes:
+      label: Langkah memunculkan bug / Steps to reproduce
+      placeholder: |
+        1. Buka tab ...
+        2. Ketuk ...
+    validations:
+      required: true
+  - type: textarea
+    id: hasil
+    attributes:
+      label: Hasil yang terjadi dan yang diharapkan / Actual and expected result
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log teredaksi (opsional) / Redacted log (optional)
+      description: Ekspor dari tab Log, periksa tidak ada data pribadi sebelum ditempel.
