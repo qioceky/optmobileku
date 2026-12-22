@@ -1181,4 +1181,46 @@ object OptStore {
         return last >= 0 && bootCount > last
     }
 
+    // ---------- Dialog "Baru di versi ini" (v1.0.0) ----------
+
+    private const val KEY_LAST_SEEN_VERSION = "versi_terakhir_dilihat"
+
+    /**
+     * True tepat sekali sesudah update: versionCode naik dari yang
+     * terakhir dilihat. Instalasi baru tidak menampilkan dialog.
+     * Versi sebelum v1.0.0 belum menyimpan penanda ini, jadi update
+     * pertama dibedakan dari instalasi baru lewat keberadaan data
+     * lama (snapshot/profil/jurnal/log/preset tersimpan); pengguna
+     * lama tanpa data apa pun diperlakukan sebagai instalasi baru
+     * dan tidak diganggu dialog.
+     */
+    fun shouldShowWhatsNew(context: Context, currentVersionCode: Int): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val lastSeen = prefs.getInt(KEY_LAST_SEEN_VERSION, 0)
+        if (lastSeen >= currentVersionCode) return false
+        if (lastSeen > 0) return true
+        return hasExistingData(context)
+    }
+
+    fun markWhatsNewSeen(context: Context, currentVersionCode: Int) {
+        runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putInt(KEY_LAST_SEEN_VERSION, currentVersionCode).commit()
+        }
+    }
+
+    private fun hasExistingData(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_PRESET) || prefs.contains(KEY_PRESET_KEY) ||
+            prefs.contains(KEY_BOOT_REMINDER)
+        ) {
+            return true
+        }
+        val files = listOf(
+            SNAPSHOT_FILE, PROFILES_FILE, PROFILE_SNAP_FILE,
+            LOG_FILE, EXEC_LOG_FILE,
+        )
+        return files.any { File(context.filesDir, it).exists() }
+    }
+
 }

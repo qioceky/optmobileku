@@ -113,6 +113,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.optmobileku.BuildConfig
 import id.optmobileku.boot.BootReceiver
+import android.net.Uri
+import id.optmobileku.core.ApkVerifier
 import id.optmobileku.core.BatteryDiag
 import id.optmobileku.core.HealthReport
 import id.optmobileku.core.HiddenScanner
@@ -198,6 +200,15 @@ fun OptMobilekuApp() {
         var snapshotNotice by remember { mutableStateOf<OptStore.SnapshotNotice?>(null) }
         var bootPending by remember { mutableStateOf(false) }
         var hasCrash by remember { mutableStateOf(false) }
+        // Dialog "Baru di versi ini": sekali sesudah update, tidak
+        // untuk instalasi baru (lihat OptStore.shouldShowWhatsNew).
+        // Instalasi baru langsung ditandai terlihat agar update
+        // berikutnya yang memunculkan dialognya.
+        var showWhatsNew by remember {
+            val show = OptStore.shouldShowWhatsNew(context, BuildConfig.VERSION_CODE)
+            if (!show) OptStore.markWhatsNewSeen(context, BuildConfig.VERSION_CODE)
+            mutableStateOf(show)
+        }
         var showNewSnapshotConfirm by remember { mutableStateOf(false) }
         var showRestoreConfirm by remember { mutableStateOf(false) }
         var showDexoptConfirm by remember { mutableStateOf(false) }
@@ -363,6 +374,33 @@ fun OptMobilekuApp() {
         }
         // Landscape HP pendek: header menyusut agar konten dapat ruang.
         val compactHeader = configuration.screenHeightDp < 480
+
+        if (showWhatsNew) {
+            fun dismissWhatsNew() {
+                OptStore.markWhatsNewSeen(context, BuildConfig.VERSION_CODE)
+                showWhatsNew = false
+            }
+            NeoDialog(
+                onDismissRequest = { dismissWhatsNew() },
+                title = {
+                    Text(L10n.s(R.string.whats_new_title, BuildConfig.VERSION_NAME))
+                },
+                text = {
+                    Text(
+                        L10n.s(R.string.whats_new_body),
+                        fontSize = 13.sp, lineHeight = 19.sp,
+                    )
+                },
+                confirmButton = {
+                    NeoDialogButton(primary = true, onClick = { dismissWhatsNew() }) {
+                        Text(
+                            L10n.s(R.string.whats_new_got_it),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                },
+            )
+        }
 
         // Pemilik inset tunggal: header mengambil status bar, tab bar
         // mengambil navigation/gesture bar, area konten mengambil IME.
@@ -2615,6 +2653,14 @@ private fun InfoTab(
     }
     Spacer(Modifier.height(20.dp))
 
+    // Kartu Update: cek manual via browser + pemeriksa APK unduhan.
+    // Aplikasi tetap tanpa izin INTERNET; yang online browser pilihan
+    // pengguna atas ketukan sadar.
+    NeoSectionTitle(L10n.s(R.string.update_title))
+    Spacer(Modifier.height(8.dp))
+    UpdateCard()
+    Spacer(Modifier.height(20.dp))
+
     // Sisanya terlipat: satu lipatan terbuka sekali waktu.
     NeoAccordion(L10n.s(R.string.app_catatan_per_merek_9a42d2), openSection == "merek", { toggle("merek") }) {
         NeoCard {
@@ -2795,6 +2841,118 @@ private fun InfoTab(
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/**
+ * Kartu Update (v1.0.0, tahap 1): cek manual membuka halaman rilis
+ * resmi di browser pengguna (ACTION_VIEW, tanpa izin INTERNET),
+ * fallback jujur + salin alamat bila tidak ada browser, dan pemeriksa
+ * berkas APK unduhan via SAF (package/signer/versi/SHA-256).
+ */
+@Composable
+private fun UpdateCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var noBrowser by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var apkResult by remember { mutableStateOf<String?>(null) }
+
+    val apkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        checking = true
+        apkResult = null
+        scope.launch {
+            val (result, error) = withContext(Dispatchers.IO) {
+                ApkVerifier.inspect(context, uri)
+            }
+            checking = false
+            apkResult = result?.describe() ?: error
+        }
+    }
+
+    NeoCard {
+        Text(
+            L10n.s(R.string.update_installed, BuildConfig.VERSION_NAME),
+            fontSize = 13.sp, lineHeight = 18.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        NeoButton(L10n.s(R.string.update_check), fill = OptYellow) {
+            noBrowser = !runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(ApkVerifier.RELEASES_URL))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.isSuccess
+        }
+        if (noBrowser) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                L10n.s(R.string.update_no_browser),
+                color = ErrorText, fontSize = 13.sp, lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.liveResults(),
+            )
+            Spacer(Modifier.height(8.dp))
+            NeoButton(L10n.s(R.string.update_copy_address), fill = CardSurface) {
+                copied = copyToClipboard(
+                    context,
+                    L10n.s(R.string.update_title),
+                    ApkVerifier.RELEASES_URL,
+                )
+            }
+            if (copied) {
+                Text(
+                    L10n.s(R.string.update_copied),
+                    fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 8.dp).liveResults(),
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        NeoDivider()
+        Spacer(Modifier.height(16.dp))
+        Text(
+            L10n.s(R.string.update_verify_hint),
+            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        NeoButton(
+            L10n.s(R.string.update_verify_apk),
+            fill = CardSurface,
+            enabled = !checking,
+        ) {
+            apkLauncher.launch(
+                arrayOf(
+                    "application/vnd.android.package-archive",
+                    "application/octet-stream",
+                    "*/*",
+                ),
+            )
+        }
+        if (checking) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                L10n.s(R.string.update_apk_checking),
+                fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.liveResults(),
+            )
+        }
+        val result = apkResult
+        if (result != null) {
+            Spacer(Modifier.height(8.dp))
+            SelectionContainer {
+                Text(
+                    result,
+                    fontSize = 12.5.sp, lineHeight = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.liveResults(),
+                )
+            }
+        }
+    }
 }
 
 /**
