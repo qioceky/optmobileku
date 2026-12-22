@@ -4,6 +4,7 @@ import id.optmobileku.L10n
 import id.optmobileku.R
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,14 +91,21 @@ fun ComfortSection(
     val s = state
 
     Spacer(Modifier.height(OptSpace.xl))
-    NeoSectionTitle(L10n.s(R.string.comfort_kenyamanan_layar_notifikasi_4394e5), modifier = modifier)
-    Spacer(Modifier.height(OptSpace.sm))
     ResultsCard(busy = busy, results = results)
+    // Kenyamanan terlipat: 4 saklar + batas layar tidak lagi
+    // memakan ±600dp tampilan awal tab Optimasi.
+    var comfortOpen by rememberSaveable { mutableStateOf(false) }
+    Box(modifier) {
+    NeoAccordion(
+        title = L10n.s(R.string.comfort_kenyamanan_layar_notifikasi_4394e5),
+        expanded = comfortOpen,
+        onToggle = { comfortOpen = !comfortOpen },
+    ) {
     NeoCard {
         Text(L10n.s(R.string.comfort_batas_waktu_layar_ee9e30), fontWeight = FontWeight.Bold, fontSize = OptType.title)
         Text(
             L10n.s(R.string.comfort_layar_mati_sendiri_sesudah_382507, FeatureLogic.screenOffLabel(s?.screenOffTimeout), if (s == null && !ready) L10n.s(R.string.misc_aktifkan_shizuku_dulu_fac32e) else ""),
-            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+            color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
         Spacer(Modifier.height(OptSpace.md))
@@ -118,9 +127,9 @@ fun ComfortSection(
                 }
             }
         }
-        Spacer(Modifier.height(OptSpace.lg))
+        Spacer(Modifier.height(OptSpace.md))
         NeoDivider()
-        Spacer(Modifier.height(OptSpace.lg))
+        Spacer(Modifier.height(OptSpace.md))
         ComfortToggle(
             title = L10n.s(R.string.comfort_tetap_menyala_saat_dicas_f4b9a6),
             desc = L10n.s(R.string.comfort_layar_tidak_mati_selama_cc186c),
@@ -133,9 +142,9 @@ fun ComfortSection(
                 )
             }
         }
-        Spacer(Modifier.height(OptSpace.lg))
+        Spacer(Modifier.height(OptSpace.md))
         NeoDivider()
-        Spacer(Modifier.height(OptSpace.lg))
+        Spacer(Modifier.height(OptSpace.md))
         ComfortToggle(
             title = L10n.s(R.string.comfort_notifikasi_melayang_heads_up_8c845d),
             desc = L10n.s(R.string.comfort_notifikasi_penting_melayang_di_283c4e),
@@ -148,9 +157,9 @@ fun ComfortSection(
                 )
             }
         }
-        Spacer(Modifier.height(OptSpace.lg))
+        Spacer(Modifier.height(OptSpace.md))
         NeoDivider()
-        Spacer(Modifier.height(OptSpace.lg))
+        Spacer(Modifier.height(OptSpace.md))
         ComfortToggle(
             title = L10n.s(R.string.comfort_rotasi_otomatis_4fe562),
             desc = L10n.s(R.string.comfort_layar_berputar_mengikuti_arah_05c79b),
@@ -163,9 +172,9 @@ fun ComfortSection(
                 )
             }
         }
-        Spacer(Modifier.height(OptSpace.lg))
+        Spacer(Modifier.height(OptSpace.md))
         NeoDivider()
-        Spacer(Modifier.height(OptSpace.lg))
+        Spacer(Modifier.height(OptSpace.md))
         ComfortToggle(
             title = L10n.s(R.string.comfort_kecerahan_adaptif_7aae74),
             desc = L10n.s(R.string.comfort_kecerahan_layar_menyesuaikan_cahaya_c213ff),
@@ -180,9 +189,11 @@ fun ComfortSection(
         }
         Text(
             L10n.s(R.string.comfort_semua_saklar_di_seksi_687806),
-            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+            color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
             modifier = Modifier.padding(top = 16.dp),
         )
+    }
+    }
     }
 }
 
@@ -198,7 +209,7 @@ private fun ComfortToggle(
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = OptType.title)
             Text(
-                desc, color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                desc, color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
             if (on == null) {

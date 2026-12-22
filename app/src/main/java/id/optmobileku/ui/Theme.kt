@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -179,9 +180,9 @@ val KuningDirapikan = OptPalette(
     hardShadow = true,
 )
 
-/** Skala radius resmi: kartu 20, kontrol 16, field 14, chip 99, sheet 28, kotak ikon 12. */
+/** Skala radius resmi: kartu 24, kontrol 16, field 14, chip 99, sheet 28, kotak ikon 12. */
 object OptRadius {
-    val card = 20.dp
+    val card = 24.dp
     val control = 16.dp
     val field = 14.dp
     val chip = 99.dp
@@ -189,18 +190,18 @@ object OptRadius {
     val iconBox = 12.dp
 }
 
-/** Skala spacing resmi kelipatan 4: antar seksi 20, antar kartu 12, dalam kartu 8/12. */
+/** Skala spacing resmi kelipatan 4: antar seksi 28, antar kartu 16, dalam kartu 12/16, gutter layar 16. */
 object OptSpace {
-    val section = 20.dp
-    val cardGap = 12.dp
-    val inner = 8.dp
-    val innerLarge = 12.dp
-    val screen = 20.dp
+    val section = 28.dp
+    val cardGap = 16.dp
+    val inner = 12.dp
+    val innerLarge = 16.dp
+    val screen = 16.dp
     val xs = 4.dp
     val sm = 8.dp
     val md = 12.dp
     val lg = 16.dp
-    val xl = 20.dp
+    val xl = 28.dp
 }
 
 /**
@@ -210,14 +211,14 @@ object OptSpace {
  * agar menyetel hierarki cukup di satu tempat.
  */
 object OptType {
-    val caption = 11.5.sp
-    val secondary = 12.5.sp
-    val body = 13.sp
-    val bodyLarge = 14.sp
-    val title = 15.sp
-    val titleLarge = 17.sp
-    val headline = 20.sp
-    val display = 24.sp
+    val caption = 12.sp
+    val secondary = 13.sp
+    val body = 14.5.sp
+    val bodyLarge = 15.sp
+    val title = 16.sp
+    val titleLarge = 18.sp
+    val headline = 21.sp
+    val display = 26.sp
 }
 
 /** Isian dasar path ikon vektor; warna tampil selalu dari tint pemanggil. */
@@ -339,30 +340,30 @@ private val OptTypography = Typography(
         fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp,
     ),
     titleLarge = TextStyle(
-        fontSize = OptType.headline, lineHeight = 26.sp,
+        fontSize = OptType.headline, lineHeight = 27.sp,
         fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp,
     ),
     titleMedium = TextStyle(
-        fontSize = OptType.titleLarge, lineHeight = 23.sp,
+        fontSize = OptType.titleLarge, lineHeight = 24.sp,
         fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp,
     ),
     titleSmall = TextStyle(
-        fontSize = OptType.title, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+        fontSize = OptType.title, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
     ),
-    bodyLarge = TextStyle(fontSize = OptType.bodyLarge, lineHeight = 20.sp),
-    bodyMedium = TextStyle(fontSize = OptType.body, lineHeight = 19.sp),
+    bodyLarge = TextStyle(fontSize = OptType.bodyLarge, lineHeight = 21.sp),
+    bodyMedium = TextStyle(fontSize = OptType.body, lineHeight = 21.sp),
     bodySmall = TextStyle(
-        fontSize = OptType.secondary, lineHeight = 17.sp, letterSpacing = 0.1.sp,
+        fontSize = OptType.secondary, lineHeight = 18.sp, letterSpacing = 0.1.sp,
     ),
     labelLarge = TextStyle(
-        fontSize = OptType.bodyLarge, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+        fontSize = OptType.bodyLarge, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
     ),
     labelMedium = TextStyle(
-        fontSize = OptType.secondary, lineHeight = 16.sp,
+        fontSize = OptType.secondary, lineHeight = 18.sp,
         fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp,
     ),
     labelSmall = TextStyle(
-        fontSize = OptType.caption, lineHeight = 15.sp,
+        fontSize = OptType.caption, lineHeight = 18.sp,
         fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
     ),
 )
@@ -411,7 +412,7 @@ fun NeoSectionTitle(
         color = color ?: Muted,
         fontWeight = FontWeight.ExtraBold,
         fontSize = OptType.caption,
-        lineHeight = 15.sp,
+        lineHeight = 18.sp,
         letterSpacing = 1.1.sp,
         modifier = modifier.semantics { heading() },
     )
@@ -514,7 +515,7 @@ fun NeoCard(
                 role = Role.Button,
             ) { onClick() }
     }
-    Column(inner.padding(16.dp), content = content)
+    Column(inner.padding(horizontal = 16.dp, vertical = 18.dp), content = content)
 }
 
 /**
@@ -604,7 +605,7 @@ fun NeoButton(
                     enabled = effectiveEnabled,
                     role = Role.Button,
                 ) { onClick() }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -616,7 +617,7 @@ fun NeoButton(
                     text,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = OptType.title,
-                    lineHeight = 20.sp,
+                    lineHeight = 21.sp,
                     textAlign = TextAlign.Center,
                     color = if (effectiveEnabled || busy) resolvedText else p.disabledText,
                 )
@@ -677,19 +678,37 @@ fun NeoChip(
         ) { onClick() }
     }
     Box(
-        m.padding(horizontal = 16.dp, vertical = 12.dp),
+        m.padding(horizontal = 10.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            if (selected == true) "✓ $label" else label,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = OptType.body,
-            lineHeight = 17.sp,
-            textAlign = TextAlign.Center,
-            color = fg,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            // Slot centang tetap untuk chip pilihan: memilih tidak
+            // menggeser label / mengubah tinggi baris (no layout shift).
+            if (selected != null) {
+                Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                    if (selected) {
+                        Icon(
+                            OptIcons.Check, contentDescription = null, tint = fg,
+                            modifier = Modifier.size(14.dp).clearAndSetSemantics { },
+                        )
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                label,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = OptType.body,
+                lineHeight = 19.sp,
+                textAlign = TextAlign.Center,
+                color = fg,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -759,8 +778,11 @@ fun NeoSwitchPill(
             },
             fontWeight = FontWeight.ExtraBold,
             fontSize = OptType.secondary,
-            lineHeight = 16.sp,
+            lineHeight = 18.sp,
             color = if (enabled && on != null) p.ink else p.disabledText,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.width(52.dp),
         )
         Box(
             Modifier
@@ -860,9 +882,11 @@ fun NeoBanner(text: String, fill: Color = WarnFill, dot: Boolean? = false, modif
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatusDot(dot)
-        Spacer(Modifier.width(10.dp))
-        Text(text, fontSize = OptType.body, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+        if (dot != null) {
+            StatusDot(dot)
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(text, fontSize = OptType.body, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -884,9 +908,9 @@ fun NeoStatusChip(text: String, fill: Color = NeutralFill) {
                     Modifier
                 }
             )
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        Text(text, fontSize = OptType.secondary, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, fontSize = OptType.secondary, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -910,9 +934,9 @@ fun NeoEmptyState(
             modifier = Modifier.size(24.dp).clearAndSetSemantics { },
         )
         Spacer(Modifier.height(OptSpace.sm))
-        Text(title, fontWeight = FontWeight.SemiBold, fontSize = OptType.title, lineHeight = 20.sp)
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = OptType.title, lineHeight = 21.sp)
         Text(
-            desc, color = Muted, fontSize = OptType.body, lineHeight = 18.sp,
+            desc, color = Muted, fontSize = OptType.body, lineHeight = 20.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
         if (actionLabel != null && onAction != null) {
@@ -933,12 +957,15 @@ fun NeoSegmented(
     selected: Int,
     onSelect: (Int) -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        Modifier.height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         options.forEachIndexed { i, label ->
             NeoChip(
                 label = label,
                 selected = selected == i,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             ) { onSelect(i) }
         }
     }
@@ -971,14 +998,14 @@ fun NeoAccordion(
                         else L10n.s(R.string.theme_tertutup_ketuk_untuk_membuka_07846c)
                 }
                 .clickable(interactionSource = interactionSource, indication = null, role = Role.Button) { onToggle() }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 title,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = OptType.title,
-                lineHeight = 20.sp,
+                lineHeight = 21.sp,
                 modifier = Modifier.weight(1f),
             )
             val chevronRotation by animateFloatAsState(
@@ -998,7 +1025,7 @@ fun NeoAccordion(
         }
         if (expanded) {
             Column(
-                Modifier.padding(top = 8.dp),
+                Modifier.padding(top = 12.dp),
                 content = content,
             )
         }
@@ -1037,15 +1064,20 @@ fun NeoDialog(
     val config = LocalConfiguration.current
     val maxDialogHeight = (config.screenHeightDp * 0.92f).dp
     val stackButtons = config.screenWidthDp < 380 || config.fontScale >= 1.3f
-    Dialog(onDismissRequest = onDismissRequest) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
         Column(
             Modifier
+                .padding(horizontal = 16.dp)
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .heightIn(max = maxDialogHeight)
                 .clip(RoundedCornerShape(OptRadius.card))
                 .background(p.card)
                 .border(p.borderWidth, p.lineStrong, RoundedCornerShape(OptRadius.card))
-                .padding(20.dp),
+                .padding(18.dp),
         ) {
             CompositionLocalProvider(
                 LocalTextStyle provides MaterialTheme.typography.titleMedium,
@@ -1063,7 +1095,7 @@ fun NeoDialog(
                         .verticalScroll(rememberScrollState()),
                 ) { text() }
             }
-            Spacer(Modifier.height(OptSpace.xl))
+            Spacer(Modifier.height(OptSpace.lg))
             if (dismissButton != null) {
                 LaunchedEffect(Unit) {
                     runCatching { dismissFocus.requestFocus() }
@@ -1164,7 +1196,7 @@ fun NeoDialogButton(
         CompositionLocalProvider(
             LocalTextStyle provides TextStyle(
                 fontSize = OptType.bodyLarge,
-                lineHeight = 18.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = fg,
                 textAlign = TextAlign.Center,
@@ -1200,7 +1232,7 @@ fun NeoTextField(
         textStyle = textStyle,
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 56.dp),
         label = label,
         placeholder = placeholder,
         singleLine = singleLine,

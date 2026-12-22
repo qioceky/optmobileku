@@ -187,7 +187,7 @@ fun HiddenTab(
         if (LocalConfiguration.current.screenHeightDp >= 480) {
             Text(
                 L10n.s(R.string.hidden_kunci_pengaturan_di_luar_a1b4d0),
-                color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
             )
             Spacer(Modifier.height(OptSpace.md))
         }
@@ -211,15 +211,11 @@ fun HiddenTab(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     NeoSectionTitle(L10n.s(R.string.hidden_kunci_pengaturan_tersembyi_35b2e7))
-                    Text(
-                        L10n.s(R.string.hidden_dari_system_secure_global_79c49b),
-                        color = Muted, fontSize = OptType.secondary, lineHeight = 16.sp,
-                    )
                 }
                 Spacer(Modifier.width(OptSpace.md))
                 NeoButton(
                     if (keys == null) L10n.s(R.string.hidden_pindai_3d4f56) else L10n.s(R.string.hidden_pindai_ulang_61cbf1),
-                    modifier = Modifier.width(150.dp),
+                    modifier = Modifier.width(132.dp),
                     fill = CardSurface,
                     busy = scanningKeys,
                     enabled = ready && busy == null && !scanningKeys,
@@ -252,7 +248,7 @@ fun HiddenTab(
             Spacer(Modifier.height(OptSpace.md))
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (keysScanFailed) {
                     item {
@@ -305,7 +301,7 @@ fun HiddenTab(
                             L10n.s(R.string.hidden_dari_kunci_menarik_dari_a1f8e7, filtered.size, ks.size, scan.totalScanned, ks.count { it.editable }, (keysScannedAt?.let { L10n.s(R.string.ui_scanned_at, it) } ?: "")),
                             color = Muted, fontSize = OptType.secondary,
                             fontWeight = FontWeight.SemiBold,
-                            lineHeight = 17.sp,
+                            lineHeight = 18.sp,
                             modifier = Modifier.semantics {
                                 liveRegion = LiveRegionMode.Polite
                             },
@@ -333,20 +329,24 @@ fun HiddenTab(
                                 contentDescription = L10n.s(R.string.hidden_kunci_nilai_edbc27, k.namespace, k.key, k.value ?: L10n.s(R.string.misc_tidak_ada_368ab0), if (k.editable) L10n.s(R.string.misc_bisa_diubah_2d9043) else ""),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (k.editable && !HiddenScanner.isProtectedKey(k.key)) {
-                                        StatusDot(true)
-                                        Spacer(Modifier.width(OptSpace.md))
+                                    // Slot titik tetap: kunci sejajar,
+                                    // hijau = bisa diubah (legenda di hitungan).
+                                    Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+                                        if (k.editable && !HiddenScanner.isProtectedKey(k.key)) {
+                                            StatusDot(true)
+                                        }
                                     }
+                                    Spacer(Modifier.width(OptSpace.md))
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             k.key,
                                             fontFamily = FontFamily.Monospace,
-                                            fontSize = OptType.secondary, fontWeight = FontWeight.Bold,
+                                            fontSize = OptType.body, fontWeight = FontWeight.Bold, lineHeight = 19.sp,
                                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             "= ${k.value ?: L10n.s(R.string.feat_tidak_ada_92ac0d)}",
-                                            color = Muted, fontSize = OptType.secondary,
+                                            color = Muted, fontSize = OptType.caption, lineHeight = 16.sp,
                                             fontFamily = FontFamily.Monospace,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
@@ -375,7 +375,7 @@ fun HiddenTab(
                     NeoSectionTitle(L10n.s(R.string.hidden_kode_rahasia_cc9f38))
                     Text(
                         L10n.s(R.string.hidden_kode_dikirim_sebagai_broadcast_8c84ea),
-                        color = Muted, fontSize = OptType.secondary, lineHeight = 16.sp,
+                        color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -384,15 +384,15 @@ fun HiddenTab(
                         HiddenScanner.secretCodeHasReceiver(context, sc.code)
                     }
                     NeoCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
+                        Column {
+                            Column {
                                 Text(sc.title, fontWeight = FontWeight.Bold, fontSize = OptType.title)
                                 Text(
                                     "*#*#${sc.code}#*#*",
                                     fontFamily = FontFamily.Monospace, color = Muted, fontSize = OptType.secondary,
                                 )
                                 Text(
-                                    sc.desc, color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                                    sc.desc, color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                                     modifier = Modifier.padding(top = 4.dp),
                                 )
                                 Text(
@@ -402,14 +402,13 @@ fun HiddenTab(
                                         null -> L10n.s(R.string.hidden_penerima_kode_tidak_bisa_1b90fa)
                                     },
                                     color = Muted, fontSize = OptType.secondary, fontWeight = FontWeight.Bold,
-                                    lineHeight = 16.sp,
+                                    lineHeight = 18.sp,
                                     modifier = Modifier.padding(top = 4.dp),
                                 )
                             }
-                            Spacer(Modifier.width(OptSpace.md))
+                            Spacer(Modifier.height(OptSpace.md))
                             NeoButton(
                                 L10n.s(R.string.hidden_kirim_kode_8815c7),
-                                modifier = Modifier.width(140.dp),
                                 fill = CardSurface,
                                 enabled = ready && busy == null,
                             ) { pendingSecretCode = sc }
@@ -423,7 +422,7 @@ fun HiddenTab(
                             NeoSectionTitle(L10n.s(R.string.hidden_layar_aplikasi_d971b2))
                             Text(
                                 L10n.s(R.string.hidden_aktivitas_exported_yang_namanya_ab855f),
-                                color = Muted, fontSize = OptType.secondary, lineHeight = 16.sp,
+                                color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                             )
                         }
                         Spacer(Modifier.width(OptSpace.md))

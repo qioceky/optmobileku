@@ -72,8 +72,8 @@ in the [FAQ](docs/faq.md) (both Indonesian).
 - [RANCANGAN.md](RANCANGAN.md): design notes and decisions.
 - [Bahasa Indonesia](README.md)
 
-Status: v1.1.1 fixes the navbar and polishes the UI; v1.0.4 adds the
-Shizuku direct-process mode; v1.0.0 brought ID/EN and batch actions.
+Status: v1.2.0 makes every screen feel roomier; v1.1.1 fixes the
+navbar; v1.0.4 adds the Shizuku direct-process mode.
 
 ## License
 

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -313,11 +315,6 @@ fun AppsTab(
     val sel = selected
     if (sel == null) {
         Column(Modifier.fillMaxSize()) {
-            if (!searchFocused) NeoBanner(
-                L10n.s(R.string.apps_hanya_profil_utama_profil_593985),
-                fill = OptBlue, dot = null,
-            )
-            Spacer(Modifier.height(OptSpace.md))
             if (!ready) {
                 NeoBanner(
                     L10n.s(R.string.apps_hanya_bisa_dilihat_lihat_bd7cb8),
@@ -336,7 +333,7 @@ fun AppsTab(
                 NeoCard(fill = ErrorFill) {
                     Text(L10n.s(R.string.apps_daftar_aplikasi_gagal_dimuat_b69f7e), fontWeight = FontWeight.Bold, fontSize = OptType.title)
                     Text(
-                        loadErr, color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                        loadErr, color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Spacer(Modifier.height(OptSpace.md))
@@ -356,17 +353,12 @@ fun AppsTab(
                                 L10n.s(R.string.apps_profil_tersimpan_game_tidur_524563, nGame, nTidur),
                                 fontWeight = FontWeight.Bold, fontSize = OptType.title, lineHeight = 18.sp,
                             )
-                            Text(
-                                L10n.s(R.string.apps_batasan_latar_pengecualian_doze_0d533f),
-                                color = Muted, fontSize = OptType.secondary, lineHeight = 16.sp,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
                         }
                         Spacer(Modifier.width(OptSpace.md))
                         NeoButton(
                             L10n.s(R.string.apps_terapkan_ulang_7715ca),
                             modifier = Modifier.width(
-                                if (LocalDensity.current.fontScale >= 1.3f) 170.dp else 150.dp,
+                                if (LocalDensity.current.fontScale >= 1.3f) 160.dp else 132.dp,
                             ),
                             fill = CardSurface,
                             enabled = ready && busy == null,
@@ -406,21 +398,12 @@ fun AppsTab(
             Spacer(Modifier.height(OptSpace.md))
             // Filter membungkus: semua pilihan terlihat, tidak ada yang
             // tersembunyi di ujung guliran mendatar.
-            if (!searchFocused) FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            if (!searchFocused) NeoChipScrollRow(fadeColor = Paper) {
                 listOf(
                     L10n.s(R.string.app_semua_830cea), L10n.s(R.string.apps_pengguna_a354cc), L10n.s(R.string.apps_sistem_4aaa29), L10n.s(R.string.apps_nonaktif_af5dff), L10n.s(R.string.apps_tercopot_80314c), L10n.s(R.string.apps_umum_dicopot_612377),
                 ).forEachIndexed { i, label ->
                     NeoChip(label = label, selected = filter == i) { filter = i }
                 }
-            }
-            Spacer(Modifier.height(OptSpace.sm))
-            if (!searchFocused) FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
                 NeoChip(label = L10n.s(R.string.apps_urut_nama_cb354b), selected = sortMode == 0) { sortMode = 0 }
                 NeoChip(label = L10n.s(R.string.apps_urut_ukuran_apk_cf8cfc), selected = sortMode == 1) { sortMode = 1 }
                 NeoChip(
@@ -443,7 +426,7 @@ fun AppsTab(
                 NeoCard(fill = WarnFill) {
                     Text(
                         L10n.s(R.string.apps_label_umum_dicopot_adalah_9afaaf),
-                        fontSize = OptType.secondary, lineHeight = 17.sp, fontWeight = FontWeight.Bold,
+                        fontSize = OptType.secondary, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -506,12 +489,7 @@ fun AppsTab(
                             L10n.plural(R.plurals.apps_selected_count, batchSelected.size, batchSelected.size),
                             fontWeight = FontWeight.Bold, fontSize = OptType.title,
                         )
-                        Text(
-                            L10n.s(R.string.apps_bekukan_suspend_batasi_data_f81561),
-                            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        Spacer(Modifier.height(OptSpace.md))
+                        Spacer(Modifier.height(OptSpace.sm))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             NeoButton(
                                 L10n.s(R.string.apps_pilih_semua_yang_tampil_8b7ad4),
@@ -537,7 +515,9 @@ fun AppsTab(
                         Spacer(Modifier.height(OptSpace.sm))
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             id.optmobileku.core.FeatureLogic.BatchAction.entries
-                                .forEach { action ->
+                                .chunked(2).forEach { rowActions ->
+                                  Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    rowActions.forEach { action ->
                                     NeoButton(
                                         "${action.label} (${batchSelected.size})",
                                         fill = if (action ==
@@ -556,10 +536,13 @@ fun AppsTab(
                                         },
                                         enabled = ready && busy == null &&
                                             batchSelected.isNotEmpty(),
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
                                     ) {
                                         batchTypedRisk = ""
                                         batchAction = action
                                     }
+                                    }
+                                  }
                                 }
                         }
                         if (!ready) {
@@ -624,6 +607,7 @@ fun AppsTab(
                     val batchChecked = e.pkg in batchSelected
                     NeoCard(
                         fill = when { batchMode && batchLocked -> NeutralFill; batchMode && batchChecked -> SelectedFill; else -> CardSurface },
+                        emphasis = batchMode && batchChecked,
                         onClick = {
                             if (batchMode) {
                                 if (!batchLocked) {
@@ -697,15 +681,11 @@ fun AppsTab(
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    e.pkg, color = Muted, fontSize = OptType.caption,
-                                    fontFamily = FontFamily.Monospace,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    "APK: " + (e.apkSizeBytes?.let { formatBytes(it) }
+                                    e.pkg + "  •  " + (e.apkSizeBytes?.let { formatBytes(it) }
                                         ?: L10n.s(R.string.batt_tidak_diketahui_5f2c41)),
                                     color = Muted, fontSize = OptType.caption,
-                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                                 // Chip status ringkas: maks 3 + penanda sisa,
                                 // tidak gulir mendatar di dalam kartu ketuk.
@@ -733,21 +713,23 @@ fun AppsTab(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.padding(top = 8.dp),
                                 ) {
-                                    statusChips.take(3).forEach { (label, fill) ->
+                                    statusChips.take(2).forEach { (label, fill) ->
                                         Chip(label, fill)
                                     }
-                                    if (statusChips.size > 3) {
-                                        Chip("+${statusChips.size - 3}", NeutralFill)
+                                    if (statusChips.size > 2) {
+                                        Chip("+${statusChips.size - 2}", NeutralFill)
                                     }
                                 }
                             }
-                            Spacer(Modifier.width(OptSpace.sm))
-                            Icon(
-                                OptIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = Muted,
-                                modifier = Modifier.size(22.dp).clearAndSetSemantics { },
-                            )
+                            if (!batchMode) {
+                                Spacer(Modifier.width(OptSpace.sm))
+                                Icon(
+                                    OptIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = Muted,
+                                    modifier = Modifier.size(22.dp).clearAndSetSemantics { },
+                                )
+                            }
                         }
                     }
                 }
@@ -770,7 +752,7 @@ fun AppsTab(
                         LazyColumn(
                             Modifier.fillMaxSize(),
                             state = AppsSession.listState,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             items(filtered, key = { it.pkg }) { e -> AppCard(e) }
                         }
@@ -805,7 +787,7 @@ fun AppsTab(
                             targets.forEach { e ->
                                 Text(
                                     "• ${e.label}\n  ${e.pkg}",
-                                    fontSize = OptType.secondary, lineHeight = 17.sp,
+                                    fontSize = OptType.secondary, lineHeight = 18.sp,
                                     modifier = Modifier.padding(bottom = 4.dp),
                                 )
                             }
@@ -889,7 +871,7 @@ fun AppsTab(
                                 group.forEach { c ->
                                     Text(
                                         "• ${c.label}\n  ${c.pkg}",
-                                        fontSize = OptType.secondary, lineHeight = 17.sp,
+                                        fontSize = OptType.secondary, lineHeight = 18.sp,
                                         modifier = Modifier.padding(bottom = 4.dp),
                                     )
                                 }
@@ -905,7 +887,7 @@ fun AppsTab(
                             plan.rejected.forEach { rejection ->
                                 Text(
                                     "• ${rejection.candidate.label}: ${rejection.reason}",
-                                    fontSize = OptType.secondary, lineHeight = 17.sp,
+                                    fontSize = OptType.secondary, lineHeight = 18.sp,
                                     modifier = Modifier.padding(bottom = 4.dp),
                                 )
                             }
@@ -1028,11 +1010,30 @@ fun AppsTab(
                     if (ready) {
                         Spacer(Modifier.height(OptSpace.sm))
                         val d = detail
-                        Text(
-                            if (d == null) L10n.s(R.string.apps_memuat_status_2cc7f2)
-                            else L10n.s(R.string.apps_batasan_latar_pengecualian_doze_7f3304, d.bucketLabel ?: L10n.s(R.string.batt_tidak_diketahui_5f2c41), boolTextId(d.dozeWhitelisted), boolTextId(d.backgroundIgnored), boolTextId(d.netpolicyRestricted), id.optmobileku.core.FeatureLogic.appOpModeLabel(d.wakeLockMode), id.optmobileku.core.FeatureLogic.gameModeLabel(d.gameMode), boolTextId(d.installedForUser0), boolTextId(d.suspended)),
-                            fontSize = OptType.secondary
-                        )
+                        if (d == null) {
+                            Text(L10n.s(R.string.apps_memuat_status_2cc7f2), fontSize = OptType.secondary)
+                        } else {
+                            // Label-nilai dua kolom ringkas, bukan dump 8 baris.
+                            L10n.s(R.string.apps_batasan_latar_pengecualian_doze_7f3304, d.bucketLabel ?: L10n.s(R.string.batt_tidak_diketahui_5f2c41), boolTextId(d.dozeWhitelisted), boolTextId(d.backgroundIgnored), boolTextId(d.netpolicyRestricted), id.optmobileku.core.FeatureLogic.appOpModeLabel(d.wakeLockMode), id.optmobileku.core.FeatureLogic.gameModeLabel(d.gameMode), boolTextId(d.installedForUser0), boolTextId(d.suspended))
+                                .lines().forEach { line ->
+                                    val parts = line.split(": ", limit = 2)
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            parts.getOrElse(0) { line },
+                                            color = Muted, fontSize = OptType.secondary,
+                                            lineHeight = 18.sp, modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            parts.getOrElse(1) { "" },
+                                            fontSize = OptType.secondary, lineHeight = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                        }
                         Spacer(Modifier.height(OptSpace.sm))
                         NeoButton(
                             L10n.s(R.string.apps_muat_ulang_status_412879),
@@ -1052,7 +1053,7 @@ fun AppsTab(
                         )
                         Text(
                             L10n.s(R.string.apps_label_dari_daftar_terkurasi_e6e98d, sel.bloatwareReason),
-                            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                            color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
@@ -1060,6 +1061,12 @@ fun AppsTab(
             }
 
             item {
+                var maintenanceOpen by rememberSaveable { mutableStateOf(false) }
+                NeoAccordion(
+                    title = L10n.s(R.string.ui_maintenance),
+                    expanded = maintenanceOpen,
+                    onToggle = { maintenanceOpen = !maintenanceOpen },
+                ) {
                 NeoCard {
                     NeoSectionTitle(L10n.s(R.string.apps_ukuran_f15f0b))
                     Spacer(Modifier.height(4.dp))
@@ -1074,7 +1081,7 @@ fun AppsTab(
                     if (size != null && !size.usageAccessGranted) {
                         Text(
                             L10n.s(R.string.apps_ukuran_apk_dibaca_dari_72d7e3),
-                            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                            color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                             modifier = Modifier.padding(top = 4.dp),
                         )
                         Spacer(Modifier.height(OptSpace.sm))
@@ -1095,9 +1102,7 @@ fun AppsTab(
                         }
                     }
                 }
-            }
-
-            item {
+                Spacer(Modifier.height(OptSpace.md))
                 ActionCard(
                     title = L10n.s(R.string.apps_kompilasi_profil_kecepatan_8b2a7b),
                     desc = if (!sel.installedForUser0) {
@@ -1108,9 +1113,7 @@ fun AppsTab(
                     buttonText = L10n.s(R.string.apps_kompilasi_aplikasi_ini_487fdc),
                     enabled = ready && busy == null && sel.installedForUser0,
                 ) { confirmCompile = true }
-            }
-
-            item {
+                Spacer(Modifier.height(OptSpace.md))
                 ActionCard(
                     title = L10n.s(R.string.apps_bersihkan_cache_aplikasi_ini_60e732),
                     desc = L10n.s(R.string.apps_hanya_cache_aplikasi_ini_fe9ae3, (appSize?.cacheBytes?.let { formatBytes(it) }
@@ -1118,6 +1121,7 @@ fun AppsTab(
                     buttonText = L10n.s(R.string.app_bersihkan_cache_36aaa8),
                     enabled = ready && busy == null && sel.installedForUser0,
                 ) { confirmCache = true }
+                }
             }
 
             if (sel.protectedReason == null) {
@@ -1168,7 +1172,7 @@ fun AppsTab(
                 item {
                     NeoSectionTitle(L10n.s(R.string.apps_batasan_latar_makin_jarang_a4010a))
                     Spacer(Modifier.height(2.dp))
-                    Text(L10n.s(R.string.apps_android_mengelompokkan_aplikasi_ke_6fee91), color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp)
+                    Text(L10n.s(R.string.apps_android_mengelompokkan_aplikasi_ke_6fee91), color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp)
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1289,7 +1293,7 @@ fun AppsTab(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         L10n.s(R.string.apps_keadaan_asal_tiap_pembatasan_33f9f2),
-                        color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                        color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                     )
                 }
                 item {
@@ -1355,7 +1359,7 @@ fun AppsTab(
                                             detail?.gameMode,
                                         ))
                             },
-                            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                            color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                             modifier = Modifier.padding(top = 4.dp),
                         )
                         if (android.os.Build.VERSION.SDK_INT >= 31 &&
@@ -1400,7 +1404,7 @@ fun AppsTab(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             L10n.s(R.string.apps_izin_sensitif_yang_sedang_5ec08c),
-                            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                            color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                         )
                         val privacy = detail?.privacyPermissions.orEmpty()
                         if (detail == null) {
@@ -1465,7 +1469,7 @@ fun AppsTab(
                     NeoSectionTitle(L10n.s(R.string.apps_zona_bahaya_723ab9), color = ErrorText)
                     Text(
                         L10n.s(R.string.apps_aksi_di_bawah_menghentikan_5dac91),
-                        color = Muted, fontSize = OptType.secondary, lineHeight = 16.sp,
+                        color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -1974,7 +1978,7 @@ private fun Chip(text: String, fill: Color) {
                 }
             )
             .padding(horizontal = 12.dp, vertical = 6.dp)
-    ) { Text(text, fontSize = OptType.secondary, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(text, fontSize = OptType.secondary, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable

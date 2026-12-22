@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -234,7 +236,8 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
 
     var showHelp by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(running) { if (!running) stopRequested = false }
-    val compactChrome = LocalConfiguration.current.screenHeightDp < 480
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val compactChrome = LocalConfiguration.current.screenHeightDp < 480 || imeVisible
 
     Column(Modifier.fillMaxSize()) {
         // Kepala ringkas: konsol yang jadi bintang, penjelasan terlipat.
@@ -243,7 +246,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                 Text(L10n.s(R.string.term_terminal_shell_865fbd), fontWeight = FontWeight.Bold, fontSize = OptType.titleLarge, lineHeight = 22.sp)
                 if (!compactChrome) Text(
                     L10n.s(R.string.term_shell_shizuku_uid_2000_027b50),
-                    color = Muted, fontSize = OptType.secondary, lineHeight = 16.sp,
+                    color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                 )
             }
             Spacer(Modifier.width(OptSpace.md))
@@ -254,13 +257,21 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
             ) { showHelp = !showHelp }
         }
         if (showHelp) {
-            Spacer(Modifier.height(OptSpace.md))
-            NeoCard {
-                Text(
-                    L10n.s(R.string.term_jalankan_perintah_shell_android_057cda),
-                    color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
-                )
-            }
+            NeoDialog(
+                onDismissRequest = { showHelp = false },
+                title = { Text(L10n.s(R.string.term_bantuan_dc20b1)) },
+                text = {
+                    Text(
+                        L10n.s(R.string.term_jalankan_perintah_shell_android_057cda),
+                        color = Muted, fontSize = OptType.body, lineHeight = 20.sp,
+                    )
+                },
+                confirmButton = {
+                    NeoDialogButton(primary = true, onClick = { showHelp = false }) {
+                        Text(L10n.s(R.string.app_tutup_348c43))
+                    }
+                },
+            )
         }
         if (!ready) {
             Spacer(Modifier.height(OptSpace.md))
@@ -295,6 +306,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                     L10n.plural(R.plurals.terminal_history_count, history.size, history.size)
                 },
                 color = Muted, fontSize = OptType.secondary, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).liveResults(),
             )
             TextButton(
@@ -322,7 +334,10 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                 .padding(12.dp)
         ) {
             SelectionContainer {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                        state = listState, modifier = Modifier.fillMaxSize(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 56.dp),
+                    ) {
                     itemsIndexed(lines) { _, line ->
                         val color = when {
                             line.startsWith("$ ") -> ConsoleAccent
@@ -335,7 +350,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                             line,
                             color = color,
                             fontSize = OptType.secondary,
-                            lineHeight = 17.sp,
+                            lineHeight = 18.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = if (line.startsWith("$ ")) {
                                 FontWeight.Bold
@@ -499,7 +514,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                             .background(ConsoleBg)
                             .verticalScroll(rememberScrollState())
                             .horizontalScroll(rememberScrollState())
-                            .padding(9.dp)
+                            .padding(12.dp)
                     ) {
                         Text(
                             cmd,

@@ -197,7 +197,7 @@
     <string name="app_shizuku_belum_terpasang_3d3fbe">Shizuku Not Installed</string>
     <string name="app_shizuku_hak_shell_adb_608ac4">• Shizuku = shell/ADB rights, NOT root. This app cannot (and does not claim to) change the CPU/GPU governor, kernel, or \"FPS unlock\".\n• There is no \"RAM booster\" repeatedly closing apps — that actually makes the phone slower.\n• Every settings write is verified after it is written. If your phone ignores a setting, this app says so plainly instead of pretending to succeed.\n• Settings changes with recorded original values can be undone via Restore All on Home; app profiles are removed in the Apps tab, and cache trim and ART optimization cannot be undone.</string>
     <string name="app_shizuku_siap_c417bb">Shizuku Ready</string>
-    <string name="app_shizuku_fallback_desc">Direct-process mode: the shell service could not start on this phone, so commands run through Shizuku remote processes instead. Optimization can run and every write is verified after it is written.</string>
+    <string name="app_shizuku_fallback_desc">Direct-process mode: commands run through Shizuku remote processes and are verified after writing.</string>
     <string name="app_shizuku_sudah_jalan_lagi_c06c56">Shizuku is running again. The last preset and profiles can be reapplied with one tap to make sure the state matches the last record — the original-value snapshot is not overwritten. Some system settings actually survive a restart, so this is a reaffirmation, not damage repair.</string>
     <string name="app_shizuku_tanpa_root_mati_2aa87c">Shizuku without root stops at every restart. When on, Home offers to reapply the last preset/profiles with one tap after the phone restarts, and one quiet notification (no sound/vibration) appears if notification permission is granted and a preset/profile is recorded. Nothing is applied silently. Some OEMs restrict autostart, so the notification may not appear — the Home card still appears when the app is opened.</string>
     <string name="app_shizuku_tanpa_root_mati_e31632">Shizuku without root stops at every restart and is not running again yet, so the last preset/profiles cannot be reapplied yet. Start Shizuku first (the card above / Info tab), then come back here.</string>
@@ -883,7 +883,7 @@
     <string name="hidden_kode_rahasia_cc9f38">SECRET CODES</string>
     <string name="hidden_kunci_nilai_edbc27">%1$s key %2$s, value %3$s%4$s</string>
     <string name="hidden_kunci_pengaturan_83ad40">Settings Keys</string>
-    <string name="hidden_kunci_pengaturan_di_luar_a1b4d0">Settings keys outside Settings and secret app menus/screens. Changing a key always records its original value first (included in Restore All) and is verified.</string>
+    <string name="hidden_kunci_pengaturan_di_luar_a1b4d0">Keys outside Settings and secret menus. Original values are always recorded first and verified.</string>
     <string name="hidden_kunci_pengaturan_tersembyi_35b2e7">HIDDEN SETTINGS KEYS</string>
     <string name="hidden_kunci_tidak_dikenal_yakin_fe8396">Unknown Key — Are You Sure?</string>
     <string name="hidden_layar_aplikasi_d971b2">APP SCREENS</string>
@@ -1005,7 +1005,7 @@
     <string name="net_fisik_override_mode_90_9c05d9">Physical: %1$s • Override: %2$s\n90%% mode gives a little extra room &amp; can help some games. Reset to return.</string>
     <string name="net_hostname_belum_sah_pakai_569cd3">The hostname is not valid yet: use a host name only, with no spaces, port, path, or shell characters.</string>
     <string name="net_hostname_c8f4b8">Hostname</string>
-    <string name="net_hostname_dns_mis_dns_a43255">DNS hostname (e.g. dns.example.com)</string>
+    <string name="net_hostname_dns_mis_dns_a43255">DNS hostname</string>
     <string name="net_hz_cfdbb7">%1$sHz</string>
     <string name="net_jaringan_5ae5f9">NETWORK</string>
     <string name="net_kecil_06c08c">Small</string>
@@ -1392,7 +1392,7 @@
     <string name="tile_tile_preset_9968e4">Tile: preset %1$s %2$s</string>
     <string name="language_title">Language / Bahasa</string>
     <string name="language_desc">Follow the system, or pick a language for this app</string>
-    <string name="language_system">Follow system</string>
+    <string name="language_system">System</string>
     <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="language_english">English</string>
     <string name="log_old_not_translated">Older log entries stay in the language they were written in; new entries follow the current language.</string>
@@ -1494,9 +1494,9 @@
     <string name="ui_last_stage">Last stage: %1$s</string>
     <string name="ui_fallback_chip">Direct-process mode</string>
     <string name="ui_connecting">Connecting…</string>
-    <string name="ui_not_installed_short">Not installed</string>
-    <string name="ui_permission_short">Permission needed</string>
-    <string name="ui_connect_failed">Connection failed</string>
+    <string name="ui_not_installed_short">Not set up</string>
+    <string name="ui_permission_short">Needs permit</string>
+    <string name="ui_connect_failed">Conn. failed</string>
     <string name="ui_not_running_short">Not running</string>
     <string name="ui_refresh">Refresh</string>
     <string name="ui_delete_crash">Delete crash log</string>
@@ -1519,4 +1519,8 @@
     <string name="ui_log_before_share">sharing.</string>
     <string name="ui_log_before_copy">copying.</string>
     <string name="ui_scanned_at"> • scanned %1$s</string>
+    <string name="ui_log_summary">Succeeded ✓ %1$d  •  Failed ✗ %2$d  •  %3$d lines total</string>
+    <string name="ui_info_guide">GUIDE</string>
+    <string name="ui_info_settings">SETTINGS</string>
+    <string name="ui_maintenance">Maintenance</string>
 </resources>

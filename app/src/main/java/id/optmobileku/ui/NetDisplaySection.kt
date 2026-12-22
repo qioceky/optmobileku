@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -154,7 +156,7 @@ fun NetDisplaySection(
             color = Muted, fontSize = OptType.secondary, modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(OptSpace.md))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SegButton(L10n.s(R.string.app_mati_8dfba9), s?.dnsMode == "off", enabled, Modifier.weight(1f)) {
                 doAction(L10n.s(R.string.net_dns_mode_mati_71102a)) { listOf(Optimizer.setPrivateDnsMode(context, "off", L10n.s(R.string.app_mati_8dfba9))) }
             }
@@ -209,10 +211,10 @@ fun NetDisplaySection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             id.optmobileku.core.FeatureLogic.DNS_PRESETS.forEach { (label, host) ->
                 NeoChip(
-                    label = "$label ($host)",
+                    label = label,
                     selected = s?.dnsMode == "hostname" && s.dnsHost == host,
                     enabled = enabled,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) { dnsPresetConfirm = label to host }
             }
         }
@@ -239,9 +241,9 @@ fun NetDisplaySection(
             on = s?.restrictBackground,
             enabled = enabled,
         ) { on -> doAction(L10n.s(R.string.opt_penghemat_data_a32f3a)) { listOf(Optimizer.setRestrictBackground(context, on)) } }
-        Spacer(Modifier.height(OptSpace.lg))
+        Spacer(Modifier.height(OptSpace.md))
         NeoDivider()
-        Spacer(Modifier.height(OptSpace.lg))
+        Spacer(Modifier.height(OptSpace.md))
         ToggleRowV03(
             title = L10n.s(R.string.net_pemindaian_wi_fi_selalu_f686ee),
             desc = L10n.s(R.string.net_bila_mati_hemat_baterai_5f89dc),
@@ -272,22 +274,27 @@ fun NetDisplaySection(
     }
     Spacer(Modifier.height(OptSpace.md))
 
+    var refreshOpen by rememberSaveable { mutableStateOf(false) }
+    NeoAccordion(
+        title = L10n.s(R.string.net_refresh_rate_eksperimental_fa614d),
+        expanded = refreshOpen,
+        onToggle = { refreshOpen = !refreshOpen },
+    ) {
     NeoCard(fill = WarnFill) {
-        Text(L10n.s(R.string.net_refresh_rate_eksperimental_fa614d), fontWeight = FontWeight.Bold, fontSize = OptType.title)
         Text(
             L10n.s(R.string.net_saat_ini_puncak_minimum_340a1f, s?.peakHz ?: L10n.s(R.string.misc_bawaan_0b7aed), s?.minHz ?: L10n.s(R.string.misc_bawaan_0b7aed), if (s?.isTranssion == true) {
                     L10n.s(R.string.misc_mode_xos_f8fd39, s?.tranRefreshMode ?: L10n.s(R.string.misc_tidak_terbaca_5af912))
                 } else {
                     L10n.s(R.string.misc_jalur_vendor_merek_ini_d5cc9c)
                 }),
-            color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+            color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
         var refreshDetail by rememberSaveable { mutableStateOf(false) }
         if (refreshDetail) {
             Text(
                 L10n.s(R.string.net_menulis_jalur_generik_android_f3eaa0),
-                color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -349,6 +356,7 @@ fun NetDisplaySection(
                 listOf(Optimizer.setForceConstantRefresh(context, s?.minHz == null))
             }
         }
+    }
     }
     Spacer(Modifier.height(OptSpace.md))
 
@@ -518,7 +526,7 @@ private fun SegButton(
         label = label,
         selected = isCurrent,
         enabled = enabled,
-        modifier = modifier,
+        modifier = modifier.fillMaxHeight(),
         onClick = onClick,
     )
 }
@@ -535,14 +543,12 @@ private fun ToggleRowV03(
         Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Bold, fontSize = OptType.title)
                 Text(desc, color = Muted, fontSize = OptType.secondary, modifier = Modifier.padding(top = 4.dp))
-                Text(
-                    when (on) {
-                        true -> L10n.s(R.string.app_status_aktif_b4f016)
-                        false -> L10n.s(R.string.app_status_mati_2f99c0)
-                        null -> L10n.s(R.string.app_status_belum_terbaca_8df63f)
-                    },
-                    fontSize = OptType.secondary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
-                )
+                if (on == null) {
+                    Text(
+                        L10n.s(R.string.app_status_belum_terbaca_8df63f),
+                        fontSize = OptType.secondary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
         }
         Spacer(Modifier.width(OptSpace.md))
         NeoSwitchPill(title = title, on = on, enabled = enabled, onChange = onChange)

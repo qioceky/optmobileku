@@ -123,7 +123,7 @@ fun JournalSection(
             Text(L10n.s(R.string.journal_jurnal_perubahan_f55561), fontWeight = FontWeight.Bold, fontSize = OptType.title)
             Text(
                 L10n.s(R.string.journal_setiap_perubahan_terverifikasi_tercatat_90d7c2, JournalStore.MAX_ENTRIES),
-                color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
             val last = entries.lastOrNull { it.undoable && !it.undone }
@@ -154,7 +154,7 @@ fun JournalSection(
                 )
                 Text(
                     L10n.s(R.string.journal_berkas_jurnal_rusak_dan_f95af8),
-                    color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                    color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -266,9 +266,9 @@ private fun JournalEntryCard(
             else -> CardSurface
         },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(entry.label, fontWeight = FontWeight.Bold, fontSize = OptType.bodyLarge, lineHeight = 18.sp)
+        Column {
+            Column {
+                Text(entry.label, fontWeight = FontWeight.Bold, fontSize = OptType.bodyLarge, lineHeight = 20.sp)
                 Text(
                     "$stamp • ${FeatureLogic.journalSummary(entry)}" +
                         when {
@@ -276,7 +276,7 @@ private fun JournalEntryCard(
                             !entry.undoable -> L10n.s(R.string.journal_not_undoable_suffix)
                             else -> ""
                         },
-                    color = Muted, fontSize = OptType.secondary, lineHeight = 17.sp,
+                    color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 if (entry.isGroup) {
@@ -285,18 +285,17 @@ private fun JournalEntryCard(
                             "• ${child.label}: ${FeatureLogic.journalSummary(child)}" +
                                 if (child.undone) L10n.s(R.string.journal_undone_paren) else ""
                         },
-                        color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                        color = Muted, fontSize = OptType.caption, lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
             }
             if (entry.undoable && !entry.undone) {
-                Spacer(Modifier.width(OptSpace.md))
+                Spacer(Modifier.height(OptSpace.md))
                 NeoButton(
                     L10n.s(R.string.journal_urungkan_692062),
                     fill = OptYellow,
                     enabled = enabled,
-                    modifier = Modifier.width(120.dp),
                 ) { onUndo() }
             }
         }

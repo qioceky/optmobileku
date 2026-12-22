@@ -197,7 +197,7 @@
     <string name="app_shizuku_belum_terpasang_3d3fbe">Shizuku Belum Terpasang</string>
     <string name="app_shizuku_hak_shell_adb_608ac4">• Shizuku = hak shell/ADB, BUKAN root. Aplikasi ini tidak bisa (dan tidak mengklaim bisa) mengubah governor CPU/GPU, kernel, atau \"FPS unlock\".\n• Tidak ada \"RAM booster\" yang menutup aplikasi berulang-ulang — itu justru membuat HP lebih lambat.\n• Setiap penulisan pengaturan terverifikasi sesudah ditulis. Bila HP kamu mengabaikan sebuah pengaturan, aplikasi ini bilang terus terang, bukan pura-pura berhasil.\n• Perubahan pengaturan yang nilai asalnya tercatat bisa dibatalkan lewat Pulihkan Semua di Beranda; profil aplikasi dilepas lewat tab Aplikasi, pangkas cache dan optimasi ART tidak bisa dibatalkan.</string>
     <string name="app_shizuku_siap_c417bb">Shizuku Siap</string>
-    <string name="app_shizuku_fallback_desc">Mode proses langsung: service shell tidak bisa start di HP ini, jadi perintah berjalan lewat proses remote Shizuku. Optimasi bisa dijalankan dan semua penulisan terverifikasi sesudah ditulis.</string>
+    <string name="app_shizuku_fallback_desc">Mode proses langsung: perintah berjalan lewat proses remote Shizuku dan terverifikasi sesudah ditulis.</string>
     <string name="app_shizuku_sudah_jalan_lagi_c06c56">Shizuku sudah jalan lagi. Preset dan profil terakhir bisa diterapkan ulang dengan satu ketuk untuk memastikan keadaan sesuai catatan terakhir — snapshot nilai asal tidak ditimpa. Sebagian pengaturan sistem sebenarnya tersimpan melewati restart, jadi ini penegasan, bukan perbaikan kerusakan.</string>
     <string name="app_shizuku_tanpa_root_mati_2aa87c">Shizuku tanpa root mati tiap restart. Bila menyala, Beranda menawarkan terapkan ulang preset/profil terakhir dengan satu ketuk sesudah HP restart, dan satu notifikasi tenang (tanpa bunyi/getar) muncul bila izin notifikasi diberikan dan ada preset/profil tercatat. Tidak ada yang diterapkan diam-diam. Sebagian OEM membatasi autostart, jadi notifikasi bisa tidak muncul — kartu Beranda tetap muncul saat aplikasi dibuka.</string>
     <string name="app_shizuku_tanpa_root_mati_e31632">Shizuku tanpa root mati tiap restart dan belum jalan lagi, jadi preset/profil terakhir belum bisa diterapkan ulang. Jalankan Shizuku dulu (kartu di atas / tab Info), lalu kembali ke sini.</string>
@@ -883,8 +883,8 @@
     <string name="hidden_kode_rahasia_cc9f38">KODE RAHASIA</string>
     <string name="hidden_kunci_nilai_edbc27">Kunci %1$s %2$s, nilai %3$s%4$s</string>
     <string name="hidden_kunci_pengaturan_83ad40">Kunci Pengaturan</string>
-    <string name="hidden_kunci_pengaturan_di_luar_a1b4d0">Kunci pengaturan di luar Pengaturan dan menu/layar rahasia aplikasi. Mengubah kunci selalu dicatat nilai asalnya dulu (ikut Pulihkan Semua) dan terverifikasi.</string>
-    <string name="hidden_kunci_pengaturan_tersembyi_35b2e7">KUNCI PENGATURAN TERSEMBYI</string>
+    <string name="hidden_kunci_pengaturan_di_luar_a1b4d0">Kunci di luar Pengaturan dan menu rahasia. Nilai asal selalu dicatat dulu dan terverifikasi.</string>
+    <string name="hidden_kunci_pengaturan_tersembyi_35b2e7">KUNCI PENGATURAN TERSEMBUNYI</string>
     <string name="hidden_kunci_tidak_dikenal_yakin_fe8396">Kunci tidak dikenal — yakin?</string>
     <string name="hidden_layar_aplikasi_d971b2">LAYAR APLIKASI</string>
     <string name="hidden_layar_ditemukan_dari_aplikasi_3f0a35">%1$s layar ditemukan dari %2$s aplikasi%3$s</string>
@@ -1005,7 +1005,7 @@
     <string name="net_fisik_override_mode_90_9c05d9">Fisik: %1$s • Override: %2$s\nMode 90%% memberi sedikit ruang ekstra &amp; bisa membantu sebagian game. Reset untuk kembali.</string>
     <string name="net_hostname_belum_sah_pakai_569cd3">Hostname belum sah: pakai nama host saja tanpa spasi, port, path, atau karakter shell.</string>
     <string name="net_hostname_c8f4b8">Hostname</string>
-    <string name="net_hostname_dns_mis_dns_a43255">Hostname DNS (mis. dns.contoh.com)</string>
+    <string name="net_hostname_dns_mis_dns_a43255">Hostname DNS</string>
     <string name="net_hz_cfdbb7">%1$sHz</string>
     <string name="net_jaringan_5ae5f9">JARINGAN</string>
     <string name="net_kecil_06c08c">Kecil</string>
@@ -1392,7 +1392,7 @@
     <string name="tile_tile_preset_9968e4">Tile: preset %1$s %2$s</string>
     <string name="language_title">Bahasa / Language</string>
     <string name="language_desc">Ikuti sistem, atau pilih bahasa untuk aplikasi ini</string>
-    <string name="language_system">Ikuti sistem</string>
+    <string name="language_system">Sistem</string>
     <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="language_english">English</string>
     <string name="log_old_not_translated">Catatan log lama tetap dalam bahasa saat ditulis; catatan baru mengikuti bahasa saat ini.</string>
@@ -1487,9 +1487,9 @@
     <string name="theme_nonaktif">nonaktif</string>
     <string name="ui_last_stage">Tahap terakhir: %1$s</string>
     <string name="ui_fallback_chip">Mode proses langsung</string>
-    <string name="ui_connecting">Menghubungkan…</string>
-    <string name="ui_not_installed_short">Belum terpasang</string>
-    <string name="ui_permission_short">Izin belum diberikan</string>
+    <string name="ui_connecting">Menyiapkan…</string>
+    <string name="ui_not_installed_short">Belum pasang</string>
+    <string name="ui_permission_short">Perlu izin</string>
     <string name="ui_connect_failed">Gagal hubung</string>
     <string name="ui_not_running_short">Belum jalan</string>
     <string name="ui_refresh">Segarkan</string>
@@ -1513,4 +1513,8 @@
     <string name="ui_log_before_share">membagikan.</string>
     <string name="ui_log_before_copy">menyalin.</string>
     <string name="ui_scanned_at"> • dipindai %1$s</string>
+    <string name="ui_log_summary">Berhasil ✓ %1$d  •  Gagal ✗ %2$d  •  Total %3$d baris</string>
+    <string name="ui_info_guide">PANDUAN</string>
+    <string name="ui_info_settings">PENGATURAN</string>
+    <string name="ui_maintenance">Perawatan</string>
 </resources>
