@@ -1,22 +1,22 @@
 # RANCANGAN — Opt Mobileku (settingan optimasi Android via Shizuku)
 
-Tanggal: 2026-11-13. Status: **v1.0.3 RILIS 2026-12-22** (code 17) —
-https://github.com/qioceky/optmobileku/releases/tag/v1.0.3
-CI `50977354609` success, APK 7.950.418 byte SHA-256
-`2aa1fef8…10e5`, signer pin sama, tanpa INTERNET. Log lapangan
-v1.0.2 (Infinix user): ping/izin/server/uid sehat, peek -1/-1,
-bindUserService dipanggil tapi onServiceConnected tidak pernah
-tiba, plus spam puluhan bind semenit. Keputusan v1.0.3: isolasi
-variabel terbesar sejak v0.9.1 — R8 minify+shrinkResources
-DIMATIKAN sementara kembali ke konfigurasi v0.9.1 (APK membesar
-lagi, dinyatakan jujur di catatan rilis; keep rules disimpan untuk
-percobaan R8 kelak dengan uji bind wajib di perangkat asli).
-Spam bind diperbaiki: satu bind in-flight mutlak (Segarkan/listener
-hanya antre callback, generasi tidak dibatalkan), cooldown 10
-detik sesudah gagal untuk pemicu otomatis, satu baris log gagal
-per percobaan, diagnostik tahap tetap. Menunggu uji lapangan:
-pasang menimpa, buka sekali, hero ready atau log tahap satu
-percobaan bersih.
+Tanggal: 2026-11-13. Status: **v1.0.4 RILIS 2026-12-22** (code 18) —
+https://github.com/qioceky/optmobileku/releases/tag/v1.0.4
+CI `50978550985` success, APK 7.951.390 byte SHA-256
+`b4b06475…9495`, signer pin sama, tanpa INTERNET. Log lapangan
+v1.0.3 membuktikan R8 bukan penyebab: satu percobaan bersih tanpa
+R8 tetap timeout tanpa onServiceConnected — proses user-service
+gagal start di Infinix X6885 Android 16/XOS user. Keputusan
+v1.0.4: fallback proses langsung via IShizukuService.newProcess
+(fasad Shizuku 13.1.5 tidak mengeksposnya; binder dari
+Shizuku.getBinder()). Bind dicoba singkat 6 detik, lalu probe
+`id` fallback; sukses = READY mode proses langsung (hero jujur),
+diingat per sesi agar buka berikutnya langsung probe fallback.
+Terminal/argv internal, timeout, cap output 256 KB, stdin EOF,
+Berhenti, log, dan serialisasi sama seperti jalur user-service;
+argv tetap tanpa shell. R8 tetap mati di rilis ini. Menunggu uji
+lapangan: pasang menimpa v1.0.3, buka sekali, hero Shizuku ready
+mode proses langsung.
 Sebelumnya **v0.9.1 RILIS 2026-12-22** (code 13) —
 https://github.com/qioceky/optmobileku/releases/tag/v0.9.1
 CI `50942961434` success, APK 6.915.504 byte SHA-256
