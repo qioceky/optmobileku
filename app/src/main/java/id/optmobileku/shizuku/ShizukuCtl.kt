@@ -17,8 +17,15 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import moe.shizuku.server.IRemoteProcess
+import moe.shizuku.server.IShizukuService
 import rikka.shizuku.Shizuku
 import rikka.shizuku.Shizuku.UserServiceArgs
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import android.os.ParcelFileDescriptor
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.locks.ReentrantLock
@@ -137,6 +144,32 @@ object ShizukuCtl {
     @Volatile
     private var appContext: Context? = null
 
+    /** Jalur eksekusi yang sedang dipakai; hero/Log menyebutnya jujur. */
+    enum class Mode { NONE, USER_SERVICE, FALLBACK }
+
+    @Volatile
+    var mode: Mode = Mode.NONE
+        private set
+
+    // Fallback proses langsung (newProcess): dipakai bila proses
+    // user-service gagal start di server (lapangan v1.0.3: bind
+    // timeout 20 dtk tanpa onServiceConnected, tanpa R8 sekalipun).
+    // preferFallback diingat per proses aplikasi agar buka
+    // berikutnya langsung probe fallback, tidak menunggu bind lagi.
+    @Volatile
+    private var fallbackReady = false
+
+    @Volatile
+    private var preferFallback = false
+
+    private val activeRemote = AtomicReference<IRemoteProcess?>(null)
+    private val activeRemoteCancelled = AtomicBoolean(false)
+
+    private fun clearFallback() {
+        fallbackReady = false
+        if (mode == Mode.FALLBACK) mode = Mode.NONE
+    }
+
     // --- Keadaan bind (semua diakses di bawah bindLock) ---
     private val bindLock = ReentrantLock()
     private var bindingInFlight = false
@@ -154,6 +187,8 @@ object ShizukuCtl {
     private var lastBindFailureAt = 0L
     private var lastBindError: String? = null
     private const val BIND_FAILURE_COOLDOWN_MS = 10_000L
+    private const val BIND_TIMEOUT_MS = 6_000L
+    private const val OUTPUT_CAP_BYTES = 256 * 1024
 
     /**
      * Pasang listener binder Shizuku sekali (dari OptApplication).
@@ -165,6 +200,8 @@ object ShizukuCtl {
         runCatching {
             Shizuku.addBinderDeadListener {
                 clearService(null, unbindOld = false)
+                clearFallback()
+                preferFallback = false
             }
         }
         runCatching {
@@ -199,14 +236,20 @@ object ShizukuCtl {
         }
         val perm = runCatching { Shizuku.checkSelfPermission() }.getOrDefault(PackageManager.PERMISSION_DENIED)
         if (perm != PackageManager.PERMISSION_GRANTED) return State.DENIED
-        if (!bound || service == null) return State.NOT_BOUND
-        return State.READY
+        if (bound && service != null) return State.READY
+        if (fallbackReady) return State.READY
+        return State.NOT_BOUND
     }
 
     fun isReady(): Boolean {
-        val svc = service ?: return false
-        if (!bound) return false
-        return runCatching { svc.asBinder().isBinderAlive }.getOrDefault(false)
+        val svc = service
+        if (bound && svc != null &&
+            runCatching { svc.asBinder().isBinderAlive }.getOrDefault(false)
+        ) return true
+        // Fallback hidup selama binder server Shizuku hidup; binder
+        // mati membersihkannya lewat listener di init().
+        return fallbackReady &&
+            runCatching { Shizuku.pingBinder() }.getOrDefault(false)
     }
 
     fun requestPermission() {
@@ -317,7 +360,7 @@ object ShizukuCtl {
                 }
                 return
             }
-            if (!bypassCooldown && lastBindError != null &&
+            if (!bypassCooldown && !preferFallback && lastBindError != null &&
                 System.currentTimeMillis() - lastBindFailureAt < BIND_FAILURE_COOLDOWN_MS
             ) {
                 // Baru saja gagal: kembalikan sebab yang sama tanpa
@@ -354,9 +397,22 @@ object ShizukuCtl {
                     } else if (isReady()) {
                         finishBind(generation, true, null)
                         return@execute
+                    } else if (preferFallback && probeFallback()) {
+                        finishBind(generation, true, null)
+                        return@execute
                     } else {
-                        failure = bindOnce(context, generation)
+                        // Bind singkat saja: proses user-service yang
+                        // sehat connected <2 dtk; menunggu 20 dtk
+                        // hanya membuat aplikasi mati total di HP
+                        // yang prosesnya gagal start (v1.0.3).
+                        failure = bindOnce(context, generation, BIND_TIMEOUT_MS)
                         if (failure == null) return@execute // sukses sudah di-finishBind
+                        stage("bind user-service gagal ($failure); coba fallback proses langsung")
+                        if (probeFallback()) {
+                            finishBind(generation, true, null)
+                            return@execute
+                        }
+                        failure = "$failure; fallback proses langsung juga gagal"
                     }
                 }
             } catch (e: Exception) {
@@ -367,7 +423,7 @@ object ShizukuCtl {
     }
 
     /** Satu percobaan bind; null = sukses (callback sudah dipanggil). */
-    private fun bindOnce(context: Context, generation: Int): String? {
+    private fun bindOnce(context: Context, generation: Int, timeoutMs: Long): String? {
         // Lepas koneksi lama yang sudah mati agar tidak bocor.
         val (oldArgs, oldConn) = bindLock.withReentrantLock {
             val pair = activeArgs to activeConnection
@@ -439,12 +495,10 @@ object ShizukuCtl {
         stage("bindUserService dipanggil: tag=$SERVICE_TAG versi=${BuildConfig.VERSION_CODE}")
         Shizuku.bindUserService(args, conn)
         stage("bindUserService kembali, menunggu onServiceConnected")
-        // Spawn proses shell normalnya <2 dtk; 20 dtk (pola
-        // RuangApung) cukup dan kegagalan tampil cepat dengan
-        // tahap terakhir, bukan "Connecting…" berkepanjangan.
-        // Tunggu berpotong agar generasi basi (Segarkan) berhenti
-        // segera, tidak menahan thread sampai timeout penuh.
-        val deadline = System.currentTimeMillis() + 20_000
+        // Spawn proses shell normalnya <2 dtk; batas singkat lalu
+        // fallback newProcess. Tunggu berpotong agar generasi basi
+        // berhenti segera, tidak menahan thread sampai timeout.
+        val deadline = System.currentTimeMillis() + timeoutMs
         var connected = false
         while (System.currentTimeMillis() < deadline) {
             if (latch.await(500, TimeUnit.MILLISECONDS)) {
@@ -455,7 +509,7 @@ object ShizukuCtl {
             if (stale) return "Bind dibatalkan (diganti percobaan baru)"
         }
         if (!connected) {
-            stage("timeout 20 dtk menunggu onServiceConnected")
+            stage("timeout ${timeoutMs / 1000} dtk menunggu onServiceConnected")
             // Lepas penanda koneksi aktif: onServiceConnected yang
             // terlambat akan melihat dirinya bukan koneksi aktif lalu
             // meng-unbind dirinya; koneksi pending tidak bocor.
@@ -495,7 +549,8 @@ object ShizukuCtl {
             activeBinder = binder
             deathRecipient = recipient
         }
-        stage("READY: service shell siap")
+        mode = Mode.USER_SERVICE
+        stage("READY: service shell siap (user-service)")
         finishBind(generation, true, null)
         return null
     }
@@ -622,6 +677,16 @@ object ShizukuCtl {
         val startedAt = System.currentTimeMillis()
         return execLock.withReentrantLock {
             val s = service
+            if ((s == null || !bound) && fallbackReady) {
+                if (cmd.isBlank() || cmd.length > 64 * 1024 || cmd.contains('\u0000')) {
+                    val res = ShellResult("ERROR: perintah kosong/terlalu panjang ditolak", -997)
+                    logExec(cmd, res.exitCode, res.output, startedAt)
+                    return@withReentrantLock res
+                }
+                val res = runRemote(arrayOf("sh", "-c", cmd), timeoutMs, cancellable = true)
+                logExec(cmd, res.exitCode, res.output, startedAt)
+                return@withReentrantLock res
+            }
             if (s == null || !bound) {
                 logExec(cmd, null, "", startedAt)
                 null
@@ -673,6 +738,18 @@ object ShizukuCtl {
         val startedAt = System.currentTimeMillis()
         return execLock.withReentrantLock {
             val s = service
+            if ((s == null || !bound) && fallbackReady) {
+                // argv langsung ke newProcess: tanpa shell, nilai
+                // tidak pernah ditafsirkan sebagai kode.
+                if (argv.isEmpty() || argv.any { it.contains('\u0000') || it.length > 16 * 1024 }) {
+                    val res = ShellResult("ERROR: argv kosong/terlalu panjang ditolak", -997)
+                    logExec(display, res.exitCode, res.output, startedAt)
+                    return@withReentrantLock res
+                }
+                val res = runRemote(argv.toTypedArray(), timeoutMs, cancellable = false)
+                logExec(display, res.exitCode, res.output, startedAt)
+                return@withReentrantLock res
+            }
             if (s == null || !bound) {
                 logExec(display, null, "", startedAt)
                 null
@@ -711,9 +788,161 @@ object ShizukuCtl {
      * Panggil dari background thread.
      */
     fun cancelTerminal(): Boolean {
+        val remote = activeRemote.get()
+        if (remote != null) {
+            activeRemoteCancelled.set(true)
+            return runCatching { remote.destroy(); true }.getOrDefault(false)
+        }
         val s = service ?: return false
         if (!bound) return false
         return runCatching { s.cancelCurrent() }.getOrDefault(false)
+    }
+
+    // ---------- Fallback proses langsung (newProcess) ----------
+
+    /**
+     * Probe fallback: jalankan `id` lewat IShizukuService.newProcess
+     * (AIDL server; fasad Shizuku 13.1.5 tidak mengeksposnya, binder
+     * diambil dari Shizuku.getBinder()). Sukses hanya bila exit 0
+     * dan uid shell/root terbaca — bukan siap palsu.
+     */
+    private fun probeFallback(): Boolean {
+        stage("fallback: probe newProcess id")
+        val res = runRemote(arrayOf("id"), 5_000, cancellable = false)
+        val ok = res.exitCode == 0 &&
+            (res.output.contains("uid=2000") || res.output.contains("uid=0"))
+        stage(
+            "fallback: probe exit=" + res.exitCode + " output=" +
+                res.output.lineSequence().firstOrNull().orEmpty().take(80),
+        )
+        if (ok) {
+            fallbackReady = true
+            preferFallback = true
+            mode = Mode.FALLBACK
+            stage("READY: mode proses langsung (fallback newProcess)")
+        } else {
+            clearFallback()
+        }
+        return ok
+    }
+
+    /**
+     * Satu proses remote: stdin langsung EOF, stdout+stderr dikuras
+     * dua thread dengan cap gabungan 256 KB (sisanya dibuang, pipe
+     * tidak blokir), timeout/cancel menghancurkan proses remote,
+     * exit code asli. Pemanggil memegang execLock.
+     */
+    private fun runRemote(
+        argv: Array<String>,
+        timeoutMs: Int,
+        cancellable: Boolean,
+    ): ShellResult {
+        val timeout = timeoutMs.coerceIn(1_000, 600_000).toLong()
+        val remote: IRemoteProcess = try {
+            val binder = Shizuku.getBinder()
+                ?: return ShellResult("ERROR: binder Shizuku tidak ada", -2, binderDead = true)
+            val server = IShizukuService.Stub.asInterface(binder)
+                ?: return ShellResult("ERROR: layanan Shizuku tidak dikenal", -2, binderDead = true)
+            server.newProcess(argv, null, null)
+                ?: return ShellResult("ERROR: newProcess mengembalikan null", -1)
+        } catch (e: DeadObjectException) {
+            clearFallback()
+            return ShellResult("ERROR: Shizuku terputus: ${e.message}", -2, binderDead = true)
+        } catch (e: RemoteException) {
+            return ShellResult("ERROR: newProcess gagal: ${e.message}", -1)
+        } catch (e: Exception) {
+            return ShellResult("ERROR: newProcess gagal: ${e.message}", -1)
+        }
+
+        if (cancellable) {
+            activeRemoteCancelled.set(false)
+            activeRemote.set(remote)
+        }
+        val stored = ByteArrayOutputStream()
+        val totalBytes = AtomicLong(0)
+        fun reader(stream: InputStream?): Thread? {
+            if (stream == null) return null
+            return Thread {
+                try {
+                    val buf = ByteArray(8192)
+                    while (true) {
+                        val n = stream.read(buf)
+                        if (n < 0) break
+                        synchronized(stored) {
+                            totalBytes.addAndGet(n.toLong())
+                            val room = OUTPUT_CAP_BYTES - stored.size()
+                            if (room > 0) stored.write(buf, 0, minOf(n, room))
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Pipe ditutup saat proses dihancurkan — wajar.
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        var outThread: Thread? = null
+        var errThread: Thread? = null
+        try {
+            // stdin EOF seketika: perintah pembaca stdin tidak menggantung.
+            runCatching {
+                ParcelFileDescriptor.AutoCloseOutputStream(remote.outputStream).close()
+            }
+            outThread = reader(
+                runCatching {
+                    ParcelFileDescriptor.AutoCloseInputStream(remote.inputStream)
+                }.getOrNull(),
+            )
+            errThread = reader(
+                runCatching {
+                    ParcelFileDescriptor.AutoCloseInputStream(remote.errorStream)
+                }.getOrNull(),
+            )
+            val deadline = System.currentTimeMillis() + timeout
+            var timedOut = false
+            var cancelled = false
+            while (true) {
+                val alive = runCatching { remote.alive() }.getOrDefault(false)
+                if (!alive) break
+                if (cancellable && activeRemoteCancelled.get()) {
+                    cancelled = true
+                    runCatching { remote.destroy() }
+                    break
+                }
+                if (System.currentTimeMillis() >= deadline) {
+                    timedOut = true
+                    runCatching { remote.destroy() }
+                    break
+                }
+                Thread.sleep(50)
+            }
+            // Beri proses yang dihancurkan waktu mati sebelum exitValue.
+            val graceDeadline = System.currentTimeMillis() + 2_000
+            while (runCatching { remote.alive() }.getOrDefault(false) &&
+                System.currentTimeMillis() < graceDeadline
+            ) {
+                Thread.sleep(50)
+            }
+            outThread?.join(700)
+            errThread?.join(700)
+            val bytes = synchronized(stored) { stored.toByteArray() }
+            val truncated = totalBytes.get() > bytes.size
+            val text = String(bytes, Charsets.UTF_8).trim()
+            return when {
+                cancelled -> ShellResult(text, -996, truncated = truncated, cancelled = true)
+                timedOut -> ShellResult(text, -998, truncated = truncated, timedOut = true)
+                else -> ShellResult(
+                    text,
+                    runCatching { remote.exitValue() }.getOrDefault(-999),
+                    truncated = truncated,
+                )
+            }
+        } catch (e: DeadObjectException) {
+            clearFallback()
+            return ShellResult("ERROR: Shizuku terputus: ${e.message}", -2, binderDead = true)
+        } catch (e: Exception) {
+            return ShellResult("ERROR: proses remote gagal: ${e.message}", -1)
+        } finally {
+            if (cancellable) activeRemote.compareAndSet(remote, null)
+        }
     }
 
     private fun binderDeadResult(

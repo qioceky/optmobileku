@@ -1304,7 +1304,14 @@ private fun BerandaTab(
 ) {
     // Hero satu-satunya di Beranda: status Shizuku (gerbang segalanya).
     val (dotOn, title, desc) = when (shizukuState) {
-        ShizukuCtl.State.READY -> Triple(true, L10n.s(R.string.app_shizuku_siap_c417bb), L10n.s(R.string.app_optimasi_bisa_dijalankan_semua_525527))
+        ShizukuCtl.State.READY -> Triple(
+            true, L10n.s(R.string.app_shizuku_siap_c417bb),
+            if (ShizukuCtl.mode == ShizukuCtl.Mode.FALLBACK) {
+                L10n.s(R.string.app_shizuku_fallback_desc)
+            } else {
+                L10n.s(R.string.app_optimasi_bisa_dijalankan_semua_525527)
+            },
+        )
         ShizukuCtl.State.NOT_INSTALLED -> Triple(false, L10n.s(R.string.app_shizuku_belum_terpasang_3d3fbe), L10n.s(R.string.app_opt_mobileku_butuh_aplikasi_09b90c))
         ShizukuCtl.State.NOT_RUNNING -> Triple(
             false, L10n.s(R.string.app_shizuku_belum_jalan_ea60ca),

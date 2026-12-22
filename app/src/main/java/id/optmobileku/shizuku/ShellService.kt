@@ -39,7 +39,7 @@ class ShellService : IShellService.Stub {
 
     @Keep
     @Suppress("UNUSED_PARAMETER")
-    constructor(context: Context) : super()
+    constructor(context: Context?) : super()
 
     /**
      * Proses shell bebas (Terminal) yang sedang jalan, untuk Berhenti.
