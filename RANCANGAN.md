@@ -1,13 +1,14 @@
 # RANCANGAN — Opt Mobileku (settingan optimasi Android via Shizuku)
 
-Tanggal: 2026-11-13. Status: **v1.0.1 RILIS 2026-12-22** (code 15) —
-https://github.com/qioceky/optmobileku/releases/tag/v1.0.1
-CI `50973149549` success, APK 2.277.819 byte SHA-256
-`1451fd26…0249`, signer pin sama, tanpa INTERNET. Perbaikan bug
-lapangan v1.0.0 (Infinix Android 16: izin Shizuku diberikan tapi
-service shell tidak pernah siap karena kelas AIDL server Shizuku
-terobfuscate R8; sebab kegagalan bind juga ditelan UI). Menunggu
-uji ulang lapangan. Hasil audit
+Tanggal: 2026-11-13. Status: **v1.0.2 RILIS 2026-12-22** (code 16) —
+https://github.com/qioceky/optmobileku/releases/tag/v1.0.2
+CI `50975842105` success, APK 2.277.699 byte SHA-256
+`bd8073a6…5ecb`, signer pin sama, tanpa INTERNET. Perbaikan lanjutan
+bug lapangan "Menghubungkan…" (v1.0.1 masih gagal di Infinix user):
+tag record user-service diganti + record lama dibuang, executor bind
+tidak lagi satu thread, tahap bind tampil di Beranda dan tercatat di
+Log. Akar pasti belum terbukti tanpa tahap/log dari HP user;
+menunggu uji ulang lapangan. Hasil audit
 menyeluruh v0.9.1 dalam enam tahap: validasi impor/shell/daftar
 lindung diperkuat, R8 + cache daftar/ikon + muat lokal async, dialog
 dan kolom teks bertema + pratinjau preset + ceklis onboarding, aksi
