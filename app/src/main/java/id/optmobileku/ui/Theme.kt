@@ -703,7 +703,8 @@ fun NeoButton(
 /**
  * Chip pilihan/aksi tunggal untuk semua permukaan (filter, segmen,
  * bucket, perintah cepat): visual pill 35dp terpisah dari target
- * sentuh 48dp, label satu baris tidak pecah kata, tanpa slot
+ * sentuh 48dp, label satu baris (dua baris saat font besar agar
+ * tidak terpotong ellipsis), tanpa slot
  * centang yang memakan lebar label (terpilih = isian + garis +
  * semantics RadioButton). [selected] null = chip aksi (Button).
  */
@@ -797,7 +798,7 @@ fun NeoChip(
                 lineHeight = 17.sp,
                 textAlign = TextAlign.Center,
                 color = fg,
-                maxLines = 1,
+                maxLines = if (optWideFont()) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }

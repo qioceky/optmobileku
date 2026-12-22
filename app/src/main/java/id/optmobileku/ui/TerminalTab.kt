@@ -89,6 +89,7 @@ private object TermSession {
     val pendingPaste = mutableStateOf<String?>(null)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     var job: Job? = null
+    val stopRequested = mutableStateOf(false)
     var appContext: Context? = null
 }
 
@@ -120,7 +121,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
     var pendingDanger by TermSession.pendingDanger
     var pendingPaste by TermSession.pendingPaste
     val listState = rememberLazyListState()
-    var stopRequested by remember { mutableStateOf(false) }
+    var stopRequested by TermSession.stopRequested
 
     if (!TermSession.welcomed) {
         TermSession.welcomed = true
@@ -228,6 +229,9 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                 // tidak dibatalkan paksa agar output parsial tidak hilang.
                 lines += L10n.s(R.string.ui_stopping)
             } else {
+                // Gagal berhenti bukan kunci permanen: tombol hidup
+                // lagi agar bisa dicoba ulang untuk run yang sama.
+                stopRequested = false
                 lines += L10n.s(R.string.term_gagal_menghentikan_service_tidak_599065)
             }
         }
@@ -240,7 +244,9 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
 
     Column(Modifier.fillMaxSize()) {
         // Kepala ringkas: konsol yang jadi bintang, penjelasan terlipat.
-        Row(verticalAlignment = Alignment.Top) {
+        // Landscape/keyboard (compactChrome): kepala dilipat total
+        // agar konsol+input tidak terdesak keluar layar.
+        if (!compactChrome) Row(verticalAlignment = Alignment.Top) {
             NeoIconBox(OptIcons.Terminal)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f).padding(top = 7.dp)) {
@@ -271,13 +277,13 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                 },
             )
         }
-        if (!ready) {
+        if (!ready && !compactChrome) {
             Spacer(Modifier.height(OptSpace.md))
             NeoBanner(
                 L10n.s(R.string.term_shizuku_belum_siap_terminal_96cf27),
             )
         }
-        Spacer(Modifier.height(OptSpace.md))
+        if (!compactChrome) Spacer(Modifier.height(OptSpace.md))
 
         // Perintah cepat: ketuk untuk mengisi kotak input.
         if (!compactChrome) {
@@ -289,8 +295,8 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
             Spacer(Modifier.height(OptSpace.md))
         }
 
-        // Baris alat tipis di kepala konsol.
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Baris alat tipis di kepala konsol (dilipat saat ringkas).
+        if (!compactChrome) Row(verticalAlignment = Alignment.CenterVertically) {
             NeoBadge(L10n.s(R.string.term_shell_28d568), fill = OptYellow)
             Spacer(Modifier.width(OptSpace.sm))
             if (running) {
@@ -388,8 +394,10 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
         // selebar layar di atas, riwayat + Kirim/Berhenti di bawahnya,
         // agar perintah panjang tetap terbaca saat diketik. Di layar
         // lebar satu baris seperti sebelumnya.
-        val narrowInput = LocalConfiguration.current.screenWidthDp < 480 ||
-            LocalDensity.current.fontScale >= 1.3f
+        // Saat ringkas input satu baris: dua tingkat memakan ±110dp
+        // dan menelan konsol di landscape+keyboard.
+        val narrowInput = !compactChrome && (LocalConfiguration.current.screenWidthDp < 480 ||
+            LocalDensity.current.fontScale >= 1.3f)
         @Composable
         fun HistoryButtons() {
             NeoIconButton(

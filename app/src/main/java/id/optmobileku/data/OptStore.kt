@@ -459,49 +459,78 @@ object OptStore {
     private val PEM_UNTERMINATED = Regex(
         "(?is)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*",
     )
-    // Header Cookie/Set-Cookie: seluruh sisa baris adalah rahasia
-    // majemuk (a=b; c=d), bukan satu token pertama saja.
+    // Header Cookie/Set-Cookie di mana pun dalam baris (mis. di dalam
+    // argumen curl -H "Cookie: ..."): seluruh sisa baris adalah
+    // rahasia majemuk (a=b; c=d), bukan satu token pertama saja.
     private val COOKIE_HEADER = Regex(
-        "(?im)^(\\s*(?:set-)?cookie\\s*[:=]).*$",
+        "(?i)((?:set-)?cookie\\s*[:=]).*$",
+        RegexOption.MULTILINE,
     )
+    // Authorization: nilai header utuh sampai akhir baris — bentuk
+    // "Authorization: Token abc" tidak boleh menyisakan abc.
+    private val AUTH_HEADER_LINE = Regex(
+        "(?i)(authorization\\s*[:=]).*$",
+        RegexOption.MULTILINE,
+    )
+    // Kata kunci rahasia boleh majemuk (access_token, client_secret,
+    // apiKey, refresh-token) dan dibungkus kutip JSON ("password":).
+    private const val SECRET_WORDS =
+        "password|passwd|pwd|passphrase|token|secret|api[_-]?key|apikey|" +
+            "access[_-]?key|private[_-]?key|authorization|cookie|session[_-]?id|psk"
     // Nilai berkuotasi sesudah kata kunci rahasia: frasa ber-spasi di
-    // dalam kutip harus tersamar utuh.
+    // dalam kutip harus tersamar utuh. Grup 1 = kunci+pemisah.
     private val SECRET_QUOTED = Regex(
-        "(?i)\\b(password|passwd|pwd|passphrase|token|secret|api[_-]?key|apikey|" +
-            "access[_-]?key|private[_-]?key|authorization|cookie|session[_-]?id)" +
-            "(\\s*[:=]\\s*|\\s+)(\"[\\s\\S]*?\"|\'[\\s\\S]*?\')",
+        "(?i)([\"']?[\\w-]*(?:$SECRET_WORDS)[\\w-]*[\"']?\\s*[:=]\\s*|" +
+            "\\b(?:password|passwd|pwd|passphrase|token|secret|authorization)\\s+)" +
+            "(\"[\\s\\S]*?\"|'[\\s\\S]*?')",
     )
     private val SECRET_KEY_VALUE = Regex(
-        "(?i)\\b(password|passwd|pwd|passphrase|token|secret|api[_-]?key|apikey|" +
-            "access[_-]?key|private[_-]?key|authorization|cookie|session[_-]?id|" +
-            "android_id|serialno|serial|imei|imsi)(\\s*[:=]\\s*|\\s+)(\\S+)",
+        "(?i)([\"']?[\\w-]*(?:$SECRET_WORDS|android_id|serialno|serial|imei|imsi)" +
+            "[\\w-]*[\"']?\\s*[:=]\\s*|" +
+            "\\b(?:password|passwd|pwd|passphrase|token|secret)\\s+)" +
+            "([^\\s&\"',;]+)",
     )
     private val SECRET_FLAG = Regex(
-        "(?i)(--?(?:password|passwd|token|secret|api[_-]?key|cookie|authorization)\\s+)" +
-            "(\"[\\s\\S]*?\"|\'[\\s\\S]*?\'|\\S+)",
+        "(?i)(--?(?:password|passwd|pass|token|secret|api[_-]?key|cookie|authorization|psk)" +
+            "(?:\\s+|=))(\"[\\s\\S]*?\"|'[\\s\\S]*?'|\\S+)",
     )
+    // curl -u user:pass / --user user:pass / sshpass -p pass.
+    private val CURL_USER = Regex(
+        "(?i)(\\s-u\\s*|--user(?:\\s+|=))([^\\s:'\"]+:[^\\s'\"]+)",
+    )
+    private val SSHPASS = Regex("(?i)(sshpass\\s+-p\\s*)(\"[^\"]*\"|'[^']*'|\\S+)")
     private val AUTH_HEADER = Regex("(?i)\\b(Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]{8,}")
     private val URL_CREDENTIALS = Regex("(?i)([a-z][a-z0-9+.-]*://)[^/@\\s:]+:[^/@\\s]+@")
-    private val LONG_TOKEN = Regex("\\b[A-Za-z0-9_\\-]{40,}\\b")
+    private val JWT = Regex("\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b")
+    private val UUID_VALUE = Regex(
+        "(?i)\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b",
+    )
+    private val HEX_KEY = Regex("(?i)\\b[0-9a-f]{32,}\\b")
+    private val EMAIL = Regex("[\\w.+-]+@[\\w-]+\\.[\\w.-]+")
+    private val LONG_TOKEN = Regex("[A-Za-z0-9_-]{40,}")
     private val MAC_ADDRESS = Regex("(?i)\\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\\b")
 
     /** Ganti pola rahasia umum dengan [tersamar]. Aman dipanggil berulang. */
     fun redactSecrets(text: String): String {
+        val masked = L10n.s(R.string.store_redacted)
         var out = text
         out = PEM_BLOCK.replace(out, L10n.s(R.string.store_redacted_private_key))
         out = PEM_UNTERMINATED.replace(out, L10n.s(R.string.store_redacted_private_key))
-        out = COOKIE_HEADER.replace(out) { it.groupValues[1] + " " + L10n.s(R.string.store_redacted) }
-        out = SECRET_QUOTED.replace(out) {
-            it.groupValues[1] + it.groupValues[2] + L10n.s(R.string.store_redacted)
-        }
-        out = URL_CREDENTIALS.replace(out) { it.groupValues[1] + L10n.s(R.string.store_redacted) + "@" }
-        out = AUTH_HEADER.replace(out) { it.groupValues[1] + " " + L10n.s(R.string.store_redacted) }
-        out = SECRET_FLAG.replace(out) { it.groupValues[1] + L10n.s(R.string.store_redacted) }
-        out = SECRET_KEY_VALUE.replace(out) {
-            it.groupValues[1] + it.groupValues[2] + L10n.s(R.string.store_redacted)
-        }
-        out = MAC_ADDRESS.replace(out, L10n.s(R.string.store_redacted))
-        out = LONG_TOKEN.replace(out, L10n.s(R.string.store_redacted))
+        out = COOKIE_HEADER.replace(out) { it.groupValues[1] + " " + masked }
+        out = AUTH_HEADER_LINE.replace(out) { it.groupValues[1] + " " + masked }
+        out = SECRET_QUOTED.replace(out) { it.groupValues[1] + masked }
+        out = URL_CREDENTIALS.replace(out) { it.groupValues[1] + masked + "@" }
+        out = AUTH_HEADER.replace(out) { it.groupValues[1] + " " + masked }
+        out = SECRET_FLAG.replace(out) { it.groupValues[1] + masked }
+        out = CURL_USER.replace(out) { it.groupValues[1] + masked }
+        out = SSHPASS.replace(out) { it.groupValues[1] + masked }
+        out = SECRET_KEY_VALUE.replace(out) { it.groupValues[1] + masked }
+        out = JWT.replace(out, masked)
+        out = UUID_VALUE.replace(out, masked)
+        out = HEX_KEY.replace(out, masked)
+        out = EMAIL.replace(out, masked)
+        out = MAC_ADDRESS.replace(out, masked)
+        out = LONG_TOKEN.replace(out, masked)
         return out
     }
 

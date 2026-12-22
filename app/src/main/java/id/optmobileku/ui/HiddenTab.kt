@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +70,14 @@ private object HiddenSession {
     val keysScannedAt = mutableStateOf<String?>(null)
     val actsScannedAt = mutableStateOf<String?>(null)
     var actsLoaded = false
+    // Scope sesi seperti Terminal: aksi tidak hilang/diam saat user
+    // pindah tab di tengah jalan; hasil ditulis ke sesi ini.
+    val scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main,
+    )
+    val busy = mutableStateOf<String?>(null)
+    val scanningKeys = mutableStateOf(false)
+    val scanningActs = mutableStateOf(false)
 }
 
 private fun scanClock(): String =
@@ -87,7 +98,6 @@ fun HiddenTab(
     onAfterAction: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     var keys by HiddenSession.keys
     var acts by HiddenSession.acts
@@ -99,17 +109,17 @@ fun HiddenTab(
     var pendingSecretCode by remember { mutableStateOf<HiddenScanner.SecretCode?>(null) }
     var pendingRiskKey by remember { mutableStateOf<Pair<HiddenScanner.HiddenKey, String>?>(null) }
     var query by HiddenSession.query
-    var busy by remember { mutableStateOf<String?>(null) }
+    var busy by HiddenSession.busy
     var results by HiddenSession.results
     var detailTarget by remember { mutableStateOf<HiddenScanner.HiddenKey?>(null) }
-    var scanningKeys by remember { mutableStateOf(false) }
-    var scanningActs by remember { mutableStateOf(false) }
+    var scanningKeys by HiddenSession.scanningKeys
+    var scanningActs by HiddenSession.scanningActs
     var editValue by remember { mutableStateOf("") }
 
     fun refreshKeys() {
         if (scanningKeys) return
         scanningKeys = true
-        scope.launch {
+        HiddenSession.scope.launch {
             val result = runCatching { HiddenScanner.scanKeys() }.getOrNull()
             scanningKeys = false
             keysScanFailed = result == null
@@ -122,7 +132,7 @@ fun HiddenTab(
     fun refreshActs(forceRefresh: Boolean = false) {
         if (scanningActs) return
         scanningActs = true
-        scope.launch {
+        HiddenSession.scope.launch {
             val result = runCatching {
                 HiddenScanner.scanActivities(context, forceRefresh)
             }.getOrNull()
@@ -156,7 +166,7 @@ fun HiddenTab(
     fun runAction(name: String, after: (() -> Unit)? = null, block: suspend () -> List<Optimizer.TweakResult>) {
         if (busy != null) return
         busy = name
-        scope.launch {
+        HiddenSession.scope.launch {
             results = try {
                 block()
             } catch (e: CancellationException) {
@@ -183,21 +193,25 @@ fun HiddenTab(
 
     var segment by rememberSaveable { mutableStateOf(0) } // 0 kunci, 1 menu
 
+    // Landscape/keyboard: chrome tetap dilipat agar daftar kunci
+    // (weight) tidak menyusut ke 0; pencarian+segmen tetap ada.
+    val compactChrome = LocalConfiguration.current.screenHeightDp < 480 ||
+        WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(Modifier.fillMaxSize()) {
-        if (LocalConfiguration.current.screenHeightDp >= 480) {
+        if (!compactChrome) {
             Text(
                 L10n.s(R.string.hidden_kunci_pengaturan_di_luar_a1b4d0),
                 color = Muted, fontSize = OptType.secondary, lineHeight = 18.sp,
             )
             Spacer(Modifier.height(OptSpace.md))
         }
-        if (!ready) {
+        if (!ready && !compactChrome) {
             NeoBanner(
                 L10n.s(R.string.hidden_hanya_bisa_dilihat_lihat_ea0072),
             )
             Spacer(Modifier.height(OptSpace.md))
         }
-        if (busy != null || results.isNotEmpty()) {
+        if (!compactChrome && (busy != null || results.isNotEmpty())) {
             ResultsCard(busy = busy, results = results)
         }
         NeoSegmented(
@@ -209,8 +223,10 @@ fun HiddenTab(
         if (segment == 0) {
             // ---------- Kunci setting: cari lengket di atas daftar ----------
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                if (!compactChrome) Column(Modifier.weight(1f)) {
                     NeoSectionTitle(L10n.s(R.string.hidden_kunci_pengaturan_tersembyi_35b2e7), icon = OptIcons.Key)
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
                 Spacer(Modifier.width(OptSpace.md))
                 NeoButton(

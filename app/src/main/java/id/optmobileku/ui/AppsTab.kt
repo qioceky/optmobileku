@@ -56,7 +56,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -202,23 +205,43 @@ fun AppsTab(
             detail = null
             return
         }
-        scope.launch { detail = AppManager.loadDetail(context, pkg) }
+        scope.launch {
+            val loaded = AppManager.loadDetail(context, pkg)
+            // Hasil hanya diterima bila paketnya masih terpilih:
+            // detail aplikasi A tidak boleh menimpa/menjadi aksi B.
+            if (selected?.pkg == pkg) detail = loaded
+        }
+    }
+
+    fun loadSize(pkg: String) {
+        scope.launch {
+            val loaded = AppManager.loadAppSize(context, pkg)
+            if (selected?.pkg == pkg) appSize = loaded
+        }
     }
 
     // Kunci per package: refresh entri yang sama sesudah aksi tidak
     // menghapus hasil aksi, pindah aplikasi lain membersihkannya.
-    LaunchedEffect(selected?.pkg) {
-        // Kembali ke tab dengan aplikasi yang sama: hasil & detail
-        // dipertahankan, tidak dimuat ulang dari nol.
-        if (AppsSession.detailLoadedFor != selected?.pkg) {
-            AppsSession.detailLoadedFor = selected?.pkg
+    // Kunci ikut ready: memilih aplikasi sebelum Shizuku siap tidak
+    // mengunci detail "memuat" selamanya; tanda termuat hanya
+    // dipasang sesudah muatan benar-benar selesai, jadi pindah tab
+    // di tengah muat memuat ulang saat kembali.
+    LaunchedEffect(selected?.pkg, ready) {
+        val entry = selected
+        if (entry == null) {
+            AppsSession.detailLoadedFor = null
+        } else if (AppsSession.detailLoadedFor != entry.pkg) {
             detail = null
             appSize = null
             results = emptyList()
-            selected?.let { entry ->
+            if (ready) {
                 loadDetail(entry.pkg)
-                scope.launch { appSize = AppManager.loadAppSize(context, entry.pkg) }
+                loadSize(entry.pkg)
+                AppsSession.detailLoadedFor = entry.pkg
             }
+        } else if (ready && detail == null) {
+            loadDetail(entry.pkg)
+            if (appSize == null) loadSize(entry.pkg)
         }
     }
 
@@ -313,15 +336,19 @@ fun AppsTab(
     }
 
     val sel = selected
+    // Landscape/keyboard: chrome tetap dilipat agar daftar (weight)
+    // tidak menyusut ke 0 dan pencarian tetap terjangkau.
+    val compactChrome = LocalConfiguration.current.screenHeightDp < 480 ||
+        WindowInsets.ime.getBottom(LocalDensity.current) > 0
     if (sel == null) {
         Column(Modifier.fillMaxSize()) {
-            if (!ready) {
+            if (!ready && !compactChrome) {
                 NeoBanner(
                     L10n.s(R.string.apps_hanya_bisa_dilihat_lihat_bd7cb8),
                 )
                 Spacer(Modifier.height(OptSpace.md))
             }
-            if (failedRoles.isNotEmpty()) {
+            if (failedRoles.isNotEmpty() && !compactChrome) {
                 NeoBanner(
                     L10n.s(R.string.apps_deteksi_peran_kritis_gagal_8d36fc, failedRoles.joinToString(", ")),
                     fill = WarnFill, dot = null,
@@ -343,7 +370,7 @@ fun AppsTab(
                 }
                 Spacer(Modifier.height(OptSpace.md))
             }
-            if (profiles.isNotEmpty() && !searchFocused) {
+            if (profiles.isNotEmpty() && !searchFocused && !compactChrome) {
                 val nGame = profiles.values.count { it == AppManager.PROFILE_GAME }
                 val nTidur = profiles.values.count { it == AppManager.PROFILE_TIDUR }
                 NeoCard {
@@ -370,7 +397,7 @@ fun AppsTab(
                 }
                 Spacer(Modifier.height(OptSpace.md))
             }
-            if (busy != null || results.isNotEmpty()) {
+            if (!compactChrome && (busy != null || results.isNotEmpty())) {
                 ResultsCard(busy = busy, results = results)
             }
             NeoTextField(
@@ -403,7 +430,7 @@ fun AppsTab(
             Spacer(Modifier.height(OptSpace.md))
             // Filter membungkus: semua pilihan terlihat, tidak ada yang
             // tersembunyi di ujung guliran mendatar.
-            if (!searchFocused) NeoChipScrollRow(fadeColor = Paper) {
+            if (!searchFocused && !compactChrome) NeoChipScrollRow(fadeColor = Paper) {
                 listOf(
                     L10n.s(R.string.app_semua_830cea), L10n.s(R.string.apps_pengguna_a354cc), L10n.s(R.string.apps_sistem_4aaa29), L10n.s(R.string.apps_nonaktif_af5dff), L10n.s(R.string.apps_tercopot_80314c), L10n.s(R.string.apps_umum_dicopot_612377),
                 ).forEachIndexed { i, label ->
@@ -419,14 +446,14 @@ fun AppsTab(
                     if (!batchMode) batchSelected = emptySet()
                 }
             }
-            if (batchMode) {
+            if (batchMode && !compactChrome) {
                 Spacer(Modifier.height(OptSpace.sm))
                 NeoBanner(
                     L10n.s(R.string.apps_mode_pilih_banyak_ketuk_e9f8e1),
                     fill = OptBlue, dot = null,
                 )
             }
-            if (filter == 5) {
+            if (filter == 5 && !compactChrome) {
                 Spacer(Modifier.height(OptSpace.sm))
                 NeoCard(fill = WarnFill) {
                     Text(
@@ -484,7 +511,7 @@ fun AppsTab(
                         matched
                     }
                 }
-                if (batchMode && !searchFocused) {
+                if (batchMode && !searchFocused && !compactChrome) {
                     val selectableShown = filtered.filter {
                         it.riskTier != AppManager.RiskTier.TERKUNCI &&
                             it.protectedReason == null && it.installedForUser0
@@ -579,7 +606,7 @@ fun AppsTab(
                     ) { Text(L10n.s(R.string.apps_muat_ulang_daftar_447a78), fontWeight = FontWeight.SemiBold) }
                 }
                 Spacer(Modifier.height(OptSpace.sm))
-                if (filter == 4 && filtered.isNotEmpty()) {
+                if (filter == 4 && filtered.isNotEmpty() && !compactChrome) {
                     NeoCard {
                         NeoSectionTitle(L10n.s(R.string.apps_pulihkan_massal_tercopot_27c216), icon = OptIcons.Undo)
                         Text(
@@ -976,7 +1003,7 @@ fun AppsTab(
         ) { select(null) }
         // Hasil aksi lengket di atas daftar detail: terlihat dekat
         // titik ketuk, tidak terkubur di dasar scroll.
-        if (busy != null || results.isNotEmpty()) {
+        if (!compactChrome && (busy != null || results.isNotEmpty())) {
             Spacer(Modifier.height(OptSpace.md))
             ResultsCard(busy = busy, results = results)
         }

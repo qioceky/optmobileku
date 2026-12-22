@@ -1278,14 +1278,18 @@ private fun NavCell(
             )
             if (showLabel) {
                 Spacer(Modifier.height(2.dp))
+                // Tinggi bar tetap: font besar label satu baris
+                // ellipsis + ukuran turun agar tidak ter-clip pill
+                // (fontScale 2,0 dua baris = ±86dp > sel 64dp).
+                val wideFont = LocalDensity.current.fontScale >= 1.3f
                 Text(
                     label,
                     color = fg,
-                    fontSize = OptType.caption,
-                    lineHeight = 16.sp,
+                    fontSize = if (wideFont) 11.sp else OptType.caption,
+                    lineHeight = if (wideFont) 14.sp else 16.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     letterSpacing = 0.2.sp,
-                    maxLines = 2,
+                    maxLines = if (wideFont) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
@@ -2412,7 +2416,9 @@ private fun LogTab(
                 entries.last().add(line)
             }
         }
-        entries.reversed()
+        // Indeks asal sebagai key: baris pertama entri bisa kembar
+        // (perintah sama dua kali semenit) dan key duplikat = crash.
+        entries.withIndex().reversed()
     }
 
     // LazyColumn: log ratusan baris tidak dikomposisi sekaligus, dan
@@ -2544,7 +2550,7 @@ private fun LogTab(
                     )
                 }
             } else {
-                items(shownExec, key = { it.firstOrNull() ?: it.hashCode() }) { entry ->
+                items(shownExec, key = { it.index }) { (_, entry) ->
                     NeoCard {
                         SelectionContainer {
                             Column {
@@ -3143,6 +3149,73 @@ private fun UpdateCard() {
  * memulihkan DATA sesudah konfirmasi — setting tidak langsung
  * diterapkan. Impor gagal tidak merusak data lama.
  */
+/**
+ * Rincian per entri jurnal/profil/pembatasan untuk pratinjau impor:
+ * jurnal kind+target+before→after (termasuk anak grup), profil
+ * paket→profil, pembatasan paket→knob/izin. Dibatasi 100 baris per
+ * bagian agar satu Text tidak raksasa; sisanya disebut hitungannya.
+ */
+private fun importDetailText(parsed: BackupEnvelope.ParsedBackup): String {
+    fun capped(lines: List<String>): String =
+        if (lines.isEmpty()) {
+            ""
+        } else {
+            "\n" + lines.take(100).joinToString("\n") +
+                if (lines.size > 100) {
+                    "\n" + L10n.s(R.string.misc_dan_lainnya_d07e60, lines.size - 100)
+                } else {
+                    ""
+                }
+        }
+    val sb = StringBuilder()
+    val journalLines = mutableListOf<String>()
+    fun walk(entry: org.json.JSONObject) {
+        val children = entry.optJSONArray("children")
+        if (children != null && children.length() > 0) {
+            for (i in 0 until children.length()) {
+                children.optJSONObject(i)?.let { walk(it) }
+            }
+        } else {
+            journalLines += "• ${entry.optString("kind")} • ${entry.optString("target")}: " +
+                "${entry.opt("before")} → ${entry.opt("after")}" +
+                entry.optString("extra").takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
+        }
+    }
+    parsed.journal?.optJSONArray("entries")?.let { entries ->
+        for (i in 0 until entries.length()) entries.optJSONObject(i)?.let { walk(it) }
+    }
+    if (journalLines.isNotEmpty()) {
+        sb.append("\n\n").append(L10n.s(R.string.ui_import_journal_detail))
+            .append(capped(journalLines))
+    }
+    val profileLines = parsed.profiles.keys().asSequence().sorted()
+        .map { pkg -> "• $pkg → ${parsed.profiles.optString(pkg)}" }.toList()
+    if (profileLines.isNotEmpty()) {
+        sb.append("\n\n").append(L10n.s(R.string.ui_import_profiles_detail))
+            .append(capped(profileLines))
+    }
+    val restrictionLines = parsed.appRestrictions?.keys()?.asSequence()?.sorted()
+        ?.map { pkg ->
+            val e = parsed.appRestrictions.optJSONObject(pkg)
+            val parts = mutableListOf<String>()
+            e?.opt("netpolicy")?.takeIf { it != org.json.JSONObject.NULL }
+                ?.let { parts += "netpolicy=$it" }
+            e?.optString("wakelock")?.takeIf { it.isNotEmpty() }
+                ?.let { parts += "wakelock=$it" }
+            e?.optString("gameMode")?.takeIf { it.isNotEmpty() }
+                ?.let { parts += "gameMode=$it" }
+            e?.optJSONObject("permissions")?.let { perms ->
+                for (perm in perms.keys()) parts += "$perm=${perms.opt(perm)}"
+            }
+            "• $pkg: ${parts.joinToString(", ")}"
+        }?.toList().orEmpty()
+    if (restrictionLines.isNotEmpty()) {
+        sb.append("\n\n").append(L10n.s(R.string.ui_import_restrictions_detail))
+            .append(capped(restrictionLines))
+    }
+    return sb.toString()
+}
+
 @Composable
 private fun BackupCard(onAfterImport: () -> Unit) {
     val context = LocalContext.current
@@ -3354,7 +3427,12 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                                     } else {
                                         parsed.snapshot.optString(id)
                                     }
-                                },
+                                } +
+                            // Jurnal/profil/pembatasan dirinci per entri,
+                            // bukan hanya hitungan: isinya adalah aksi
+                            // laten (Urungkan/Terapkan/Pulihkan) dan
+                            // label jurnal impor bisa menipu targetnya.
+                            importDetailText(parsed),
                         fontSize = OptType.body, lineHeight = 18.sp,
                     )
                 }

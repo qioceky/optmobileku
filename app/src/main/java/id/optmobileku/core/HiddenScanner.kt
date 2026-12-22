@@ -222,13 +222,13 @@ object HiddenScanner {
     private val KNOWN_RANGES: Map<String, Triple<Double, Double, Boolean>> = mapOf(
         "screen_brightness" to Triple(1.0, 255.0, true),
         "screen_brightness_float" to Triple(0.01, 1.0, false),
-        "screen_off_timeout" to Triple(5_000.0, 3_600_000.0, true),
+        "screen_off_timeout" to Triple(5_000.0, 2_147_483_647.0, true), // maks = "tidak pernah" OEM
         "font_scale" to Triple(0.5, 2.0, false),
-        "animator_duration_scale" to Triple(0.0, 5.0, false),
-        "window_animation_scale" to Triple(0.0, 5.0, false),
-        "transition_animation_scale" to Triple(0.0, 5.0, false),
-        "peak_refresh_rate" to Triple(24.0, 360.0, false),
-        "min_refresh_rate" to Triple(1.0, 360.0, false),
+        "animator_duration_scale" to Triple(0.0, 10.0, false), // opsi pengembang sampai 10x
+        "window_animation_scale" to Triple(0.0, 10.0, false), // opsi pengembang sampai 10x
+        "transition_animation_scale" to Triple(0.0, 10.0, false), // opsi pengembang sampai 10x
+        "peak_refresh_rate" to Triple(0.0, 360.0, false), // 0 = otomatis di sebagian OEM
+        "min_refresh_rate" to Triple(0.0, 360.0, false), // 0 = otomatis di sebagian OEM
         "stay_on_while_plugged_in" to Triple(0.0, 7.0, true),
         "low_power" to Triple(0.0, 1.0, true),
         "screen_brightness_mode" to Triple(0.0, 1.0, true),
@@ -260,7 +260,9 @@ object HiddenScanner {
         if (newBool) return ValueVerdict(true, k !in KNOWN_RANGES, null)
         val num = v.toDoubleOrNull()
             ?: return ValueVerdict(false, false, L10n.s(R.string.scan_nilai_bukan_angka_yang_7de7bf))
-        if (!num.isFinite() || kotlin.math.abs(num) > 1_000_000.0) {
+        // screen_off_timeout sah sampai Int.MAX_VALUE ("tidak pernah");
+        // rentang per kunci di bawah yang membatasinya, bukan cap umum.
+        if (!num.isFinite() || (k != "screen_off_timeout" && kotlin.math.abs(num) > 1_000_000.0)) {
             return ValueVerdict(false, false, L10n.s(R.string.scan_nilai_terlalu_ekstrem_ditolak_a11b0d))
         }
         KNOWN_RANGES[k]?.let { (min, max, intOnly) ->

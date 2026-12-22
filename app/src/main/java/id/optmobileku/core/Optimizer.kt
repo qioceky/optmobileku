@@ -519,20 +519,48 @@ object Optimizer {
     }
 
     private fun runBgDexoptLocked(context: Context): TweakResult {
+        val name = L10n.s(R.string.opt_optimasi_aplikasi_art_13e8fc)
         val stamp = System.currentTimeMillis()
-        val cmd = "nohup cmd package bg-dexopt-job " +
-            ">/data/local/tmp/optmobileku-dexopt-$stamp.log 2>&1 & echo dipicu"
+        val logFile = "/data/local/tmp/optmobileku-dexopt-$stamp.log"
+        // Log pemicuan lama dibersihkan; job baru menulis lognya
+        // sendiri agar kegagalan awal (subperintah tidak dikenal di
+        // Android lama, langsung error) terbaca, bukan mengaku sukses
+        // dari exit code echo.
+        val cmd = "rm -f /data/local/tmp/optmobileku-dexopt-*.log; " +
+            "nohup cmd package bg-dexopt-job >$logFile 2>&1 & echo dipicu"
         val r = ShizukuCtl.execBlocking(cmd, ShizukuCtl.TIMEOUT_INTERNAL_MS)
-            ?: return TweakResult(L10n.s(R.string.opt_optimasi_aplikasi_art_13e8fc), false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
-        return if (r.ok && r.output.contains("dipicu")) {
-            OptStore.addLog(context, L10n.s(R.string.opt_optimasi_art_bg_dexopt_290698))
+            ?: return TweakResult(name, false, L10n.s(R.string.scan_shizuku_belum_siap_terputus_b8322d))
+        if (!r.ok || !r.output.contains("dipicu")) {
+            OptStore.addLog(context, L10n.s(R.string.opt_optimasi_art_gagal_dipicu_a21aed, r.exitCode))
+            return TweakResult(name, false, L10n.s(R.string.opt_gagal_dipicu_exit_bb0295, r.exitCode))
+        }
+        // Beri job kesempatan gagal seketika, lalu baca log awalnya.
+        Thread.sleep(1_500)
+        val log = ShizukuCtl.execBlocking(
+            "cat $logFile 2>/dev/null", ShizukuCtl.TIMEOUT_INTERNAL_MS,
+        )?.output.orEmpty()
+        val failedEarly = listOf(
+            "unknown command", "unknown option", "error", "exception",
+            "not found", "no such", "failed",
+        ).any { it in log.lowercase() }
+        return if (failedEarly) {
+            OptStore.addLog(
+                context,
+                L10n.s(R.string.opt_optimasi_art_gagal_dipicu_a21aed, -1) +
+                    ": " + log.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(120),
+            )
             TweakResult(
-                L10n.s(R.string.opt_optimasi_aplikasi_art_13e8fc), true,
-                L10n.s(R.string.opt_dipicu_di_latar_selesai_35fb15),
+                name, false,
+                L10n.s(R.string.ui_dexopt_failed_early, log.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(120)),
             )
         } else {
-            OptStore.addLog(context, L10n.s(R.string.opt_optimasi_art_gagal_dipicu_a21aed, r.exitCode))
-            TweakResult(L10n.s(R.string.opt_optimasi_aplikasi_art_13e8fc), false, L10n.s(R.string.opt_gagal_dipicu_exit_bb0295, r.exitCode))
+            OptStore.addLog(context, L10n.s(R.string.opt_optimasi_art_bg_dexopt_290698))
+            ChangeJournal.record(
+                context, FeatureLogic.JournalKind.TRIM_CACHES,
+                name, L10n.s(R.string.opt_semua_aplikasi_4b6995),
+                null, false, null, undoable = false,
+            )
+            TweakResult(name, true, L10n.s(R.string.opt_dipicu_di_latar_selesai_35fb15))
         }
     }
 
@@ -591,10 +619,14 @@ object Optimizer {
             }
             // Butir info (dilewati karena versi Android) berarti preset
             // tidak utuh diterapkan — labelnya jujur "(sebagian)".
-            OptStore.setPresetState(
-                context, preset.state,
-                partial = !results.all { it.success && !it.info },
-            )
+            // Gagal total: status lama dipertahankan — label preset
+            // tidak boleh mengaku diterapkan (tile ikut membaca ini).
+            if (results.any { it.success && !it.info }) {
+                OptStore.setPresetState(
+                    context, preset.state,
+                    partial = !results.all { it.success && !it.info },
+                )
+            }
             OptStore.addLog(context, L10n.s(R.string.opt_preset_diterapkan_berhasil_1e77bb, preset.label, results.count { it.success }, results.size))
             if (results.any { it.success && !it.info }) {
                 OptStore.setLastPresetKey(context, preset.name)
@@ -842,8 +874,12 @@ object Optimizer {
         val mutatingResults = results.filter { !it.info }
         if (mutatingResults.isNotEmpty() && mutatingResults.all { it.success }) {
             OptStore.setPresetState(context, OptStore.PresetState.RESTORED)
+            // Preset terakhir ikut dibersihkan: pengingat restart
+            // tidak menawarkan menerapkan lagi yang sudah dipulihkan.
+            OptStore.setLastPresetKey(context, null)
         } else if (mutatingResults.any { it.success }) {
             OptStore.setPresetState(context, OptStore.PresetState.PARTLY_RESTORED)
+            OptStore.setLastPresetKey(context, null)
         }
         OptStore.addLog(
             context,
@@ -1830,7 +1866,11 @@ object Optimizer {
                     info = true,
                 )
             }
-            OptStore.setBootPending(context, false)
+            // Gagal sebagian/total: tawaran tetap ada agar bisa
+            // dicoba lagi, bukan hilang sampai restart berikutnya.
+            if (results.none { !it.success && !it.info }) {
+                OptStore.setBootPending(context, false)
+            }
             OptStore.addLog(
                 context,
                 L10n.s(R.string.opt_terapkan_ulang_sesudah_restart_83e6cd, results.count { it.success && !it.info }, results.count { !it.info }),

@@ -420,7 +420,7 @@
     <string name="appmgr_terapkan_ulang_semua_profil_304b09">Reapply all profiles: %1$s/%2$s apps in full</string>
     <string name="appmgr_terkunci_8b1933">Locked</string>
     <string name="appmgr_terverifikasi_c09f4b">Verified ✓</string>
-    <string name="appmgr_terverifikasi_daftar_hitam_uid_9e2992">Verified: the blacklist %1$s this UID (exit %2$s) — not verified</string>
+    <string name="appmgr_terverifikasi_daftar_hitam_uid_9e2992">Not verified: the blacklist %1$s this UID (exit %2$s)</string>
     <string name="appmgr_terverifikasi_enabled_exit_0c8aec">Verified: enabled=%1$s (exit %2$s)</string>
     <string name="appmgr_terverifikasi_exit_1819e7">Verified: %1$s (exit %2$s)</string>
     <string name="appmgr_terverifikasi_game_mode_exit_6845a8">Verified: Game Mode=%1$s (exit %2$s) — the system/OEM may ignore this mode for this app</string>
@@ -935,7 +935,7 @@
     <string name="journal_nilai_sudah_berubah_lagi_220b50">The Value Changed Again</string>
     <string name="journal_nilai_sudah_berubah_lagi_fffda9">The value changed again after this action, so undo will not overwrite it silently:\n%1$s\n\nUndo to the value before that action anyway?</string>
     <string name="journal_risiko_tinggi_urungkan_7f4fb6">High Risk — Undo %1$s</string>
-    <string name="journal_setiap_perubahan_terverifikasi_tercatat_90d7c2">Last %1$s verified changes. Undo reverses one action; Restore All reverses everything. Cache is recorded but cannot be undone.</string>
+    <string name="journal_setiap_perubahan_terverifikasi_tercatat_90d7c2">Up to %1$s entries. Undo reverses one action; Restore All restores recorded settings (app profiles, cache, and ART are excluded). Cache is recorded but cannot be undone.</string>
     <string name="journal_sudah_diurungkan_sebelumnya_34808d">Already undone earlier</string>
     <string name="journal_sudah_pernah_diurungkan_f80357">Already undone.</string>
     <string name="journal_target_jurnal_tidak_sah_3d8cb9">Invalid journal target</string>
@@ -1090,7 +1090,7 @@
     <string name="opt_diterapkan_terbaca_balik_a0a122">Applied ✓ (read back: %1$s)</string>
     <string name="opt_ditolak_terbaca_balik_972d77">%1$s → %2$s REJECTED (read back: %3$s)</string>
     <string name="opt_ditolak_terbaca_balik_tidak_a21451">%1$s → %2$s REJECTED (read back: absent)</string>
-    <string name="opt_ditulis_ke_tab_log_25a7bf">Written to the Log tab ✓ — open the Log tab, Copy Log, and send it to Qandy if refresh is still refused</string>
+    <string name="opt_ditulis_ke_tab_log_25a7bf">Written to the Log tab ✓ — open the Log tab, Copy Log, and share it with the developer if refresh is still refused</string>
     <string name="opt_dns_pribadi_56a337">Private DNS (%1$s)</string>
     <string name="opt_dns_pribadi_954e78">Private DNS</string>
     <string name="opt_dns_pribadi_host_b92034">Private DNS host</string>
@@ -1525,4 +1525,37 @@
     <string name="app_tutup_panduan_v130">Close Guide</string>
     <string name="app_atribusi_font_awesome_v130">Icons: Font Awesome Free 6.5.2 (CC BY 4.0, fontawesome.com). Font: SIL OFL 1.1.</string>
     <string name="tile_state_description_v130">Tap to switch preset</string>
+    <string name="ui_dexopt_failed_early">ART optimization failed right away: %1$s</string>
+    <string name="ui_bind_queue_full">Bind queue is full — try again in a moment</string>
+    <string name="ui_undo_confirm_title">Undo %1$s?</string>
+    <string name="ui_undo_confirm_body">This undo will change the following (kind • target):\n%1$s\nMake sure the target is the one you expect before continuing.</string>
+    <string name="ui_import_journal_detail">Journal entries in this file (kind • target: before → after):</string>
+    <string name="ui_import_profiles_detail">App profiles in this file:</string>
+    <string name="ui_import_restrictions_detail">Per-app restrictions in this file:</string>
+    <string name="ui_skipped_log">%1$s SKIPPED: %2$s</string>
+    <string name="ui_contains">contains</string>
+    <string name="ui_bind_fallback_try">user-service bind failed (%1$s); trying direct-process fallback</string>
+    <string name="ui_bind_fallback_failed">%1$s; direct-process fallback also failed</string>
+    <string name="ui_bind_stale_ignored">stale onServiceConnected ignored (old generation)</string>
+    <string name="ui_bind_called">bindUserService called: tag=%1$s version=%2$d</string>
+    <string name="ui_bind_waiting">bindUserService returned, waiting for onServiceConnected</string>
+    <string name="ui_bind_cancelled_newer">Bind cancelled (replaced by a newer attempt)</string>
+    <string name="ui_bind_timeout_stage">timeout %1$d s waiting for onServiceConnected</string>
+    <string name="ui_bind_probe_failed">Shell service connected but the test command failed: %1$s</string>
+    <string name="ui_no_result">no result</string>
+    <string name="ui_bind_ready_service">READY: shell service ready (user-service)</string>
+    <string name="ui_bind_failed_stage">bind failed: %1$s</string>
+    <string name="ui_bind_ready_fallback">READY: direct-process mode (newProcess fallback)</string>
+    <string name="ui_error_cmd_rejected">ERROR: empty/overlong command rejected</string>
+    <string name="ui_error_argv_rejected">ERROR: empty/overlong argv rejected</string>
+    <string name="ui_error_no_binder">ERROR: Shizuku binder is missing</string>
+    <string name="ui_error_unknown_service">ERROR: unknown Shizuku service</string>
+    <string name="ui_error_newprocess_null">ERROR: newProcess returned null</string>
+    <string name="ui_error_disconnected">ERROR: Shizuku disconnected: %1$s</string>
+    <string name="ui_error_newprocess_failed">ERROR: newProcess failed: %1$s</string>
+    <string name="ui_error_remote_failed">ERROR: remote process failed: %1$s</string>
+    <string name="ui_bind_start">bind start:</string>
+    <string name="ui_bind_peek_old">peek old tag</string>
+    <string name="ui_bind_peek_new">peek new tag</string>
+    <string name="ui_bind_drop_old">drop old tag record</string>
 </resources>

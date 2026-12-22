@@ -981,12 +981,12 @@ object AppManager {
             if (Build.VERSION.SDK_INT < 28) {
                 return@withContext Optimizer.unsupportedResult(
                     name, L10n.s(R.string.appmgr_batasan_latar_5f08c1), 28,
-                ).also { OptStore.addLog(context, "$name DILEWATI: ${it.detail}") }
+                ).also { OptStore.addLog(context, L10n.s(R.string.ui_skipped_log, name, it.detail)) }
             }
             if (bucket == "restricted" && Build.VERSION.SDK_INT < 30) {
                 return@withContext Optimizer.unsupportedResult(
                     name, L10n.s(R.string.appmgr_bucket_dibatasi_restricted_776043), 30,
-                ).also { OptStore.addLog(context, "$name DILEWATI: ${it.detail}") }
+                ).also { OptStore.addLog(context, L10n.s(R.string.ui_skipped_log, name, it.detail)) }
             }
             guardProtected(
                 context, pkg, name,
@@ -1298,7 +1298,7 @@ object AppManager {
                 if (Build.VERSION.SDK_INT < 28) {
                     return@withContext Optimizer.unsupportedResult(
                         name, L10n.s(R.string.appmgr_kompilasi_profil_kecepatan_ef7a27), 28,
-                    ).also { OptStore.addLog(context, "$name DILEWATI: ${it.detail}") }
+                    ).also { OptStore.addLog(context, L10n.s(R.string.ui_skipped_log, name, it.detail)) }
                 }
                 val info = appInfoOrNull(context, pkg)
                 val installed = info != null &&
@@ -1609,7 +1609,7 @@ object AppManager {
                     L10n.s(R.string.appmgr_terverifikasi_keluar_dari_daftar_220a15)
                 }) + sharedNote
             } else {
-                L10n.s(R.string.appmgr_terverifikasi_daftar_hitam_uid_9e2992, after?.let { if (uid in it) "memuat" else L10n.s(R.string.misc_tidak_memuat_a4a093) } ?: L10n.s(R.string.misc_tidak_terbaca_5af912), r.exitCode)
+                L10n.s(R.string.appmgr_terverifikasi_daftar_hitam_uid_9e2992, after?.let { if (uid in it) L10n.s(R.string.ui_contains) else L10n.s(R.string.misc_tidak_memuat_a4a093) } ?: L10n.s(R.string.misc_tidak_terbaca_5af912), r.exitCode)
             },
         )
     }
@@ -1779,7 +1779,7 @@ object AppManager {
         if (Build.VERSION.SDK_INT < 31) {
             return@withContext Optimizer.unsupportedResult(
                 name, L10n.s(R.string.appmgr_game_mode_resmi_eaae88), 31,
-            ).also { OptStore.addLog(context, "$name DILEWATI: ${it.detail}") }
+            ).also { OptStore.addLog(context, L10n.s(R.string.ui_skipped_log, name, it.detail)) }
         }
         guardProtected(
             context, pkg, name, recoveryDirection = mode != "battery",

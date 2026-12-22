@@ -62,6 +62,7 @@ fun JournalSection(
     var conflict by remember { mutableStateOf<Pair<String, String>?>(null) }
     var typedRisk by remember { mutableStateOf("") }
     var pendingUndo by remember { mutableStateOf<FeatureLogic.JournalEntry?>(null) }
+    var confirmUndo by remember { mutableStateOf<FeatureLogic.JournalEntry?>(null) }
     var visibleCount by remember { mutableStateOf(20) }
 
     fun reload() {
@@ -109,12 +110,32 @@ fun JournalSection(
         }
     }
 
+    // Kind yang arah urungkannya membatasi/mencopot/mengubah setting:
+    // wajib konfirmasi menyebut kind+target, bukan hanya label —
+    // label entri hasil impor bisa berbohong soal targetnya.
+    fun needsConfirm(entry: FeatureLogic.JournalEntry): Boolean {
+        val destructive = setOf(
+            FeatureLogic.JournalKind.APP_INSTALLED,
+            FeatureLogic.JournalKind.APP_SUSPEND,
+            FeatureLogic.JournalKind.APP_ENABLED,
+            FeatureLogic.JournalKind.APP_PERMISSION,
+            FeatureLogic.JournalKind.SETTING,
+        )
+        return entry.kind in destructive || entry.children.any { it.kind in destructive }
+    }
+
+    fun kindTargetLines(entry: FeatureLogic.JournalEntry): String =
+        (if (entry.isGroup) entry.children else listOf(entry))
+            .joinToString("\n") { "• ${it.kind} • ${it.target}" }
+
     fun startUndo(entry: FeatureLogic.JournalEntry) {
-        if (needsTyped(entry)) {
-            typedRisk = ""
-            pendingUndo = entry
-        } else {
-            runUndo(entry, force = false, confirmed = false)
+        when {
+            needsTyped(entry) -> {
+                typedRisk = ""
+                pendingUndo = entry
+            }
+            needsConfirm(entry) -> confirmUndo = entry
+            else -> runUndo(entry, force = false, confirmed = false)
         }
     }
 
@@ -189,6 +210,32 @@ fun JournalSection(
         }
     }
 
+    val confirmEntry = confirmUndo
+    if (confirmEntry != null) {
+        NeoDialog(
+            onDismissRequest = { confirmUndo = null },
+            title = { Text(L10n.s(R.string.ui_undo_confirm_title, confirmEntry.label)) },
+            text = {
+                Text(
+                    L10n.s(R.string.ui_undo_confirm_body, kindTargetLines(confirmEntry)),
+                    fontSize = OptType.body, lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                NeoDialogButton(
+                    primary = true, danger = true,
+                    onClick = {
+                        confirmUndo = null
+                        runUndo(confirmEntry, force = false, confirmed = false)
+                    },
+                ) { Text(L10n.s(R.string.journal_ya_urungkan_8edd22), fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                NeoDialogButton(onClick = { confirmUndo = null }) { Text(L10n.s(R.string.app_batal_fa7c8f)) }
+            },
+        )
+    }
+
     val pending = pendingUndo
     if (pending != null) {
         NeoDialog(
@@ -197,7 +244,8 @@ fun JournalSection(
             text = {
                 Column {
                     Text(
-                        L10n.s(R.string.journal_entri_ini_menyentuh_aplikasi_333ce3),
+                        L10n.s(R.string.journal_entri_ini_menyentuh_aplikasi_333ce3) +
+                            "\n" + kindTargetLines(pending),
                         fontSize = OptType.body, lineHeight = 18.sp,
                     )
                     Spacer(Modifier.height(OptSpace.md))
@@ -277,6 +325,18 @@ private fun JournalEntryCard(
         Column {
             Column {
                 Text(entry.label, fontWeight = FontWeight.Bold, fontSize = OptType.bodyLarge, lineHeight = 20.sp)
+                // Kind+target selalu tampil: label saja bisa menipu
+                // (entri hasil impor), target adalah fakta aksinya.
+                Text(
+                    if (entry.isGroup) {
+                        entry.children.joinToString("\n") { "• ${it.kind} • ${it.target}" }
+                    } else {
+                        "${entry.kind} • ${entry.target}"
+                    },
+                    color = Muted, fontSize = OptType.caption, lineHeight = 15.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
                 Text(
                     "$stamp • ${FeatureLogic.journalSummary(entry)}" +
                         when {

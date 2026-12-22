@@ -72,9 +72,8 @@ in the [FAQ](docs/faq.md) (both Indonesian).
 - [RANCANGAN.md](RANCANGAN.md): design notes and decisions.
 - [Bahasa Indonesia](README.md)
 
-Status: v1.3.1 fixes the v1.3.0 crash; v1.3.0 uses Font Awesome icons on every surface, shorter
-Indonesian/English copy, and tidier rows, cards, and chips; v1.2.1 made icons and columns consistent;
-v1.2.0 makes every screen feel roomier; v1.1.1 fixes the navbar; v1.0.4 adds the Shizuku direct-process mode.
+Status: v1.3.2 is a fix release from a full audit of v1.3.1 — Execution Log crash,
+landscape+keyboard layout, log redaction, import preview, and CI verification gates.
 
 ## License
 

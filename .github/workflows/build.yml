@@ -1,5 +1,8 @@
 name: build-optmobileku
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   push:
@@ -34,25 +37,16 @@ jobs:
       - name: Pulihkan keystore tetap dari secret
         env:
           OPTMOBILEKU_KEYSTORE_BASE64: ${{ secrets.OPTMOBILEKU_KEYSTORE_BASE64 }}
-          OPTMOBILEKU_KEYSTORE_PASSWORD: ${{ secrets.OPTMOBILEKU_KEYSTORE_PASSWORD }}
-          OPTMOBILEKU_KEY_ALIAS: ${{ secrets.OPTMOBILEKU_KEY_ALIAS }}
-          OPTMOBILEKU_KEY_PASSWORD: ${{ secrets.OPTMOBILEKU_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           if [ -z "${OPTMOBILEKU_KEYSTORE_BASE64:-}" ]; then
             echo "::error::Secret OPTMOBILEKU_KEYSTORE_BASE64 belum diisi — build dibatalkan agar tidak bertanda tangan acak."
             exit 1
           fi
-          mkdir -p "$HOME/.android"
-          printf '%s' "$OPTMOBILEKU_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/optmobileku.keystore"
-          test -s "$HOME/.android/optmobileku.keystore"
-          {
-            echo "OPTMOBILEKU_STORE_FILE=$HOME/.android/optmobileku.keystore"
-            echo "OPTMOBILEKU_STORE_PASSWORD=$OPTMOBILEKU_KEYSTORE_PASSWORD"
-            echo "OPTMOBILEKU_KEY_ALIAS=$OPTMOBILEKU_KEY_ALIAS"
-            echo "OPTMOBILEKU_KEY_PASSWORD=$OPTMOBILEKU_KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
-          echo "Keystore tetap dipulihkan ($(stat -c%s "$HOME/.android/optmobileku.keystore") byte)."
+          mkdir -p "$GITHUB_WORKSPACE/.ci-keystore"
+          printf '%s' "$OPTMOBILEKU_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/.ci-keystore/optmobileku.keystore"
+          test -s "$GITHUB_WORKSPACE/.ci-keystore/optmobileku.keystore"
+          echo "Keystore tetap dipulihkan ($(stat -c%s "$GITHUB_WORKSPACE/.ci-keystore/optmobileku.keystore") byte)."
 
       - name: Validasi format string EN/ID
         run: python3 scripts/check-strings.py
@@ -61,20 +55,41 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
       - name: Build release APK
+        env:
+          OPTMOBILEKU_STORE_FILE: ${{ github.workspace }}/.ci-keystore/optmobileku.keystore
+          OPTMOBILEKU_STORE_PASSWORD: ${{ secrets.OPTMOBILEKU_KEYSTORE_PASSWORD }}
+          OPTMOBILEKU_KEY_ALIAS: ${{ secrets.OPTMOBILEKU_KEY_ALIAS }}
+          OPTMOBILEKU_KEY_PASSWORD: ${{ secrets.OPTMOBILEKU_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --stacktrace
 
-      - name: Verifikasi APK (paket, versi, sidik jari penanda tangan)
+      - name: Verifikasi APK (paket, versi, tanpa INTERNET, sidik jari penanda tangan)
         env:
           EXPECTED_SHA256: "A34A3196F98848AF36A5EC8A217E5E69189FADE495A21084C21AAEA84267764D"
         run: |
           set -euo pipefail
-          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
-          test -n "$APK"
+          mapfile -t APKS < <(find app/build/outputs/apk/release -name "*.apk")
+          test "${#APKS[@]}" -eq 1
+          APK="${APKS[0]}"
           echo "APK: $APK"
           ls -lh "$APK"
           sha256sum "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | head -3
-          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump permissions "$APK"
+          AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          BADGING=$("$AAPT2" dump badging "$APK")
+          echo "$BADGING" | head -3
+          # Gerbang ditegaskan, bukan hanya dicetak: package dan
+          # versi harus sama dengan app/build.gradle, dan izin
+          # INTERNET tidak boleh ada (klaim inti aplikasi).
+          EXPECTED_CODE=$(grep -E 'versionCode [0-9]+' app/build.gradle | grep -oE '[0-9]+' | head -1)
+          EXPECTED_NAME=$(grep -E 'versionName "' app/build.gradle | sed -E 's/.*"([^"]+)".*/\1/' | head -1)
+          echo "$BADGING" | grep -q "package: name='id.optmobileku'"
+          echo "$BADGING" | grep -q "versionCode='$EXPECTED_CODE'"
+          echo "$BADGING" | grep -q "versionName='$EXPECTED_NAME'"
+          PERMISSIONS=$("$AAPT2" dump permissions "$APK")
+          echo "$PERMISSIONS"
+          if echo "$PERMISSIONS" | grep -q "android.permission.INTERNET"; then
+            echo "::error::APK memuat izin INTERNET — regresi klaim tanpa internet."
+            exit 1
+          fi
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           echo "--- apksigner verify ---"
           "$APKSIGNER" verify --print-certs "$APK"
@@ -85,7 +100,7 @@ jobs:
             echo "::error::Fingerprint ($FP) tidak cocok dengan keystore yang di-pin ($EXPECTED_SHA256)."
             exit 1
           fi
-          echo "Fingerprint COCOK dengan keystore yang di-pin."
+          echo "Paket/versi/tanpa-INTERNET/fingerprint COCOK."
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -93,3 +108,7 @@ jobs:
           name: optmobileku-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      - name: Hapus keystore CI
+        if: always()
+        run: rm -rf "$GITHUB_WORKSPACE/.ci-keystore"

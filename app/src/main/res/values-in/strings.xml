@@ -420,7 +420,7 @@
     <string name="appmgr_terapkan_ulang_semua_profil_304b09">Terapkan ulang semua profil: %1$s/%2$s aplikasi penuh</string>
     <string name="appmgr_terkunci_8b1933">Terkunci</string>
     <string name="appmgr_terverifikasi_c09f4b">Terverifikasi ✓</string>
-    <string name="appmgr_terverifikasi_daftar_hitam_uid_9e2992">Terverifikasi: daftar hitam %1$s UID ini (exit %2$s) — belum terverifikasi</string>
+    <string name="appmgr_terverifikasi_daftar_hitam_uid_9e2992">Belum terverifikasi: daftar hitam %1$s UID ini (exit %2$s)</string>
     <string name="appmgr_terverifikasi_enabled_exit_0c8aec">Terverifikasi: enabled=%1$s (exit %2$s)</string>
     <string name="appmgr_terverifikasi_exit_1819e7">Terverifikasi: %1$s (exit %2$s)</string>
     <string name="appmgr_terverifikasi_game_mode_exit_6845a8">Terverifikasi: Game Mode=%1$s (exit %2$s) — sistem/OEM mungkin mengabaikan mode ini untuk aplikasi ini</string>
@@ -935,7 +935,7 @@
     <string name="journal_nilai_sudah_berubah_lagi_220b50">Nilai Sudah Berubah Lagi</string>
     <string name="journal_nilai_sudah_berubah_lagi_fffda9">Nilai sudah berubah lagi sesudah aksi ini, jadi urungkan tidak menimpanya diam-diam:\n%1$s\n\nTetap urungkan ke nilai sebelum aksi itu?</string>
     <string name="journal_risiko_tinggi_urungkan_7f4fb6">Risiko Tinggi — Urungkan %1$s</string>
-    <string name="journal_setiap_perubahan_terverifikasi_tercatat_90d7c2">Maks %1$s entri. Urungkan = satu aksi; Pulihkan Semua = semuanya. Cache tercatat tapi tidak bisa diurungkan.</string>
+    <string name="journal_setiap_perubahan_terverifikasi_tercatat_90d7c2">Maks %1$s entri. Urungkan = satu aksi; Pulihkan Semua memulihkan pengaturan tercatat (profil aplikasi, cache, dan ART di luar cakupan). Cache tercatat tapi tidak bisa diurungkan.</string>
     <string name="journal_sudah_diurungkan_sebelumnya_34808d">Sudah diurungkan sebelumnya</string>
     <string name="journal_sudah_pernah_diurungkan_f80357">Sudah pernah diurungkan.</string>
     <string name="journal_target_jurnal_tidak_sah_3d8cb9">Target jurnal tidak sah</string>
@@ -1090,7 +1090,7 @@
     <string name="opt_diterapkan_terbaca_balik_a0a122">Diterapkan ✓ (terbaca balik: %1$s)</string>
     <string name="opt_ditolak_terbaca_balik_972d77">%1$s → %2$s DITOLAK (terbaca balik: %3$s)</string>
     <string name="opt_ditolak_terbaca_balik_tidak_a21451">%1$s → %2$s DITOLAK (terbaca balik: tidak ada)</string>
-    <string name="opt_ditulis_ke_tab_log_25a7bf">Ditulis ke tab Log ✓ — buka tab Log, Salin Log, kirim ke Qandy bila refresh masih ditolak</string>
+    <string name="opt_ditulis_ke_tab_log_25a7bf">Ditulis ke tab Log ✓ — buka tab Log, Salin Log, kirim ke pengembang bila refresh masih ditolak</string>
     <string name="opt_dns_pribadi_56a337">DNS Pribadi (%1$s)</string>
     <string name="opt_dns_pribadi_954e78">DNS Pribadi</string>
     <string name="opt_dns_pribadi_host_b92034">DNS Pribadi host</string>
@@ -1519,4 +1519,37 @@
     <string name="app_tutup_panduan_v130">Tutup Panduan</string>
     <string name="app_atribusi_font_awesome_v130">Ikon: Font Awesome Free 6.5.2 (CC BY 4.0, fontawesome.com). Font: SIL OFL 1.1.</string>
     <string name="tile_state_description_v130">Ketuk untuk ganti preset</string>
+    <string name="ui_dexopt_failed_early">Optimasi ART gagal seketika: %1$s</string>
+    <string name="ui_bind_queue_full">Antrean bind penuh — coba lagi sebentar lagi</string>
+    <string name="ui_undo_confirm_title">Urungkan %1$s?</string>
+    <string name="ui_undo_confirm_body">Urungkan ini akan mengubah berikut (kind • target):\n%1$s\nPastikan targetnya memang yang kamu maksud sebelum lanjut.</string>
+    <string name="ui_import_journal_detail">Entri jurnal di berkas ini (kind • target: sebelum → sesudah):</string>
+    <string name="ui_import_profiles_detail">Profil aplikasi di berkas ini:</string>
+    <string name="ui_import_restrictions_detail">Pembatasan per aplikasi di berkas ini:</string>
+    <string name="ui_skipped_log">%1$s DILEWATI: %2$s</string>
+    <string name="ui_contains">memuat</string>
+    <string name="ui_bind_fallback_try">bind user-service gagal (%1$s); coba fallback proses langsung</string>
+    <string name="ui_bind_fallback_failed">%1$s; fallback proses langsung juga gagal</string>
+    <string name="ui_bind_stale_ignored">onServiceConnected basi diabaikan (generasi lama)</string>
+    <string name="ui_bind_called">bindUserService dipanggil: tag=%1$s versi=%2$d</string>
+    <string name="ui_bind_waiting">bindUserService kembali, menunggu onServiceConnected</string>
+    <string name="ui_bind_cancelled_newer">Bind dibatalkan (diganti percobaan baru)</string>
+    <string name="ui_bind_timeout_stage">timeout %1$d dtk menunggu onServiceConnected</string>
+    <string name="ui_bind_probe_failed">Service shell terhubung tapi perintah uji gagal: %1$s</string>
+    <string name="ui_no_result">tanpa hasil</string>
+    <string name="ui_bind_ready_service">READY: service shell siap (user-service)</string>
+    <string name="ui_bind_failed_stage">bind gagal: %1$s</string>
+    <string name="ui_bind_ready_fallback">READY: mode proses langsung (fallback newProcess)</string>
+    <string name="ui_error_cmd_rejected">ERROR: perintah kosong/terlalu panjang ditolak</string>
+    <string name="ui_error_argv_rejected">ERROR: argv kosong/terlalu panjang ditolak</string>
+    <string name="ui_error_no_binder">ERROR: binder Shizuku tidak ada</string>
+    <string name="ui_error_unknown_service">ERROR: layanan Shizuku tidak dikenal</string>
+    <string name="ui_error_newprocess_null">ERROR: newProcess mengembalikan null</string>
+    <string name="ui_error_disconnected">ERROR: Shizuku terputus: %1$s</string>
+    <string name="ui_error_newprocess_failed">ERROR: newProcess gagal: %1$s</string>
+    <string name="ui_error_remote_failed">ERROR: proses remote gagal: %1$s</string>
+    <string name="ui_bind_start">bind mulai:</string>
+    <string name="ui_bind_peek_old">peek tag lama</string>
+    <string name="ui_bind_peek_new">peek tag baru</string>
+    <string name="ui_bind_drop_old">buang record tag lama</string>
 </resources>
