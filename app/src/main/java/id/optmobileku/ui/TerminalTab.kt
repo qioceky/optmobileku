@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,6 +122,10 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
     var pendingDanger by TermSession.pendingDanger
     var pendingPaste by TermSession.pendingPaste
     val listState = rememberLazyListState()
+    // Scope komposisi: membawa MonotonicFrameClock untuk animasi scroll.
+    // TermSession.scope (CoroutineScope buatan sendiri) TIDAK membawanya;
+    // animateScrollToItem dari sana crash IllegalStateException.
+    val uiScope = rememberCoroutineScope()
     var stopRequested by TermSession.stopRequested
 
     if (!TermSession.welcomed) {
@@ -382,7 +387,7 @@ fun TerminalTab(ready: Boolean, onCopyText: (String) -> Unit = {}) {
                     label = L10n.s(R.string.ui_jump_bottom),
                     modifier = Modifier.align(Alignment.BottomEnd),
                 ) {
-                    TermSession.scope.launch {
+                    uiScope.launch {
                         if (lines.isNotEmpty()) listState.animateScrollToItem(lines.size - 1)
                     }
                 }

@@ -72,8 +72,8 @@ in the [FAQ](docs/faq.md) (both Indonesian).
 - [RANCANGAN.md](RANCANGAN.md): design notes and decisions.
 - [Bahasa Indonesia](README.md)
 
-Status: v1.3.2 is a fix release from a full audit of v1.3.1 — Execution Log crash,
-landscape+keyboard layout, log redaction, import preview, and CI verification gates.
+Status: v1.3.3 fixes a Terminal crash when jumping to the latest output,
+with a CI check guarding against the same animation-scope mistake.
 
 ## License
 

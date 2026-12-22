@@ -72,8 +72,8 @@ jujurnya di [FAQ](docs/faq.md).
 - [RANCANGAN.md](RANCANGAN.md): rancangan dan catatan keputusan.
 - [English](README.en.md)
 
-Status: v1.3.2 adalah rilis perbaikan hasil audit menyeluruh v1.3.1 — crash Log Eksekusi,
-tampilan landscape+keyboard, redaksi log, pratinjau impor, dan gerbang verifikasi CI.
+Status: v1.3.3 memperbaiki crash Terminal saat melompat ke output terakhir,
+dengan gerbang CI agar kesalahan scope animasi yang sama tidak terulang.
 
 ## Lisensi
 
