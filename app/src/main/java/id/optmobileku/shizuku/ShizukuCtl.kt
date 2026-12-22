@@ -146,6 +146,14 @@ object ShizukuCtl {
     private var activeBinder: IBinder? = null
     private var deathRecipient: IBinder.DeathRecipient? = null
     private var bindGeneration = 0
+    // Cooldown sesudah bind gagal: pemanggil otomatis (listener
+    // binder, sticky, refresh status) tidak boleh memicu percobaan
+    // beruntun — log lapangan v1.0.2 menunjukkan puluhan bind dalam
+    // semenit. Tombol Segarkan eksplisit (rebind) melewati cooldown,
+    // tapi tetap tidak membatalkan bind yang sedang berjalan.
+    private var lastBindFailureAt = 0L
+    private var lastBindError: String? = null
+    private const val BIND_FAILURE_COOLDOWN_MS = 10_000L
 
     /**
      * Pasang listener binder Shizuku sekali (dari OptApplication).
@@ -248,12 +256,11 @@ object ShizukuCtl {
 
     /**
      * Bind ulang BERSIH atas permintaan eksplisit user (tombol
-     * Segarkan saat NOT_BOUND): bind yang sedang macet dibatalkan
-     * generasinya, koneksi lama di-unbind dengan remove=true agar
-     * catatan user-service di server Shizuku dibuang dan proses
-     * shell dibuat segar, lalu bind baru dimulai — tidak antre di
-     * belakang binding yang menggantung (bug v1.0.0). Callback yang
-     * sedang antre dipindah ke bind baru, tidak hilang.
+     * Segarkan saat NOT_BOUND). Bila bind sedang berjalan, callback
+     * hanya antre pada bind itu — generasi TIDAK dibatalkan dan
+     * bindUserService TIDAK dipanggil lagi (spam v1.0.2). Bila tidak
+     * ada bind berjalan, koneksi lama di-unbind remove=true agar
+     * catatan user-service di server dibuang, lalu satu bind baru.
      */
     fun rebind(context: Context, cb: (ok: Boolean, err: String?) -> Unit) {
         appContext = context.applicationContext
@@ -263,16 +270,20 @@ object ShizukuCtl {
         }
         var oldArgs: UserServiceArgs? = null
         var oldConn: ServiceConnection? = null
-        val carried: List<(Boolean, String?) -> Unit>
         bindLock.withReentrantLock {
+            if (bindingInFlight) {
+                // Satu bind in-flight mutlak: Segarkan selama bind
+                // berjalan hanya antre callback. Membatalkan generasi
+                // di sini adalah sumber spam bind v1.0.2 — tiap
+                // ketukan/listener memulai bindUserService baru
+                // sementara yang lama belum timeout.
+                if (pendingCallbacks.size < 32) pendingCallbacks += cb
+                return
+            }
             oldArgs = activeArgs
             oldConn = activeConnection
             activeArgs = null
             activeConnection = null
-            carried = pendingCallbacks
-            pendingCallbacks = mutableListOf()
-            bindingInFlight = false
-            bindGeneration++ // generasi lama basi: callback-nya diabaikan
         }
         clearService(null, unbindOld = false)
         val a = oldArgs
@@ -280,12 +291,15 @@ object ShizukuCtl {
         if (a != null && c != null) {
             runCatching { Shizuku.unbindUserService(a, c, true) }
         }
-        ensureBoundInternal(context, carried + cb)
+        // Permintaan eksplisit user: lewati cooldown kegagalan,
+        // satu percobaan bersih per ketukan sesudah bind lama selesai.
+        ensureBoundInternal(context, listOf(cb), bypassCooldown = true)
     }
 
     private fun ensureBoundInternal(
         context: Context,
         callbacks: List<(Boolean, String?) -> Unit>,
+        bypassCooldown: Boolean = false,
     ) {
         appContext = context.applicationContext
         if (isReady()) {
@@ -293,14 +307,32 @@ object ShizukuCtl {
             return
         }
         val generation: Int
+        var cachedError: String? = null
         bindLock.withReentrantLock {
             if (bindingInFlight) {
-                pendingCallbacks += callbacks
+                // Antre pada bind yang sama; batasi antrean agar
+                // listener yang beruntun tidak menumpuk callback.
+                callbacks.forEach {
+                    if (pendingCallbacks.size < 32) pendingCallbacks += it
+                }
                 return
+            }
+            if (!bypassCooldown && lastBindError != null &&
+                System.currentTimeMillis() - lastBindFailureAt < BIND_FAILURE_COOLDOWN_MS
+            ) {
+                // Baru saja gagal: kembalikan sebab yang sama tanpa
+                // percobaan baru dan tanpa baris log baru.
+                cachedError = lastBindError
+                generation = bindGeneration
+                return@withReentrantLock
             }
             bindingInFlight = true
             pendingCallbacks = callbacks.toMutableList()
             generation = ++bindGeneration
+        }
+        cachedError?.let { err ->
+            callbacks.forEach { runCatching { it(false, err) } }
+            return
         }
         binderThreads.execute {
             var failure: String? = null
@@ -477,12 +509,20 @@ object ShizukuCtl {
             callbacks = pendingCallbacks
             pendingCallbacks = mutableListOf()
             bindingInFlight = false
+            if (ok) {
+                lastBindError = null
+                lastBindFailureAt = 0L
+            } else {
+                lastBindError = err
+                lastBindFailureAt = System.currentTimeMillis()
+            }
         }
         if (!ok) {
-            // Kegagalan bind tidak boleh senyap (v1.0.0: hero
-            // "Connecting…" selamanya tanpa sebab). UI menampilkan
-            // err ini dan mencatatnya ke Log; logcat untuk diagnosa.
-            android.util.Log.w("OptMobilekuShizuku", "Bind user-service gagal: $err")
+            // Satu baris Log per percobaan gagal, dicatat di sini
+            // saja — bukan per callback antrean (v1.0.2: belasan
+            // baris Failed untuk satu timeout). UI hanya
+            // menampilkan err di hero.
+            stage("bind gagal: $err")
         }
         callbacks.forEach { runCatching { it(ok, err) } }
     }

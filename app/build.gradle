@@ -12,8 +12,8 @@ android {
         applicationId "id.optmobileku"
         minSdk 26
         targetSdk 35
-        versionCode 16
-        versionName "1.0.2"
+        versionCode 17
+        versionName "1.0.3"
     }
 
     buildFeatures {
@@ -39,14 +39,17 @@ android {
             if (System.getenv("OPTMOBILEKU_STORE_FILE")) {
                 signingConfig signingConfigs.pinned
             }
-            // R8 + shrink resources: APK lebih kecil, dexopt/cold start
-            // lebih ringan di HP kelas bawah. Keep rules Shizuku di
-            // proguard-rules.pro wajib — ShellService dibuat lewat
-            // refleksi dari nama class. Wajib uji bind+tile+terminal
-            // di HP sebelum rilis pertama dengan R8.
-            minifyEnabled true
-            shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // R8 DIMATIKAN sementara sejak v1.0.3: bind user-service
+            // Shizuku tidak pernah sampai onServiceConnected di APK
+            // R8 v1.0.0-v1.0.2 (log lapangan Infinix Android 16),
+            // sedangkan konfigurasi tanpa R8 ini yang terbukti di
+            // v0.9.1. APK membesar lagi; itu harga yang diterima
+            // sampai R8 dibuktikan dengan uji bind di perangkat
+            // asli. Keep rules di proguard-rules.pro tetap disimpan
+            // untuk percobaan itu.
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
         debug {
             if (System.getenv("OPTMOBILEKU_STORE_FILE")) {

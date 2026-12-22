@@ -288,15 +288,9 @@ fun OptMobilekuApp() {
                     bind { ok, err ->
                         scope.launch {
                             shizukuState = ShizukuCtl.state(context)
+                            // Kegagalan dicatat sekali per percobaan
+                            // oleh ShizukuCtl; di sini hanya tampil.
                             bindError = if (ok) null else err
-                            if (!ok && err != null) {
-                                withContext(Dispatchers.IO) {
-                                    OptStore.addLog(
-                                        context,
-                                        L10n.s(R.string.app_gagal_menghubungkan_service_shell_1f3a9c, err),
-                                    )
-                                }
-                            }
                             if (ok) loadCurrent()
                         }
                     }
