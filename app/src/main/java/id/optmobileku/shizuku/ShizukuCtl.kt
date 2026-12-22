@@ -84,9 +84,49 @@ object ShizukuCtl {
     /** Timeout compile speed-profile satu aplikasi (bisa beberapa menit). */
     const val TIMEOUT_COMPILE_MS = 600_000
 
-    private val binderThreads = Executors.newSingleThreadExecutor { r ->
+    // Pool, BUKAN satu thread: bind lama yang menunggu latch tidak
+    // boleh memblokir bind baru di antrean executor yang sama
+    // (v1.0.1: Segarkan saat bind macet ikut menunggu 35 dtk).
+    private val binderThreads = Executors.newCachedThreadPool { r ->
         Thread(r, "optmobileku-binder").apply { isDaemon = true }
     }
+
+    /**
+     * Tahap bind terakhir untuk hero + Log. Kegagalan bind harus
+     * menentukan dari screenshot: tahap mana yang terakhir tercapai
+     * (ping/izin/peek/bind dipanggil/connected/exec true/ready).
+     */
+    @Volatile
+    var bindStage: String = "-"
+        private set
+
+    /** Hook diagnostik bind ke Log aplikasi (diisi OptApplication). */
+    @Volatile
+    var diagLogger: ((String) -> Unit)? = null
+
+    private fun stage(msg: String) {
+        bindStage = msg
+        android.util.Log.i("OptMobilekuShizuku", msg)
+        runCatching { diagLogger?.invoke(msg) }
+    }
+
+    // Identitas record user-service di server Shizuku adalah
+    // package:tag. Tag lama "shell" (v1.0.0/v1.0.1) bisa menempel
+    // ke record/proses basi yang tidak pernah memanggil connected;
+    // tag baru memaksa record segar, record lama dibuang eksplisit.
+    private const val SERVICE_TAG = "optmobileku-shell-v2"
+    private const val OLD_SERVICE_TAG = "shell"
+
+    @Volatile
+    private var oldRecordRemoved = false
+
+    private fun serviceArgs(context: Context, tag: String): UserServiceArgs =
+        UserServiceArgs(ComponentName(context.packageName, ShellService::class.java.name))
+            .version(BuildConfig.VERSION_CODE)
+            .processNameSuffix("shell")
+            .daemon(false)
+            .debuggable(BuildConfig.DEBUG)
+            .tag(tag)
 
     @Volatile
     private var service: IShellService? = null
@@ -265,6 +305,13 @@ object ShizukuCtl {
         binderThreads.execute {
             var failure: String? = null
             try {
+                stage(
+                    "bind mulai: ping=" +
+                        runCatching { Shizuku.pingBinder() }.getOrDefault(false) +
+                        " izin=" + runCatching { Shizuku.checkSelfPermission() }.getOrNull() +
+                        " server=" + runCatching { Shizuku.getVersion() }.getOrNull() +
+                        " uid=" + runCatching { Shizuku.getUid() }.getOrNull(),
+                )
                 if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
                     failure = L10n.s(R.string.shizuku_service_shizuku_belum_jalan_e5a1a9)
                 } else {
@@ -300,16 +347,35 @@ object ShizukuCtl {
             runCatching { Shizuku.unbindUserService(oldArgs, oldConn, false) }
         }
 
+        // Buang record tag lama sekali per proses + intip record
+        // baru: membedakan "server punya record basi" dari "proses
+        // shell gagal start" tanpa logcat.
+        if (!oldRecordRemoved) {
+            oldRecordRemoved = true
+            val dummy = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {}
+                override fun onServiceDisconnected(name: ComponentName?) {
+                stage("onServiceDisconnected")}
+            }
+            stage(
+                "peek tag lama=" + runCatching {
+                    Shizuku.peekUserService(serviceArgs(context, OLD_SERVICE_TAG), dummy)
+                }.getOrElse { "err:${it.javaClass.simpleName}" } +
+                    " peek tag baru=" + runCatching {
+                        Shizuku.peekUserService(serviceArgs(context, SERVICE_TAG), dummy)
+                    }.getOrElse { "err:${it.javaClass.simpleName}" },
+            )
+            stage(
+                "buang record tag lama: " + runCatching {
+                    Shizuku.unbindUserService(serviceArgs(context, OLD_SERVICE_TAG), dummy, true)
+                    "ok"
+                }.getOrElse { "err:${it.javaClass.simpleName}:${it.message}" },
+            )
+        }
+
         val latch = CountDownLatch(1)
         val ref = AtomicReference<IBinder?>()
-        val args = UserServiceArgs(
-            ComponentName(context.packageName, ShellService::class.java.name),
-        )
-            .version(BuildConfig.VERSION_CODE)
-            .processNameSuffix("shell")
-            .daemon(false)
-            .debuggable(BuildConfig.DEBUG)
-            .tag("shell")
+        val args = serviceArgs(context, SERVICE_TAG)
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                 // Koneksi basi (bind sudah timeout/diganti generasi):
@@ -318,9 +384,11 @@ object ShizukuCtl {
                     generation != bindGeneration || activeConnection !== this
                 }
                 if (stale) {
+                    stage("onServiceConnected basi diabaikan (generasi lama)")
                     runCatching { Shizuku.unbindUserService(args, this, false) }
                     return
                 }
+                stage("onServiceConnected: binder=" + (binder != null))
                 ref.set(binder)
                 latch.countDown()
             }
@@ -336,13 +404,26 @@ object ShizukuCtl {
             activeConnection = conn
             activeArgs = args
         }
+        stage("bindUserService dipanggil: tag=$SERVICE_TAG versi=${BuildConfig.VERSION_CODE}")
         Shizuku.bindUserService(args, conn)
-        // Server Shizuku membuang catatan user-service yang gagal
-        // start sesudah ±30 dtk dan tidak pernah memanggil
-        // ServiceConnection (kegagalan senyap): timeout kita harus
-        // DI ATAS itu (35 dtk), bukan 20 dtk seperti v1.0.0 yang
-        // menyerah sebelum server selesai mencoba.
-        if (!latch.await(35, TimeUnit.SECONDS)) {
+        stage("bindUserService kembali, menunggu onServiceConnected")
+        // Spawn proses shell normalnya <2 dtk; 20 dtk (pola
+        // RuangApung) cukup dan kegagalan tampil cepat dengan
+        // tahap terakhir, bukan "Connecting…" berkepanjangan.
+        // Tunggu berpotong agar generasi basi (Segarkan) berhenti
+        // segera, tidak menahan thread sampai timeout penuh.
+        val deadline = System.currentTimeMillis() + 20_000
+        var connected = false
+        while (System.currentTimeMillis() < deadline) {
+            if (latch.await(500, TimeUnit.MILLISECONDS)) {
+                connected = true
+                break
+            }
+            val stale = bindLock.withReentrantLock { generation != bindGeneration }
+            if (stale) return "Bind dibatalkan (diganti percobaan baru)"
+        }
+        if (!connected) {
+            stage("timeout 20 dtk menunggu onServiceConnected")
             // Lepas penanda koneksi aktif: onServiceConnected yang
             // terlambat akan melihat dirinya bukan koneksi aktif lalu
             // meng-unbind dirinya; koneksi pending tidak bocor.
@@ -361,7 +442,14 @@ object ShizukuCtl {
         val svc = IShellService.Stub.asInterface(binder) ?: return L10n.s(R.string.shizuku_binder_shizuku_null_b55969)
         // Patok UID aplikasi ini sebagai pemilik binder ShellService
         // sebelum service dinyatakan siap (lihat IShellService.Stub).
-        runCatching { svc.execArgv(arrayOf("true"), 5_000) }
+        // Hasilnya DICEK: exec gagal = belum siap, sebabnya tampil.
+        val probe = runCatching { svc.execArgv(arrayOf("true"), 5_000) }
+        stage("exec true: " + probe.getOrElse { "err:${it.javaClass.simpleName}:${it.message}" })
+        val probeText = probe.getOrNull()
+        if (probeText == null || !probeText.contains("<<<EXIT:0>>>")) {
+            return "Service shell terhubung tapi perintah uji gagal: " +
+                (probeText ?: probe.exceptionOrNull()?.message ?: "tanpa hasil")
+        }
         val recipient = IBinder.DeathRecipient {
             clearService(binder, unbindOld = false)
         }
@@ -375,6 +463,7 @@ object ShizukuCtl {
             activeBinder = binder
             deathRecipient = recipient
         }
+        stage("READY: service shell siap")
         finishBind(generation, true, null)
         return null
     }

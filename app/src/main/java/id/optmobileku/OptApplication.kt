@@ -37,6 +37,7 @@ class OptApplication : Application() {
         CrashLogger.install(this)
         // Listener binder Shizuku: kematian service terdeteksi dan
         // bind ulang proaktif saat Shizuku hidup lagi (tanpa restart app).
+        ShizukuCtl.diagLogger = { msg -> OptStore.addLog(applicationContext, "Shizuku: $msg") }
         ShizukuCtl.init(this)
         // Log eksekusi rinci (v0.3.2): setiap perintah shell yang dijalankan
         // aplikasi dicatat perintah + kode exit + outputnya ke tab Log,

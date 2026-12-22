@@ -190,6 +190,7 @@ fun OptMobilekuApp() {
         // Sebab kegagalan bind terakhir, ditampilkan di hero — bukan
         // ditelan seperti v1.0.0 ("Connecting…" selamanya).
         var bindError by remember { mutableStateOf<String?>(null) }
+        var bindStage by remember { mutableStateOf(ShizukuCtl.bindStage) }
         var current by remember { mutableStateOf<Optimizer.CurrentState?>(null) }
         // Keadaan lokal mulai kosong dan dimuat async di IO (reloadLocal):
         // frame pertama tidak menunggu baca berkas + parse snapshot/log.
@@ -341,6 +342,16 @@ fun OptMobilekuApp() {
                 reloadLocal()
             }
             refreshShizuku()
+        }
+
+        // Tahap bind hidup di hero selama NOT_BOUND: screenshot user
+        // langsung menunjukkan bind berhenti di tahap mana.
+        LaunchedEffect(shizukuState) {
+            while (shizukuState == ShizukuCtl.State.NOT_BOUND) {
+                bindStage = ShizukuCtl.bindStage
+                kotlinx.coroutines.delay(500)
+            }
+            bindStage = ShizukuCtl.bindStage
         }
 
         // Log dibaca saat tab Log dibuka, bukan di startup/sesudah aksi lain.
@@ -553,6 +564,7 @@ fun OptMobilekuApp() {
                             busy = busy,
                             results = results,
                             bindError = bindError,
+                            bindStage = bindStage,
                             onRefreshShizuku = { refreshShizuku(forceRebind = true) },
                             onRequestPermission = { ShizukuCtl.requestPermission() },
                             onInstallShizuku = { ShizukuCtl.openInStore(context) },
@@ -1294,6 +1306,7 @@ private fun BerandaTab(
     onDismissBoot: () -> Unit = {},
     onGoApps: () -> Unit = {},
     bindError: String? = null,
+    bindStage: String = "-",
 ) {
     // Hero satu-satunya di Beranda: status Shizuku (gerbang segalanya).
     val (dotOn, title, desc) = when (shizukuState) {
@@ -1314,10 +1327,15 @@ private fun BerandaTab(
             // selamanya seperti v1.0.0.
             Triple(
                 false, L10n.s(R.string.app_gagal_menghubungkan_ke_shizuku_8b2d41),
-                L10n.s(R.string.app_izin_sudah_diberikan_tapi_5c7e02, bindError),
+                L10n.s(R.string.app_izin_sudah_diberikan_tapi_5c7e02, bindError) +
+                    "\nTahap terakhir: " + bindStage,
             )
         } else {
-            Triple(null, L10n.s(R.string.app_menghubungkan_ke_shizuku_043d59), L10n.s(R.string.app_sedang_menyambungkan_service_shell_185a7c))
+            Triple(
+                null, L10n.s(R.string.app_menghubungkan_ke_shizuku_043d59),
+                L10n.s(R.string.app_sedang_menyambungkan_service_shell_185a7c) +
+                    "\nTahap terakhir: " + bindStage,
+            )
         }
     }
     val ready = shizukuState == ShizukuCtl.State.READY

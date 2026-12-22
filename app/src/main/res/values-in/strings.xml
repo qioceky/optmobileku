@@ -1476,7 +1476,7 @@
     <string name="update_apk_not_apk">Berkas ini bukan APK Android yang terbaca.</string>
     <string name="update_apk_too_big">Berkas ini terlalu besar untuk APK Opt Mobileku, jadi tidak diperiksa.</string>
     <string name="whats_new_title">Baru di v%1$s</string>
-    <string name="whats_new_body">• Memperbaiki Shizuku yang berhenti di “Menghubungkan…” padahal izin sudah diberikan: service shell kini tersambung andal, sebab kegagalan ditampilkan bukan disembunyikan, dan Segarkan Status menyambung ulang dengan bersih.\n• Ceklis onboarding kini menampilkan langkah service shell, jadi izin yang sudah diberikan tertandai selesai.</string>
+    <string name="whats_new_body">• Perbaikan lanjutan Shizuku yang nyangkut di “Menghubungkan…”: service shell memakai catatan server baru, sambung ulang tidak lagi antre di belakang percobaan macet, dan Beranda menampilkan tahap sambungan terakhir agar kegagalan terlihat persis berhentinya di mana.</string>
     <string name="whats_new_got_it">Mengerti</string>
     <string name="app_hubungkan_service_shell_9d4b17">Hubungkan service shell</string>
     <string name="app_gagal_menghubungkan_ke_shizuku_8b2d41">Gagal menghubungkan ke Shizuku</string>
