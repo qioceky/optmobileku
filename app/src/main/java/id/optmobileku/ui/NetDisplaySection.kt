@@ -55,6 +55,7 @@ fun NetDisplaySection(
     var busy by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<Optimizer.TweakResult>>(emptyList()) }
     var dnsHost by remember { mutableStateOf("") }
+    var dnsPresetConfirm by remember { mutableStateOf<Pair<String, String>?>(null) }
     var wmConfirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     // Revert otomatis wm: sesudah density/size diterapkan, user punya
     // 15 detik mengonfirmasi tampilan terbaca; tanpa konfirmasi,
@@ -181,6 +182,22 @@ fun NetDisplaySection(
             ),
             modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Preset sekali ketuk (netral, tanpa penyaring iklan/konten):",
+            color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            id.optmobileku.core.FeatureLogic.DNS_PRESETS.forEach { (label, host) ->
+                NeoChip(
+                    label = "$label ($host)",
+                    selected = s?.dnsMode == "hostname" && s.dnsHost == host,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                ) { dnsPresetConfirm = label to host }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         if (dnsHost.isNotBlank() && !Optimizer.isValidDnsHostname(dnsHost)) {
             Text(
@@ -427,6 +444,35 @@ fun NetDisplaySection(
             }
         }
     }
+    }
+    val dnsPreset = dnsPresetConfirm
+    if (dnsPreset != null) {
+        NeoDialog(
+            onDismissRequest = { dnsPresetConfirm = null },
+            title = { Text("Pakai DNS ${dnsPreset.first}?") },
+            text = {
+                Text(
+                    "DNS Pribadi diatur ke mode Hostname ketat dengan hostname " +
+                        "${dnsPreset.second}. Preset ini netral (tanpa penyaring " +
+                        "iklan/konten). Bila jaringanmu memblokir DNS-over-TLS, " +
+                        "internet bisa tampak mati — pulihkan dari sini (mode " +
+                        "Otomatis/Pulihkan Semua) atau Pengaturan > DNS Pribadi. " +
+                        "Nilai asal dicatat dan ikut Pulihkan Semua.",
+                )
+            },
+            confirmButton = {
+                NeoDialogButton(primary = true, onClick = {
+                    dnsPresetConfirm = null
+                    dnsHost = dnsPreset.second
+                    doAction("DNS preset ${dnsPreset.first}") {
+                        Optimizer.setPrivateDnsHost(context, dnsPreset.second)
+                    }
+                }) { Text("Ya, Terapkan", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                NeoDialogButton(onClick = { dnsPresetConfirm = null }) { Text("Batal") }
+            },
+        )
     }
     val confirm = wmConfirm
     if (confirm != null) {

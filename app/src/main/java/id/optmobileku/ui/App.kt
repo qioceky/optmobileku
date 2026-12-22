@@ -107,7 +107,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.optmobileku.BuildConfig
+import id.optmobileku.boot.BootReceiver
 import id.optmobileku.core.BatteryDiag
+import id.optmobileku.core.HealthReport
 import id.optmobileku.core.HiddenScanner
 import id.optmobileku.core.Optimizer
 import id.optmobileku.data.BackupEnvelope
@@ -144,6 +146,7 @@ private data class LocalState(
     /** Null = log tidak diminta (tab Log tidak tampil), state lama dipertahankan. */
     val log: List<String>?,
     val exec: List<String>?,
+    val bootPending: Boolean,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -183,6 +186,7 @@ fun OptMobilekuApp() {
         var logLines by remember { mutableStateOf<List<String>>(emptyList()) }
         var execLines by remember { mutableStateOf<List<String>>(emptyList()) }
         var snapshotNotice by remember { mutableStateOf<OptStore.SnapshotNotice?>(null) }
+        var bootPending by remember { mutableStateOf(false) }
         var hasCrash by remember { mutableStateOf(false) }
         var showNewSnapshotConfirm by remember { mutableStateOf(false) }
         var showRestoreConfirm by remember { mutableStateOf(false) }
@@ -220,6 +224,8 @@ fun OptMobilekuApp() {
                         hasCrash = CrashLogger.exists(context),
                         log = if (includeLogs) OptStore.readLog(context) else null,
                         exec = if (includeLogs) OptStore.readExecLog(context) else null,
+                        bootPending = OptStore.isBootPending(context) &&
+                            OptStore.isBootReminderEnabled(context),
                     )
                 }
                 if (generation != reloadGeneration[0]) return@launch
@@ -229,6 +235,7 @@ fun OptMobilekuApp() {
                 hasCrash = loaded.hasCrash
                 loaded.log?.let { logLines = it }
                 loaded.exec?.let { execLines = it }
+                bootPending = loaded.bootPending
             }
         }
 
@@ -275,7 +282,19 @@ fun OptMobilekuApp() {
         }
 
         LaunchedEffect(Unit) {
-            reloadLocal()
+            // Deteksi restart dari BOOT_COUNT: tetap bekerja walau
+            // penerima BOOT_COMPLETED diblokir autostart OEM.
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    if (OptStore.detectBootSinceLastOpen(context) &&
+                        OptStore.isBootReminderEnabled(context) &&
+                        BootReceiver.hasSomethingToReapply(context)
+                    ) {
+                        OptStore.setBootPending(context, true)
+                    }
+                }
+                reloadLocal()
+            }
             refreshShizuku()
         }
 
@@ -472,6 +491,21 @@ fun OptMobilekuApp() {
                                 }
                             },
                             onRestore = { showRestoreConfirm = true },
+                            bootPending = bootPending,
+                            onReapplyBoot = {
+                                doAction("Terapkan ulang sesudah restart") {
+                                    Optimizer.reapplyAfterBoot(context)
+                                }
+                            },
+                            onDismissBoot = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        OptStore.setBootPending(context, false)
+                                    }
+                                    reloadLocal()
+                                }
+                            },
+                            onGoApps = { tab = Tab.Aplikasi },
                         )
                         Tab.Optimasi -> OptimasiTab(
                             scrollState = optimasiScroll,
@@ -531,6 +565,8 @@ fun OptMobilekuApp() {
                             },
                         )
                         Tab.Log -> LogTab(
+                            ready = shizukuState == ShizukuCtl.State.READY,
+                            onAfterAction = { reloadLocal() },
                             logLines = logLines,
                             execLines = execLines,
                             onCopyLog = {
@@ -848,11 +884,13 @@ fun OptMobilekuApp() {
                 text = {
                     Text(
                         "Pengaturan yang nilai asalnya tercatat (animasi, baterai, DNS Pribadi, " +
-                            "pemindaian Wi-Fi, font, refresh, kunci tersembunyi, penghemat data, " +
-                            "kepadatan/ukuran layar) dikembalikan seperti semula. Di luar cakupan: " +
-                            "profil per aplikasi (lepas lewat tab " +
-                            "Aplikasi), pangkas cache & optimasi ART (tidak bisa dibatalkan), dan " +
-                            "aplikasi yang dinonaktifkan/dicopot (pulihkan lewat tab Aplikasi). " +
+                            "pemindaian Wi-Fi, font, refresh, kenyamanan layar, kunci tersembunyi, " +
+                            "penghemat data global + per aplikasi, WAKE_LOCK, Game Mode, izin " +
+                            "privasi, kepadatan/ukuran layar) dikembalikan seperti semula. " +
+                            "Di luar cakupan: profil per aplikasi (lepas lewat tab " +
+                            "Aplikasi), pangkas/bersihkan cache & optimasi ART (tidak bisa " +
+                            "dibatalkan), dan aplikasi yang dibekukan/dinonaktifkan/dicopot " +
+                            "(pulihkan lewat tab Aplikasi atau Urungkan di tab Log). " +
                             "Hasil per butir ditampilkan apa adanya bila ada yang gagal."
                     )
                 },
@@ -1161,6 +1199,10 @@ private fun BerandaTab(
     onGoInfo: () -> Unit,
     onPreset: (Optimizer.Preset) -> Unit,
     onRestore: () -> Unit,
+    bootPending: Boolean = false,
+    onReapplyBoot: () -> Unit = {},
+    onDismissBoot: () -> Unit = {},
+    onGoApps: () -> Unit = {},
 ) {
     // Hero satu-satunya di Beranda: status Shizuku (gerbang segalanya).
     val (dotOn, title, desc) = when (shizukuState) {
@@ -1320,6 +1362,53 @@ private fun BerandaTab(
             } else {
                 NeoButton("Tutup Pemberitahuan", fill = CardSurface) { onDismissSnapshotNotice() }
             }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+
+    // Tawaran terapkan ulang sesudah restart: hanya pengingat +
+    // tawaran satu ketuk, tidak pernah menerapkan diam-diam dan
+    // tidak mengaktifkan Shizuku sendiri (memang tidak bisa).
+    if (bootPending) {
+        NeoCard(fill = OptBlue, emphasis = true) {
+            Text(
+                "HP Baru Restart",
+                fontWeight = FontWeight.Bold, fontSize = 15.sp,
+            )
+            Text(
+                if (ready) {
+                    "Shizuku sudah jalan lagi. Preset dan profil terakhir " +
+                        "bisa diterapkan ulang dengan satu ketuk untuk " +
+                        "memastikan keadaan sesuai catatan terakhir — " +
+                        "snapshot nilai asal tidak ditimpa. Sebagian " +
+                        "pengaturan sistem sebenarnya tersimpan melewati " +
+                        "restart, jadi ini penegasan, bukan perbaikan kerusakan."
+                } else {
+                    "Shizuku tanpa root mati tiap restart dan belum jalan " +
+                        "lagi, jadi preset/profil terakhir belum bisa " +
+                        "diterapkan ulang. Jalankan Shizuku dulu (kartu di " +
+                        "atas / tab Info), lalu kembali ke sini."
+                },
+                color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            NeoButton(
+                "Terapkan Ulang Preset & Profil",
+                fill = OptYellow,
+                enabled = ready && busy == null,
+            ) { onReapplyBoot() }
+            Spacer(Modifier.height(8.dp))
+            NeoButton(
+                "Tutup Pengingat Ini",
+                fill = CardSurface,
+                enabled = busy == null,
+            ) { onDismissBoot() }
+            Text(
+                "Pengingat sesudah restart bisa dimatikan di tab Info.",
+                color = Muted, fontSize = 12.5.sp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
         Spacer(Modifier.height(12.dp))
     }
@@ -1549,7 +1638,104 @@ private fun BerandaTab(
             }
         }
     }
+    Spacer(Modifier.height(12.dp))
+
+    // Laporan kesehatan baca-saja (v1.0.0): wakelock/alarm/job
+    // teratas per aplikasi. Dimuat atas ketukan, pola dumpsys tidak
+    // dikenali = jujur kosong + contoh mentah, bukan angka karangan.
+    var health by remember { mutableStateOf<HealthReport.Report?>(null) }
+    var healthBusy by remember { mutableStateOf(false) }
+    var healthOpen by rememberSaveable { mutableStateOf(false) }
+    NeoAccordion(
+        title = "Laporan Kesehatan — Wakelock, Alarm & Job",
+        expanded = healthOpen,
+        onToggle = { healthOpen = !healthOpen },
+    ) {
+        NeoCard {
+            Text(
+                "Baca-saja: siapa menahan HP tetap bangun, menjadwalkan alarm, " +
+                    "dan job latar. Tidak mengubah apa pun dan tidak mengklaim " +
+                    "hemat sekian persen. Butuh Shizuku siap.",
+                color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+            )
+            val report = health
+            if (report != null && !report.shizukuReady) {
+                Text(
+                    "Shizuku belum siap — laporan tidak bisa dibaca. Aktifkan " +
+                        "Shizuku dulu, lalu muat ulang.",
+                    color = ErrorText, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            report?.sections?.forEach { section ->
+                Spacer(Modifier.height(16.dp))
+                NeoDivider()
+                Spacer(Modifier.height(16.dp))
+                Text(section.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    section.explanation,
+                    color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                when {
+                    !section.readable -> Text(
+                        "Tidak terbaca di HP ini (dumpsys gagal/Shizuku terputus).",
+                        color = Muted, fontSize = 12.5.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    section.hits.isEmpty() -> Text(
+                        section.rawExcerpt
+                            ?: "Tidak ada temuan terbaca saat ini.",
+                        color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    else -> {
+                        section.hits.forEach { hit ->
+                            Text(
+                                "• ${hit.pkg} — ${hit.count}x" +
+                                    (hit.example?.let { " ($it)" } ?: ""),
+                                fontSize = 12.5.sp, lineHeight = 17.sp,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        if (section.truncated) {
+                            Text(
+                                "Output dumpsys terpotong batas service; daftar " +
+                                    "mungkin tidak lengkap.",
+                                color = Muted, fontSize = 12.5.sp,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            NeoButton(
+                text = when {
+                    healthBusy -> "Memuat Laporan…"
+                    health == null -> "Muat Laporan Kesehatan"
+                    else -> "Muat Ulang Laporan"
+                },
+                fill = CardSurface,
+                enabled = !healthBusy && busy == null,
+            ) {
+                healthBusy = true
+                diagScope.launch {
+                    health = runCatching { HealthReport.load(context) }.getOrNull()
+                    healthBusy = false
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            NeoButton(
+                "Batasi Aplikasi di Tab Aplikasi",
+                fill = CardSurface,
+                enabled = busy == null,
+            ) { onGoApps() }
+        }
+    }
 }
+
 
 @Composable
 private fun PresetButton(
@@ -1786,6 +1972,7 @@ private fun OptimasiTab(
             "baterai" to "Baterai",
             "jaringan" to "Jaringan",
             "tampilan" to "Tampilan",
+            "kenyamanan" to "Kenyamanan",
         ).forEach { (key, label) ->
             NeoChip(label = label) { jumpTo(key) }
         }
@@ -1898,6 +2085,13 @@ private fun OptimasiTab(
         jaringanModifier = capture("jaringan"),
         tampilanModifier = capture("tampilan"),
     )
+
+    ComfortSection(
+        ready = ready,
+        onAfterAction = onAfterAction,
+        onBusyChange = onNetBusy,
+        modifier = capture("kenyamanan"),
+    )
 }
 
 /** Baris saklar di dalam kartu kelompok (tanpa kartu sendiri). */
@@ -1935,6 +2129,8 @@ private fun ToggleRow(
 
 @Composable
 private fun LogTab(
+    ready: Boolean,
+    onAfterAction: () -> Unit,
     logLines: List<String>,
     execLines: List<String>,
     onCopyLog: () -> Unit,
@@ -2014,7 +2210,7 @@ private fun LogTab(
         logLines.count { it.contains("✓") } to logLines.count { it.contains("GAGAL") }
     }
 
-    var logSegment by rememberSaveable { mutableStateOf(0) } // 0 perubahan, 1 eksekusi
+    var logSegment by rememberSaveable { mutableStateOf(0) } // 0 perubahan, 1 eksekusi, 2 jurnal
     var logFilter by rememberSaveable { mutableStateOf(0) } // 0 semua, 1 berhasil, 2 gagal
     // Pasangan (indeks asal, baris): key LazyColumn stabil walau baris
     // kembar, dan filter/balik arah tidak dihitung tiap recomposition.
@@ -2110,11 +2306,15 @@ private fun LogTab(
         }
         item {
             NeoSegmented(
-                options = listOf("Perubahan", "Eksekusi"),
+                options = listOf("Perubahan", "Eksekusi", "Jurnal"),
                 selected = logSegment,
             ) { logSegment = it }
         }
-        if (logSegment == 0) {
+        if (logSegment == 2) {
+            item {
+                JournalSection(ready = ready, onAfterAction = onAfterAction)
+            }
+        } else if (logSegment == 0) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Semua", "Berhasil", "Gagal").forEachIndexed { i, label ->
@@ -2512,6 +2712,10 @@ private fun InfoTab(
                     "Android. Itu bukan izin yang dideklarasikan aplikasi ini " +
                     "dan tidak diminta diam-diam; tanpa akses itu angkanya " +
                     "ditampilkan \"tidak diketahui\".\n" +
+                    "• Jurnal perubahan (tab Log) mencatat tiap aksi terverifikasi " +
+                    "dan bisa diurungkan satu per satu; pembatasan per aplikasi " +
+                    "(data latar, WAKE_LOCK, Game Mode, izin privasi) ikut " +
+                    "Pulihkan Semua. Keduanya ikut ekspor cadangan berkas.\n" +
                     "• Data lokal (catatan nilai asal/log) tidak ikut cadangan Android: " +
                     "ganti HP atau copot aplikasi berarti catatan itu hilang — ekspor cadangan " +
                     "berkas di bawah sebelum itu terjadi.",
@@ -2545,6 +2749,81 @@ private fun InfoTab(
                     "tile pihak ketiga), bukan kerusakan aplikasi.",
                 fontSize = 13.sp, lineHeight = 18.sp,
             )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    NeoAccordion("Pengingat Sesudah Restart", openSection == "restart", { toggle("restart") }) {
+        NeoCard {
+            var reminderOn by remember {
+                mutableStateOf(OptStore.isBootReminderEnabled(context))
+            }
+            var notifGranted by remember {
+                mutableStateOf(
+                    android.os.Build.VERSION.SDK_INT < 33 ||
+                        androidx.core.content.ContextCompat.checkSelfPermission(
+                            context,
+                            android.Manifest.permission.POST_NOTIFICATIONS,
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED,
+                )
+            }
+            val notifLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission(),
+            ) { granted -> notifGranted = granted }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Pengingat sesudah restart",
+                        fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    )
+                    Text(
+                        "Shizuku tanpa root mati tiap restart. Bila menyala, " +
+                            "Beranda menawarkan terapkan ulang preset/profil " +
+                            "terakhir dengan satu ketuk sesudah HP restart, dan " +
+                            "satu notifikasi tenang (tanpa bunyi/getar) muncul " +
+                            "bila izin notifikasi diberikan dan ada preset/" +
+                            "profil tercatat. Tidak ada yang diterapkan " +
+                            "diam-diam. Sebagian OEM membatasi autostart, jadi " +
+                            "notifikasi bisa tidak muncul — kartu Beranda tetap " +
+                            "muncul saat aplikasi dibuka.",
+                        color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Text(
+                        if (reminderOn) "Status: Aktif" else "Status: Mati",
+                        fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                NeoSwitchPill(
+                    title = "Pengingat sesudah restart",
+                    on = reminderOn,
+                    enabled = true,
+                ) { on ->
+                    reminderOn = on
+                    OptStore.setBootReminderEnabled(context, on)
+                    if (on && android.os.Build.VERSION.SDK_INT >= 33 && !notifGranted) {
+                        notifLauncher.launch(
+                            android.Manifest.permission.POST_NOTIFICATIONS,
+                        )
+                    }
+                }
+            }
+            if (reminderOn && android.os.Build.VERSION.SDK_INT >= 33 && !notifGranted) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Izin notifikasi belum diberikan: kartu tawaran di Beranda " +
+                        "tetap bekerja, notifikasi sesudah restart saja yang " +
+                        "tidak muncul.",
+                    color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                NeoButton("Izinkan Notifikasi Pengingat", fill = CardSurface) {
+                    notifLauncher.launch(
+                        android.Manifest.permission.POST_NOTIFICATIONS,
+                    )
+                }
+            }
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -2713,7 +2992,8 @@ private fun BackupCard(onAfterImport: () -> Unit) {
 
     NeoCard {
         Text(
-            "Ekspor catatan nilai asal + profil per aplikasi + keadaan asal profil " +
+            "Ekspor catatan nilai asal + profil per aplikasi + keadaan asal profil + " +
+                "jurnal perubahan + keadaan asal pembatasan per aplikasi " +
                 "ke satu berkas JSON berversi dengan checksum, agar jalan " +
                 "pulang tidak hilang saat aplikasi dicopot atau ganti HP. " +
                 "Berkas berisi daftar aplikasi berprofil dan nilai asal " +
@@ -2796,7 +3076,15 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                             "\n\nIsi berkas:\n" +
                             "• Catatan nilai asal: ${parsed.snapshot.length()} entri\n" +
                             "• Profil per aplikasi: ${parsed.profiles.length()} aplikasi\n" +
-                            "• Keadaan asal profil: ${parsed.profileSnapshots.length()} aplikasi\n\n" +
+                            "• Keadaan asal profil: ${parsed.profileSnapshots.length()} aplikasi\n" +
+                            "• Jurnal perubahan: " +
+                            (parsed.journal?.optJSONArray("entries")?.length()?.let {
+                                "$it entri"
+                            } ?: "tidak ada di berkas format lama — jurnal lokal dipertahankan") +
+                            "\n• Pembatasan per aplikasi: " +
+                            (parsed.appRestrictions?.length()?.let { "$it aplikasi" }
+                                ?: "tidak ada di berkas format lama — data lokal dipertahankan") +
+                            "\n\n" +
                             (if (previewCurrent.first < 0) {
                                 "Data lokal saat ini rusak/terkarantina dan akan " +
                                     "DIGANTI seluruhnya oleh isi berkas ini " +
@@ -2858,6 +3146,8 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                                     parsed.snapshot,
                                     parsed.profiles,
                                     parsed.profileSnapshots,
+                                    parsed.journal,
+                                    parsed.appRestrictions,
                                 )
                             }
                             busy = false
@@ -2865,8 +3155,14 @@ private fun BackupCard(onAfterImport: () -> Unit) {
                             message = error ?: (
                                 "Impor selesai: ${parsed.snapshot.length()} entri " +
                                     "catatan nilai asal, ${parsed.profiles.length()} profil, " +
-                                    "${parsed.profileSnapshots.length()} keadaan asal profil " +
-                                    "dipulihkan sebagai data. Pengaturan belum diterapkan — " +
+                                    "${parsed.profileSnapshots.length()} keadaan asal profil" +
+                                    (parsed.journal?.optJSONArray("entries")?.length()?.let {
+                                        ", $it entri jurnal"
+                                    } ?: "") +
+                                    (parsed.appRestrictions?.length()?.let {
+                                        ", $it pembatasan per aplikasi"
+                                    } ?: "") +
+                                    " dipulihkan sebagai data. Pengaturan belum diterapkan — " +
                                     "pakai Pulihkan Semua di Beranda atau profil di tab " +
                                     "Aplikasi bila mau menerapkannya."
                                 )

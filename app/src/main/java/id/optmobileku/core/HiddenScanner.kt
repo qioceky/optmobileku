@@ -385,10 +385,12 @@ object HiddenScanner {
                 // terhadap nilai asal yang terbaca sekarang. Gagal baca
                 // asal = nilai asal tidak diketahui untuk validasi tipe;
                 // jalur snapshot di bawah tetap fail-closed untuk itu.
-                val currentForGuard = when (val read = Optimizer.readSetting(ns, key)) {
-                    is Optimizer.SettingRead.Present -> read.value
+                val currentRead = Optimizer.readSetting(ns, key)
+                val currentForGuard = when (currentRead) {
+                    is Optimizer.SettingRead.Present -> currentRead.value
                     else -> null
                 }
+                val beforeKnown = currentRead !is Optimizer.SettingRead.Failed
                 val verdict = validateValue(key, currentForGuard, value)
                 if (!verdict.allowed) {
                     return@withContext result(
@@ -443,6 +445,13 @@ object HiddenScanner {
                 when (val back = Optimizer.readSetting(ns, key)) {
                     is Optimizer.SettingRead.Present -> {
                         val ok = Optimizer.valuesEqual(value, back.value)
+                        if (ok) {
+                            ChangeJournal.record(
+                                context, FeatureLogic.JournalKind.SETTING,
+                                name, "$ns/$key",
+                                currentForGuard, beforeKnown, back.value,
+                            )
+                        }
                         result(
                             context, name, ok,
                             if (ok) "→ $value ✓ terverifikasi (tercatat di snapshot, ikut Pulihkan Semua)"

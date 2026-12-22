@@ -34,7 +34,15 @@ import java.security.MessageDigest
 object BackupEnvelope {
 
     const val FORMAT = "optmobileku-backup"
-    const val FORMAT_VERSION = 1
+
+    /**
+     * v2 (v1.0.0) menambah jurnal perubahan + keadaan asal pembatasan
+     * per aplikasi. Berkas v1 tetap bisa diimpor (jurnal/pembatasan
+     * lokal dipertahankan); berkas v2 ditolak aplikasi lama dengan
+     * pesan versi, bukan dibaca setengah.
+     */
+    const val FORMAT_VERSION = 2
+    private val SUPPORTED_VERSIONS = setOf(1, 2)
 
     /** Batas ukuran berkas impor; cadangan sah jauh di bawah ini. */
     const val MAX_FILE_BYTES = 1_048_576
@@ -47,7 +55,7 @@ object BackupEnvelope {
     private val TOP_LEVEL_KEYS = setOf(
         "format", "formatVersion", "appVersion", "appVersionCode",
         "exportedAt", "device", "snapshot", "profiles",
-        "profileSnapshots", "checksum",
+        "profileSnapshots", "journal", "appRestrictions", "checksum",
     )
     private val BUCKET_CODES = setOf(10, 20, 30, 40, 45, 50)
     private val DNS_MODES = setOf("off", "opportunistic", "hostname")
@@ -56,6 +64,9 @@ object BackupEnvelope {
     private val BINARY_KEYS = setOf(
         "low_power", "low_power_sticky",
         "adaptive_battery_management_enabled", "wifi_scan_always_enabled",
+        // Paket kenyamanan v1.0.0 (saklar 0/1).
+        "heads_up_notifications_enabled", "accelerometer_rotation",
+        "screen_brightness_mode",
     )
 
     /** Hasil validasi satu berkas cadangan, siap pratinjau. */
@@ -66,6 +77,10 @@ object BackupEnvelope {
         val snapshot: JSONObject,
         val profiles: JSONObject,
         val profileSnapshots: JSONObject,
+        /** Jurnal perubahan; null = berkas format lama, jurnal lokal dipertahankan. */
+        val journal: JSONObject?,
+        /** Pembatasan per aplikasi; null = berkas format lama, data lokal dipertahankan. */
+        val appRestrictions: JSONObject?,
         /** Entri yang dilewati pagar validasi, dengan alasannya. */
         val rejected: List<String>,
         /**
@@ -99,6 +114,16 @@ object BackupEnvelope {
         val snapshot = cleanSnapshot(data.snapshot, rejected, risky)
         val profiles = cleanProfiles(data.profiles, rejected)
         val trio = cleanProfileSnapshots(data.profileSnapshots, rejected)
+        val (journal, journalRejected) = JournalStore.cleanImported(data.journal)
+        rejected += journalRejected
+        val (restrictions, restrictionRejected) = RestrictionStore.cleanImported(
+            data.appRestrictions,
+            isValidPackage = { AppManager.isValidPackage(it) },
+            isPrivacyPermission = {
+                id.optmobileku.core.FeatureLogic.isPrivacyPermission(it)
+            },
+        )
+        rejected += restrictionRejected
         val envelope = JSONObject()
         envelope.put("format", FORMAT)
         envelope.put("formatVersion", FORMAT_VERSION)
@@ -114,6 +139,8 @@ object BackupEnvelope {
         envelope.put("snapshot", snapshot)
         envelope.put("profiles", profiles)
         envelope.put("profileSnapshots", trio)
+        envelope.put("journal", journal)
+        envelope.put("appRestrictions", restrictions)
         envelope.put("checksum", checksumOf(envelope))
         val text = runCatching { envelope.toString(2) }.getOrNull()
             ?: return null to "Gagal menyusun berkas cadangan."
@@ -160,10 +187,11 @@ object BackupEnvelope {
         if (version.toDouble() != version.toInt().toDouble()) {
             return ParseResult.Failed("Versi format cadangan tidak sah.")
         }
-        if (version.toInt() != FORMAT_VERSION) {
+        if (version.toInt() !in SUPPORTED_VERSIONS) {
             return ParseResult.Failed(
                 "Versi format cadangan ${version.toInt()} tidak didukung aplikasi ini " +
-                    "(didukung: $FORMAT_VERSION). Perbarui Opt Mobileku dulu.",
+                    "(didukung: ${SUPPORTED_VERSIONS.sorted().joinToString(", ")}). " +
+                    "Perbarui Opt Mobileku dulu.",
             )
         }
         val exportedAt = (root.opt("exportedAt") as? Number)?.toLong()
@@ -236,6 +264,34 @@ object BackupEnvelope {
         }
         val rejected = mutableListOf<String>()
         val risky = mutableListOf<String>()
+        val journalRaw = root.opt("journal")
+        val journal = when {
+            journalRaw == null || journalRaw == JSONObject.NULL -> null
+            journalRaw is JSONObject -> {
+                val (cleaned, journalRejected) = JournalStore.cleanImported(journalRaw)
+                rejected += journalRejected
+                cleaned
+            }
+            else -> return ParseResult.Failed("Bagian jurnal cadangan bukan objek.")
+        }
+        val restrictionsRaw = root.opt("appRestrictions")
+        val restrictions = when {
+            restrictionsRaw == null || restrictionsRaw == JSONObject.NULL -> null
+            restrictionsRaw is JSONObject -> {
+                val (cleaned, restrictionRejected) = RestrictionStore.cleanImported(
+                    restrictionsRaw,
+                    isValidPackage = { AppManager.isValidPackage(it) },
+                    isPrivacyPermission = {
+                        id.optmobileku.core.FeatureLogic.isPrivacyPermission(it)
+                    },
+                )
+                rejected += restrictionRejected
+                cleaned
+            }
+            else -> return ParseResult.Failed(
+                "Bagian pembatasan per aplikasi cadangan bukan objek.",
+            )
+        }
         return ParseResult.Ok(
             ParsedBackup(
                 appVersion = appVersion,
@@ -244,6 +300,8 @@ object BackupEnvelope {
                 snapshot = cleanSnapshot(snapshotRaw, rejected, risky),
                 profiles = cleanProfiles(profilesRaw, rejected),
                 profileSnapshots = cleanProfileSnapshots(trioRaw, rejected),
+                journal = journal,
+                appRestrictions = restrictions,
                 rejected = rejected,
                 risky = risky,
             ),
@@ -462,6 +520,11 @@ object BackupEnvelope {
             .joinToString(",", "{", "}") { k ->
                 JSONObject.quote(k) + ":" + canonicalJson(value.opt(k))
             }
+        // Jurnal v2 memuat daftar: urutan entri dipertahankan, isi
+        // tiap entri dikanonisasi rekursif (urutan kunci tidak
+        // boleh mengubah checksum sesudah parse ulang).
+        is org.json.JSONArray -> (0 until value.length())
+            .joinToString(",", "[", "]") { canonicalJson(value.opt(it)) }
         is String -> JSONObject.quote(value)
         is Boolean -> value.toString()
         is Number -> value.toString()

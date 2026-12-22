@@ -90,6 +90,9 @@ private object AppsSession {
     val listState = LazyListState()
     val gridState = LazyGridState()
     var detailLoadedFor: String? = null
+    // Batch multi-pilih (v1.0.0): mode + pilihan bertahan antar tab.
+    val batchMode = mutableStateOf(false)
+    val batchSelected = mutableStateOf<Set<String>>(emptySet())
 }
 
 /**
@@ -119,6 +122,12 @@ fun AppsTab(
     var confirmDisable by remember { mutableStateOf(false) }
     var confirmSuspend by remember { mutableStateOf(false) }
     var confirmCompile by remember { mutableStateOf(false) }
+    var confirmCache by remember { mutableStateOf(false) }
+    var confirmWakeLock by remember { mutableStateOf<String?>(null) }
+    var confirmNetpolicy by remember { mutableStateOf(false) }
+    var confirmRevoke by remember {
+        mutableStateOf<AppManager.PrivacyState?>(null)
+    }
     var massRestoreTargets by remember { mutableStateOf<List<AppManager.AppEntry>?>(null) }
     var sortMode by AppsSession.sortMode // 0 nama, 1 ukuran APK terbesar
     var appSize by AppsSession.appSize
@@ -131,6 +140,12 @@ fun AppsTab(
         mutableStateOf<Pair<String, (Boolean) -> Unit>?>(null)
     }
     var typedRisk by remember { mutableStateOf("") }
+    var batchMode by AppsSession.batchMode
+    var batchSelected by AppsSession.batchSelected
+    var batchAction by remember {
+        mutableStateOf<id.optmobileku.core.FeatureLogic.BatchAction?>(null)
+    }
+    var batchTypedRisk by remember { mutableStateOf("") }
 
     fun refreshProfiles() {
         // Parse JSON profil di IO, bukan di main saat tab dibuka.
@@ -180,7 +195,7 @@ fun AppsTab(
             detail = null
             return
         }
-        scope.launch { detail = AppManager.loadDetail(pkg) }
+        scope.launch { detail = AppManager.loadDetail(context, pkg) }
     }
 
     // Kunci per package: refresh entri yang sama sesudah aksi tidak
@@ -287,6 +302,10 @@ fun AppsTab(
     }
 
     BackHandler(enabled = selected != null) { select(null) }
+    BackHandler(enabled = selected == null && batchMode) {
+        batchMode = false
+        batchSelected = emptySet()
+    }
 
     val sel = selected
     if (sel == null) {
@@ -405,6 +424,22 @@ fun AppsTab(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NeoChip(label = "Urut: Nama", selected = sortMode == 0) { sortMode = 0 }
                 NeoChip(label = "Urut: Ukuran APK", selected = sortMode == 1) { sortMode = 1 }
+                NeoChip(
+                    label = if (batchMode) "Batal Pilih Banyak" else "Pilih Banyak",
+                    selected = batchMode,
+                ) {
+                    batchMode = !batchMode
+                    if (!batchMode) batchSelected = emptySet()
+                }
+            }
+            if (batchMode) {
+                Spacer(Modifier.height(8.dp))
+                NeoBanner(
+                    "Mode pilih banyak: ketuk aplikasi untuk memilih. Aplikasi " +
+                        "terkunci/terlindungi tidak bisa dipilih. Aksi massal " +
+                        "dipratinjau per tier risiko dulu sebelum jalan.",
+                    fill = OptBlue, dot = null,
+                )
             }
             if (filter == 5) {
                 Spacer(Modifier.height(8.dp))
@@ -465,6 +500,83 @@ fun AppsTab(
                         matched
                     }
                 }
+                if (batchMode) {
+                    val selectableShown = filtered.filter {
+                        it.riskTier != AppManager.RiskTier.TERKUNCI &&
+                            it.protectedReason == null && it.installedForUser0
+                    }
+                    NeoCard(fill = SelectedFill) {
+                        Text(
+                            "${batchSelected.size} aplikasi terpilih",
+                            fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        )
+                        Text(
+                            "Bekukan = suspend. Batasi Data Latar = AppOps latar " +
+                                "diabaikan (notifikasi bisa telat). Copot hanya " +
+                                "aplikasi sistem (bisa dipulihkan). Hasil per " +
+                                "aplikasi dilaporkan; satu entri jurnal untuk " +
+                                "seluruh batch, bisa diurungkan di tab Log.",
+                            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NeoButton(
+                                "Pilih Semua yang Tampil",
+                                fill = CardSurface,
+                                enabled = selectableShown.isNotEmpty() && busy == null,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                batchSelected = batchSelected +
+                                    selectableShown.take(
+                                        id.optmobileku.core.FeatureLogic.MAX_BATCH,
+                                    ).map { it.pkg }
+                            }
+                            NeoButton(
+                                "Bersihkan Pilihan",
+                                fill = CardSurface,
+                                enabled = batchSelected.isNotEmpty() && busy == null,
+                                modifier = Modifier.weight(1f),
+                            ) { batchSelected = emptySet() }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            id.optmobileku.core.FeatureLogic.BatchAction.entries
+                                .forEach { action ->
+                                    NeoButton(
+                                        "${action.label} (${batchSelected.size})",
+                                        fill = if (action ==
+                                            id.optmobileku.core.FeatureLogic.BatchAction.COPOT
+                                        ) {
+                                            OptRed
+                                        } else {
+                                            OptYellow
+                                        },
+                                        textColor = if (action ==
+                                            id.optmobileku.core.FeatureLogic.BatchAction.COPOT
+                                        ) {
+                                            OnRed
+                                        } else {
+                                            null
+                                        },
+                                        enabled = ready && busy == null &&
+                                            batchSelected.isNotEmpty(),
+                                    ) {
+                                        batchTypedRisk = ""
+                                        batchAction = action
+                                    }
+                                }
+                        }
+                        if (!ready) {
+                            Text(
+                                "Aktifkan Shizuku dulu untuk menjalankan aksi massal.",
+                                color = Muted, fontSize = 12.5.sp,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${filtered.size} aplikasi",
@@ -516,13 +628,72 @@ fun AppsTab(
                 // layar sempit: satu kolom seperti sebelumnya.
                 @Composable
                 fun AppCard(e: AppManager.AppEntry) {
+                    val batchLocked = e.riskTier == AppManager.RiskTier.TERKUNCI ||
+                        e.protectedReason != null || !e.installedForUser0
+                    val batchChecked = e.pkg in batchSelected
                     NeoCard(
-                        onClick = { select(e) },
+                        fill = if (batchMode && batchChecked) SelectedFill else CardSurface,
+                        onClick = {
+                            if (batchMode) {
+                                if (!batchLocked) {
+                                    batchSelected = if (batchChecked) {
+                                        batchSelected - e.pkg
+                                    } else {
+                                        batchSelected + e.pkg
+                                    }
+                                }
+                            } else {
+                                select(e)
+                            }
+                        },
                         contentDescription = "${e.label}, ${e.pkg}" +
                             (if (!e.installedForUser0) ", tercopot dari profil utama" else "") +
-                            (e.protectedReason?.let { ", dilindungi: $it" } ?: ""),
+                            (e.protectedReason?.let { ", dilindungi: $it" } ?: "") +
+                            if (batchMode) {
+                                when {
+                                    batchLocked -> ", terkunci, tidak bisa dipilih"
+                                    batchChecked -> ", terpilih untuk batch"
+                                    else -> ", ketuk untuk memilih"
+                                }
+                            } else {
+                                ""
+                            },
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (batchMode) {
+                                Box(
+                                    Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            when {
+                                                batchLocked -> NeutralFill
+                                                batchChecked -> OptYellow
+                                                else -> CardSurface
+                                            },
+                                        )
+                                        .border(1.5.dp, LineStrong, RoundedCornerShape(8.dp))
+                                        .clearAndSetSemantics { },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (batchLocked) {
+                                        Icon(
+                                            OptIcons.Lock,
+                                            contentDescription = null,
+                                            tint = Muted,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    } else if (batchChecked) {
+                                        Icon(
+                                            OptIcons.Check,
+                                            contentDescription = null,
+                                            tint = OnAccent,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                            }
                             AppIcon(e.pkg, e.label)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -661,6 +832,153 @@ fun AppsTab(
                 },
             )
         }
+        // Pratinjau batch: pilihan dikelompokkan per tier risiko,
+        // yang terkunci/ditolak disebut alasannya dan tidak
+        // dieksekusi; tier Tinggi wajib ketik RISIKO.
+        val pendingBatch = batchAction
+        if (pendingBatch != null) {
+            val selectedEntries = (apps ?: emptyList())
+                .filter { it.pkg in batchSelected }
+            val plan = id.optmobileku.core.FeatureLogic.planBatch(
+                selectedEntries.map { e ->
+                    id.optmobileku.core.FeatureLogic.BatchCandidate(
+                        pkg = e.pkg,
+                        label = e.label,
+                        tier = e.riskTier.name,
+                        isSystem = e.isSystem,
+                        installedForUser0 = e.installedForUser0,
+                        protectedReason = e.protectedReason,
+                    )
+                },
+                pendingBatch,
+            )
+            NeoDialog(
+                onDismissRequest = { batchAction = null },
+                title = {
+                    Text(
+                        "Pratinjau Batch: ${pendingBatch.label} " +
+                            "${plan.executable.size} Aplikasi",
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+                text = {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            when (pendingBatch) {
+                                id.optmobileku.core.FeatureLogic.BatchAction.BEKUKAN ->
+                                    "Aplikasi berikut dibekukan (suspend): tidak bisa " +
+                                        "dibuka dan notifikasinya berhenti sampai dicairkan."
+                                id.optmobileku.core.FeatureLogic.BatchAction.BATASI_DATA_LATAR ->
+                                    "Data latar aplikasi berikut dibatasi (AppOps): " +
+                                        "notifikasi bisa tertunda."
+                                id.optmobileku.core.FeatureLogic.BatchAction.COPOT ->
+                                    "Aplikasi sistem berikut dicopot dari profil utama: " +
+                                        "APK sistem tetap ada, data dipertahankan, bisa " +
+                                        "dipulihkan dari filter Tercopot."
+                            } +
+                                " Dieksekusi berurutan, hasil per aplikasi dilaporkan, " +
+                                "dan seluruh batch tercatat satu entri jurnal yang " +
+                                "bisa diurungkan di tab Log.",
+                            fontSize = 13.sp, lineHeight = 18.sp,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        listOf(
+                            id.optmobileku.core.FeatureLogic.TIER_TINGGI to "Risiko tinggi",
+                            id.optmobileku.core.FeatureLogic.TIER_SEDANG to "Risiko sedang",
+                            id.optmobileku.core.FeatureLogic.TIER_AMAN to "Risiko rendah",
+                        ).forEach { (tier, tierLabel) ->
+                            val group = plan.executable.filter { it.tier == tier }
+                            if (group.isNotEmpty()) {
+                                Text(
+                                    "$tierLabel (${group.size})",
+                                    fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                                )
+                                group.forEach { c ->
+                                    Text(
+                                        "• ${c.label}\n  ${c.pkg}",
+                                        fontSize = 12.5.sp, lineHeight = 17.sp,
+                                        modifier = Modifier.padding(bottom = 4.dp),
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                        }
+                        if (plan.rejected.isNotEmpty()) {
+                            Text(
+                                "Ditolak pagar (${plan.rejected.size}) — tidak dieksekusi",
+                                fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                                color = ErrorText,
+                            )
+                            plan.rejected.forEach { rejection ->
+                                Text(
+                                    "• ${rejection.candidate.label}: ${rejection.reason}",
+                                    fontSize = 12.5.sp, lineHeight = 17.sp,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        if (plan.executable.isEmpty()) {
+                            Text(
+                                "Tidak ada aplikasi yang bisa dijalankan dari pilihan ini.",
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        if (plan.needsTypedConfirm) {
+                            Text(
+                                "Batch ini memuat aplikasi risiko tinggi. Ketik RISIKO " +
+                                    "untuk mengaktifkan tombol eksekusi.",
+                                fontSize = 13.sp, lineHeight = 18.sp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            NeoTextField(
+                                value = batchTypedRisk,
+                                onValueChange = { batchTypedRisk = it },
+                                label = { Text("Ketik RISIKO") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    NeoDialogButton(
+                        primary = true,
+                        danger = pendingBatch ==
+                            id.optmobileku.core.FeatureLogic.BatchAction.COPOT,
+                        enabled = plan.executable.isNotEmpty() &&
+                            (!plan.needsTypedConfirm ||
+                                batchTypedRisk.trim() == "RISIKO"),
+                        onClick = {
+                            val pkgs = plan.executable.map { it.pkg }
+                            val confirmed = plan.needsTypedConfirm
+                            batchAction = null
+                            batchTypedRisk = ""
+                            batchSelected = emptySet()
+                            batchMode = false
+                            doActionList("Batch ${pendingBatch.label}") {
+                                AppManager.executeBatch(
+                                    context, pendingBatch, pkgs, confirmed,
+                                )
+                            }
+                        },
+                    ) {
+                        Text(
+                            "Ya, ${pendingBatch.label} ${plan.executable.size} Aplikasi",
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                },
+                dismissButton = {
+                    NeoDialogButton(onClick = { batchAction = null }) { Text("Batal") }
+                },
+            )
+        }
         return
     }
 
@@ -728,6 +1046,9 @@ fun AppsTab(
                             else "Batasan latar: ${d.bucketLabel ?: "tidak diketahui"}\n" +
                                 "Pengecualian Doze: ${boolTextId(d.dozeWhitelisted)}\n" +
                                 "Data latar dibatasi: ${boolTextId(d.backgroundIgnored)}\n" +
+                                "Data latar per aplikasi (netpolicy): ${boolTextId(d.netpolicyRestricted)}\n" +
+                                "WAKE_LOCK: ${id.optmobileku.core.FeatureLogic.appOpModeLabel(d.wakeLockMode)}\n" +
+                                "Game Mode resmi: ${id.optmobileku.core.FeatureLogic.gameModeLabel(d.gameMode)}\n" +
                                 "Terpasang di profil utama: ${boolTextId(d.installedForUser0)}\n" +
                                 "Dibekukan: ${boolTextId(d.suspended)}",
                             fontSize = 12.5.sp
@@ -823,6 +1144,21 @@ fun AppsTab(
                     buttonText = "Kompilasi Aplikasi Ini",
                     enabled = ready && busy == null && sel.installedForUser0,
                 ) { confirmCompile = true }
+            }
+
+            item {
+                ActionCard(
+                    title = "Bersihkan Cache Aplikasi Ini",
+                    desc = "Hanya cache aplikasi ini yang dibersihkan (pm clear " +
+                        "--cache-only) — data dan login tidak disentuh, cache yang " +
+                        "hilang tidak bisa dipulihkan. Ukuran cache saat ini: " +
+                        (appSize?.cacheBytes?.let { formatBytes(it) }
+                            ?: "tidak diketahui (butuh Akses penggunaan)") +
+                        ". Bila HP ini tidak mendukung perintahnya, hasilnya " +
+                        "dinyatakan jujur dan data tidak dihapus sebagai pengganti.",
+                    buttonText = "Bersihkan Cache",
+                    enabled = ready && busy == null && sel.installedForUser0,
+                ) { confirmCache = true }
             }
 
             if (sel.protectedReason == null) {
@@ -986,6 +1322,219 @@ fun AppsTab(
                             confirmHighRisk(sel, "Batasi Data Latar ${sel.label}") { confirmed ->
                                 doAction("Data latar") {
                                     AppManager.setBackgroundIgnored(context, sel.pkg, true, confirmed)
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    NeoSectionTitle("PEMBATASAN PER APLIKASI")
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Keadaan asal tiap pembatasan dicatat sebelum diubah, " +
+                            "ikut Pulihkan Semua, dan bisa diurungkan per aksi " +
+                            "di tab Log.",
+                        color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    )
+                }
+                item {
+                    ActionCard(
+                        title = "Data Latar per Aplikasi (Netpolicy)",
+                        desc = when (detail?.netpolicyRestricted) {
+                            true -> "Saat ini aplikasi masuk daftar hitam data latar. " +
+                                "Batasan berlaku saat Penghemat Data global aktif " +
+                                "(Optimasi > Jaringan); saat itu aplikasi tidak bisa " +
+                                "memakai data di latar dan notifikasinya bisa tertunda."
+                            false -> "Saat ini aplikasi tidak dibatasi data latarnya " +
+                                "secara khusus. Membatasi memasukkannya ke daftar hitam " +
+                                "netpolicy: batasan berlaku saat Penghemat Data global " +
+                                "aktif, tanpa VPN. Untuk aplikasi pesan/browser, " +
+                                "notifikasi bisa tertunda saat penghemat data aktif."
+                            null -> "Status tidak diketahui — probe netpolicy tidak " +
+                                "menjawab di HP ini, jadi fitur ini tidak tersedia " +
+                                "di sini dan tombol dimatikan agar tidak mengaku bisa."
+                        },
+                        buttonText = when (detail?.netpolicyRestricted) {
+                            true -> "Izinkan Data Latar Aplikasi Ini"
+                            false -> "Batasi Data Latar Aplikasi Ini"
+                            null -> "Tidak Tersedia di HP Ini"
+                        },
+                        enabled = ready && busy == null &&
+                            detail?.netpolicyRestricted != null,
+                    ) {
+                        if (detail?.netpolicyRestricted == true) {
+                            doAction("Data latar per aplikasi") {
+                                AppManager.setNetpolicyRestricted(context, sel.pkg, false)
+                            }
+                        } else {
+                            confirmNetpolicy = true
+                        }
+                    }
+                }
+                item {
+                    ActionCard(
+                        title = "WAKE_LOCK — Menahan HP Tetap Bangun",
+                        desc = when (detail?.wakeLockMode) {
+                            "ignore" -> "Saat ini WAKE_LOCK diabaikan: aplikasi tidak " +
+                                "bisa menahan HP tetap bangun. Notifikasi/pesan bisa " +
+                                "tertunda sampai HP bangun sendiri."
+                            null -> "Status tidak diketahui — belum terbaca. Muat ulang " +
+                                "status dulu; tombol dimatikan agar arah perubahan " +
+                                "tidak ditebak."
+                            else -> "Saat ini WAKE_LOCK: " +
+                                id.optmobileku.core.FeatureLogic.appOpModeLabel(
+                                    detail?.wakeLockMode,
+                                ) +
+                                ". Membatasinya (ignore) mencegah aplikasi bandel " +
+                                "menahan HP bangun, tapi notifikasi/pesan bisa " +
+                                "tertunda. Ini berdiri sendiri, tidak dibundel " +
+                                "diam-diam ke Mode Tidur."
+                        },
+                        buttonText = when (detail?.wakeLockMode) {
+                            "ignore" -> "Izinkan WAKE_LOCK Lagi"
+                            null -> "Status Tidak Diketahui"
+                            else -> "Batasi WAKE_LOCK"
+                        },
+                        enabled = ready && busy == null && detail?.wakeLockMode != null,
+                    ) {
+                        confirmWakeLock =
+                            if (detail?.wakeLockMode == "ignore") "allow" else "ignore"
+                    }
+                }
+                item {
+                    NeoCard(fill = WarnFill) {
+                        Text(
+                            "Game Mode Resmi Android — Eksperimental",
+                            fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        )
+                        Text(
+                            when {
+                                android.os.Build.VERSION.SDK_INT < 31 ->
+                                    "Game Mode resmi butuh Android 12 ke atas; HP ini " +
+                                        "Android ${android.os.Build.VERSION.RELEASE}, " +
+                                        "jadi fitur ini dilewati."
+                                detail?.gameMode == null ->
+                                    "Perintah Game Mode (cmd game) tidak menjawab untuk " +
+                                        "aplikasi ini di HP ini — fitur eksperimental ini " +
+                                        "tidak tersedia di sini. Mode Game rakitan di " +
+                                        "Profil di atas tetap bisa dipakai."
+                                else ->
+                                    "Mode saat ini: " +
+                                        id.optmobileku.core.FeatureLogic.gameModeLabel(
+                                            detail?.gameMode,
+                                        ) +
+                                        ". Hanya game yang dikenali sistem dan " +
+                                        "menghormati Game Mode yang terpengaruh; OEM bisa " +
+                                        "mengabaikannya dan hasil verifikasinya dilaporkan " +
+                                        "apa adanya. Tidak ada klaim kenaikan performa/FPS."
+                            },
+                            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                            detail?.gameMode != null
+                        ) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "standard" to "Standar",
+                                    "performance" to "Performa",
+                                    "battery" to "Hemat",
+                                ).forEach { (mode, label) ->
+                                    BucketButton(
+                                        label, Modifier.weight(1f),
+                                        ready && busy == null,
+                                        selected = detail?.gameMode == mode,
+                                    ) {
+                                        if (mode == "battery") {
+                                            confirmHighRisk(
+                                                sel, "Game Mode Hemat untuk ${sel.label}",
+                                            ) { confirmed ->
+                                                doAction("Game Mode") {
+                                                    AppManager.setGameMode(
+                                                        context, sel.pkg, mode, confirmed,
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            doAction("Game Mode") {
+                                                AppManager.setGameMode(context, sel.pkg, mode)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    NeoCard {
+                        NeoSectionTitle("IZIN PRIVASI")
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Izin sensitif yang sedang terberi ke aplikasi ini bisa " +
+                                "dicabut tanpa root. Aplikasi bisa mogok atau meminta " +
+                                "izinnya lagi saat dibuka — itu normal. Izin yang " +
+                                "dicabut dari sini bisa diberikan lagi dari sini; " +
+                                "izin lain tetap urusan Pengaturan Android. Izin " +
+                                "sistem/signature tidak disentuh.",
+                            color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                        )
+                        val privacy = detail?.privacyPermissions.orEmpty()
+                        if (detail == null) {
+                            Text(
+                                "Memuat izin…", color = Muted, fontSize = 12.5.sp,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        } else if (privacy.isEmpty()) {
+                            Text(
+                                "Tidak ada izin privasi terberi yang ditawarkan " +
+                                    "untuk aplikasi ini.",
+                                color = Muted, fontSize = 12.5.sp,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        } else {
+                            privacy.forEach { state ->
+                                Spacer(Modifier.height(12.dp))
+                                NeoDivider()
+                                Spacer(Modifier.height(12.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            state.label,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                        )
+                                        Text(
+                                            when {
+                                                state.granted -> "Status: terberi"
+                                                state.revokedByUs ->
+                                                    "Status: dicabut lewat Opt Mobileku"
+                                                else -> "Status: tidak terberi"
+                                            },
+                                            color = Muted, fontSize = 12.5.sp,
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    NeoButton(
+                                        if (state.granted) "Cabut" else "Berikan Lagi",
+                                        fill = if (state.granted) OptRed else OptYellow,
+                                        textColor = if (state.granted) OnRed else null,
+                                        enabled = ready && busy == null,
+                                        modifier = Modifier.width(140.dp),
+                                    ) {
+                                        if (state.granted) {
+                                            typedRisk = ""
+                                            confirmRevoke = state
+                                        } else {
+                                            doAction("Berikan lagi izin ${state.label}") {
+                                                AppManager.grantPrivacyPermission(
+                                                    context, sel.pkg, state.permission,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1365,6 +1914,187 @@ fun AppsTab(
                 }) { Text("Ya, Copot", fontWeight = FontWeight.Bold) }
             },
             dismissButton = { NeoDialogButton(onClick = { confirmUninstall = false }) { Text("Batal") } }
+        )
+    }
+
+    if (confirmCache) {
+        NeoDialog(
+            onDismissRequest = { confirmCache = false },
+            title = { Text("Bersihkan Cache ${sel.label}?") },
+            text = {
+                Text(
+                    "Hanya cache ${sel.label} yang dibersihkan" +
+                        (appSize?.cacheBytes?.let {
+                            " (saat ini ${formatBytes(it)})"
+                        } ?: " (ukuran cache tidak diketahui)") +
+                        ". Data aplikasi dan login tidak disentuh. Cache yang " +
+                        "hilang tidak bisa dipulihkan; aplikasi akan membangunnya " +
+                        "lagi saat dipakai, jadi pembukaan pertama bisa terasa " +
+                        "lebih lambat.\n\nLanjutkan?",
+                )
+            },
+            confirmButton = {
+                NeoDialogButton(primary = true, danger = true, onClick = {
+                    confirmCache = false
+                    doAction("Bersihkan cache") {
+                        AppManager.clearAppCache(context, sel.pkg)
+                    }
+                }) { Text("Ya, Bersihkan Cache", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                NeoDialogButton(onClick = { confirmCache = false }) { Text("Batal") }
+            },
+        )
+    }
+
+    val wakeLockTarget = confirmWakeLock
+    if (wakeLockTarget != null) {
+        NeoDialog(
+            onDismissRequest = { confirmWakeLock = null },
+            title = {
+                Text(
+                    if (wakeLockTarget == "ignore") {
+                        "Batasi WAKE_LOCK ${sel.label}?"
+                    } else {
+                        "Izinkan WAKE_LOCK ${sel.label} Lagi?"
+                    },
+                )
+            },
+            text = {
+                Text(
+                    if (wakeLockTarget == "ignore") {
+                        "Langkah 1 dari 2 — baca dulu: ${sel.label} tidak akan bisa " +
+                            "menahan HP tetap bangun. Notifikasi dan pesan dari " +
+                            "aplikasi ini bisa tertunda sampai HP bangun sendiri " +
+                            "(layar dinyalakan / aplikasi lain membangunkan HP). " +
+                            "Untuk aplikasi pesan utama, ini bisa berarti pesan " +
+                            "terlambat masuk.\n\nKeadaan asal dicatat, ikut Pulihkan " +
+                            "Semua, dan bisa diurungkan di tab Log."
+                    } else {
+                        "${sel.label} boleh menahan HP tetap bangun lagi seperti " +
+                            "semula. Keadaan asal tercatat tetap ikut Pulihkan Semua."
+                    },
+                )
+            },
+            confirmButton = {
+                NeoDialogButton(primary = true, danger = wakeLockTarget == "ignore", onClick = {
+                    confirmWakeLock = null
+                    if (wakeLockTarget == "ignore") {
+                        confirmHighRisk(sel, "Batasi WAKE_LOCK ${sel.label}") { confirmed ->
+                            doAction("WAKE_LOCK") {
+                                AppManager.setWakeLockMode(
+                                    context, sel.pkg, "ignore", confirmed,
+                                )
+                            }
+                        }
+                    } else {
+                        doAction("WAKE_LOCK") {
+                            AppManager.setWakeLockMode(context, sel.pkg, "allow")
+                        }
+                    }
+                }) {
+                    Text(
+                        if (wakeLockTarget == "ignore") {
+                            "Langkah 2: Ya, Batasi WAKE_LOCK"
+                        } else {
+                            "Ya, Izinkan Lagi"
+                        },
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                NeoDialogButton(onClick = { confirmWakeLock = null }) { Text("Batal") }
+            },
+        )
+    }
+
+    if (confirmNetpolicy) {
+        NeoDialog(
+            onDismissRequest = { confirmNetpolicy = false },
+            title = { Text("Batasi Data Latar ${sel.label}?") },
+            text = {
+                Text(
+                    "${sel.label} masuk daftar hitam data latar (netpolicy). " +
+                        "Batasan berlaku saat Penghemat Data global aktif " +
+                        "(Optimasi > Jaringan): saat itu aplikasi tidak bisa " +
+                        "memakai data di latar belakang dan notifikasinya bisa " +
+                        "tertunda. Tanpa penghemat data global, daftar ini " +
+                        "belum menahan apa pun.\n\nKeadaan asal dicatat, ikut " +
+                        "Pulihkan Semua, dan bisa diurungkan di tab Log.",
+                )
+            },
+            confirmButton = {
+                NeoDialogButton(primary = true, onClick = {
+                    confirmNetpolicy = false
+                    confirmHighRisk(sel, "Batasi data latar ${sel.label}") { confirmed ->
+                        doAction("Data latar per aplikasi") {
+                            AppManager.setNetpolicyRestricted(
+                                context, sel.pkg, true, confirmed,
+                            )
+                        }
+                    }
+                }) { Text("Ya, Batasi", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                NeoDialogButton(onClick = { confirmNetpolicy = false }) { Text("Batal") }
+            },
+        )
+    }
+
+    val revokeTarget = confirmRevoke
+    if (revokeTarget != null) {
+        NeoDialog(
+            onDismissRequest = { confirmRevoke = null },
+            title = { Text("Cabut Izin ${revokeTarget.label} dari ${sel.label}?") },
+            text = {
+                Column {
+                    Text(
+                        "Izin ${revokeTarget.label} (${revokeTarget.permission}) " +
+                            "dicabut dari ${sel.label}. Aplikasi bisa mogok, " +
+                            "kehilangan fitur terkait, atau meminta izin ini lagi " +
+                            "saat dibuka — itu normal. Izin bisa diberikan lagi " +
+                            "dari layar ini karena pencabutannya tercatat." +
+                            if (sel.riskTier == AppManager.RiskTier.TINGGI) {
+                                "\n\nAplikasi risiko tinggi: ketik RISIKO di bawah " +
+                                    "untuk mengaktifkan tombol konfirmasi."
+                            } else {
+                                ""
+                            },
+                    )
+                    if (sel.riskTier == AppManager.RiskTier.TINGGI) {
+                        Spacer(Modifier.height(12.dp))
+                        NeoTextField(
+                            value = typedRisk,
+                            onValueChange = { typedRisk = it },
+                            label = { Text("Ketik RISIKO") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                NeoDialogButton(
+                    primary = true, danger = true,
+                    enabled = sel.riskTier != AppManager.RiskTier.TINGGI ||
+                        typedRisk.trim() == "RISIKO",
+                    onClick = {
+                        confirmRevoke = null
+                        typedRisk = ""
+                        doAction("Cabut izin ${revokeTarget.label}") {
+                            AppManager.revokePrivacyPermission(
+                                context, sel.pkg, revokeTarget.permission,
+                                confirmedHighRisk =
+                                    sel.riskTier == AppManager.RiskTier.TINGGI,
+                            )
+                        }
+                    },
+                ) { Text("Ya, Cabut Izin", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                NeoDialogButton(onClick = { confirmRevoke = null }) { Text("Batal") }
+            },
         )
     }
 }

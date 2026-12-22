@@ -68,6 +68,13 @@ object Optimizer {
     private val TRAN_RECOVERY_KEY = TrackedKey("system", "tran_need_recovery_refresh_mode")
     private val TRAN_KEYS = listOf(TRAN_MODE_KEY, TRAN_LAST_KEY, TRAN_TRANSFORM_KEY, TRAN_RECOVERY_KEY)
 
+    // v1.0.0 — paket kenyamanan layar & notifikasi. Kunci standar
+    // AOSP, rentang nilai sama dengan pagar tab Rahasia; ikut
+    // snapshot + Pulihkan Semua + jurnal seperti kunci terlacak lain.
+    private val COMFORT_KEYS_TRACKED = FeatureLogic.COMFORT_KEYS.map {
+        TrackedKey(it.namespace, it.key)
+    }
+
     private val TRANSSION_BRANDS = setOf("infinix", "tecno", "itel", "transsion")
 
     /** True bila produsen/brand perangkat adalah Transsion. */
@@ -138,7 +145,7 @@ object Optimizer {
     // low_power sebelum sticky-nya.
     private val ALL_TRACKED = ANIM_KEYS + ADAPTIVE_KEY + LOW_POWER_KEY + LOW_POWER_STICKY_KEY +
         listOf(DNS_HOST_KEY, DNS_MODE_KEY, WIFI_SCAN_KEY, FONT_SCALE_KEY, PEAK_HZ_KEY, MIN_HZ_KEY) +
-        TRAN_KEYS
+        COMFORT_KEYS_TRACKED + TRAN_KEYS
 
     // Snapshot non-settings (bukan kunci settings): status netpolicy & wm.
     const val SNAP_NETPOLICY = "special/netpolicy_restrict"
@@ -296,6 +303,14 @@ object Optimizer {
             return TweakResult(displayName, false, "Mode DNS tidak dikenal: '$value' — ditolak")
         }
         if (!snapshotKey(context, tracked)) return snapshotFailedResult(displayName)
+        // Nilai tepat sebelum aksi ini untuk jurnal urungkan. Gagal
+        // baca tidak membatalkan tulisan (snapshot asal tetap ada),
+        // tapi entri jurnalnya jujur tidak bisa diurungkan.
+        val (beforeKnown, beforeValue) = when (val before = readSetting(tracked.namespace, tracked.key)) {
+            is SettingRead.Present -> true to before.value
+            SettingRead.Absent -> true to null
+            is SettingRead.Failed -> false to null
+        }
         val put = shellArgv("settings", "--user", "0", "put", tracked.namespace, tracked.key, value)
             ?: return TweakResult(displayName, false, "Shizuku belum siap/terputus — tidak terverifikasi")
         if (!put.ok) {
@@ -305,6 +320,10 @@ object Optimizer {
         return when (val back = readSetting(tracked.namespace, tracked.key)) {
             is SettingRead.Present -> if (valuesEqual(value, back.value)) {
                 OptStore.addLog(context, "$displayName → $value ✓ terverifikasi")
+                ChangeJournal.record(
+                    context, FeatureLogic.JournalKind.SETTING, displayName,
+                    tracked.id, beforeValue, beforeKnown, back.value,
+                )
                 TweakResult(displayName, true, "Diterapkan ✓ (terbaca balik: ${back.value})")
             } else {
                 OptStore.addLog(context, "$displayName → $value DITOLAK (terbaca balik: ${back.value})")
@@ -328,6 +347,11 @@ object Optimizer {
         displayName: String,
     ): TweakResult {
         if (!snapshotKey(context, tracked)) return snapshotFailedResult(displayName)
+        val (beforeKnown, beforeValue) = when (val before = readSetting(tracked.namespace, tracked.key)) {
+            is SettingRead.Present -> true to before.value
+            SettingRead.Absent -> true to null
+            is SettingRead.Failed -> false to null
+        }
         val del = shellArgv("settings", "--user", "0", "delete", tracked.namespace, tracked.key)
             ?: return TweakResult(displayName, false, "Shizuku belum siap/terputus — tidak terverifikasi")
         if (!del.ok) {
@@ -336,6 +360,10 @@ object Optimizer {
         return when (val back = readSetting(tracked.namespace, tracked.key)) {
             SettingRead.Absent -> {
                 OptStore.addLog(context, "$displayName ✓ terhapus, terbaca balik tidak ada")
+                ChangeJournal.record(
+                    context, FeatureLogic.JournalKind.SETTING, displayName,
+                    tracked.id, beforeValue, beforeKnown, null,
+                )
                 TweakResult(displayName, true, "Terhapus — kembali bawaan ✓")
             }
             is SettingRead.Present ->
@@ -351,6 +379,7 @@ object Optimizer {
 
     suspend fun setAnimationScale(context: Context, scale: String): List<TweakResult> =
         ShizukuCtl.serialized {
+            ChangeJournal.group(context, "Skala animasi $scale") {
             withContext(Dispatchers.IO) {
                 val parsed = scale.toFloatOrNull()
                 if (parsed == null || parsed < 0f || parsed > 2f) {
@@ -364,6 +393,7 @@ object Optimizer {
                 ANIM_KEYS.map { key ->
                     writeSettingVerified(context, key, scale, "Animasi ${key.key}")
                 }
+            }
             }
         }
 
@@ -404,6 +434,11 @@ object Optimizer {
         snapshotKeys(context, listOf(LOW_POWER_KEY, LOW_POWER_STICKY_KEY))?.let {
             return snapshotFailedResult("Penghemat baterai (${it.key})")
         }
+        val (beforeKnown, beforeValue) = when (val before = readSetting("global", "low_power")) {
+            is SettingRead.Present -> true to before.value
+            SettingRead.Absent -> true to null
+            is SettingRead.Failed -> false to null
+        }
         // Cara resmi: cmd power set-mode (bukan tulis low_power mentah).
         val r = shellArgv("cmd", "power", "set-mode", if (on) "1" else "0")
             ?: return TweakResult("Penghemat baterai", false, "Shizuku belum siap/terputus")
@@ -418,6 +453,11 @@ object Optimizer {
         return when (val back = readSetting("global", "low_power")) {
             is SettingRead.Present -> if (valuesEqual(expected, back.value)) {
                 OptStore.addLog(context, "Penghemat baterai → ${if (on) "Aktif" else "Mati"} ✓ terverifikasi")
+                ChangeJournal.record(
+                    context, FeatureLogic.JournalKind.LOW_POWER,
+                    "Penghemat baterai ${if (on) "Aktif" else "Mati"}",
+                    "global/low_power", beforeValue, beforeKnown, back.value,
+                )
                 TweakResult("Penghemat baterai", true, "Diterapkan ✓ (low_power=${back.value})")
             } else {
                 OptStore.addLog(context, "Penghemat baterai → ${if (on) "Aktif" else "Mati"} DITOLAK (low_power=${back.value})")
@@ -437,6 +477,11 @@ object Optimizer {
                 ?: return@withContext TweakResult("Pangkas cache", false, "Shizuku belum siap/terputus")
             if (r.ok) {
                 OptStore.addLog(context, "Pangkas cache semua aplikasi: perintah selesai (jumlah bebas tidak dilaporkan Android)")
+                ChangeJournal.record(
+                    context, FeatureLogic.JournalKind.TRIM_CACHES,
+                    "Pangkas cache semua aplikasi", "semua aplikasi",
+                    null, false, null, undoable = false,
+                )
                 TweakResult(
                     "Pangkas cache", true,
                     "Perintah selesai ✓ — Android tidak melaporkan berapa ruang yang bebas; " +
@@ -510,6 +555,7 @@ object Optimizer {
 
     suspend fun applyPreset(context: Context, preset: Preset): List<TweakResult> =
         ShizukuCtl.serialized {
+            ChangeJournal.group(context, "Preset ${preset.label}") {
             // Preflight snapshot SEMUA kunci preset sebelum menulis apa
             // pun: satu asal tak terbaca = preset batal utuh, bukan
             // setengah jalan dengan snapshot teracuni.
@@ -525,7 +571,7 @@ object Optimizer {
             if (preflightFailed != null) {
                 val result = listOf(snapshotFailedResult("Preset ${preset.label} (${preflightFailed.key})"))
                 OptStore.addLog(context, "Preset ${preset.label} DIBATALKAN: snapshot ${preflightFailed.id} gagal")
-                return@serialized result
+                return@group result
             }
             val results = mutableListOf<TweakResult>()
             when (preset) {
@@ -553,7 +599,11 @@ object Optimizer {
                 OptStore.setPreset(context, preset.label + " (sebagian)")
             }
             OptStore.addLog(context, "Preset ${preset.label} diterapkan: ${results.count { it.success }}/${results.size} berhasil")
+            if (results.any { it.success && !it.info }) {
+                OptStore.setLastPresetKey(context, preset.name)
+            }
             results
+            }
         }
 
     // ---------- Pulihkan ----------
@@ -574,7 +624,11 @@ object Optimizer {
      * tidak ada sukses palsu.
      */
     suspend fun restoreAll(context: Context): List<TweakResult> = ShizukuCtl.serialized {
-        withContext(Dispatchers.IO) { restoreAllLocked(context) }
+        // Pulihkan bukan aksi baru di jurnal: entri lama sesudah ini
+        // akan berkonflik jujur bila dicoba diurungkan.
+        ChangeJournal.suppressed {
+            withContext(Dispatchers.IO) { restoreAllLocked(context) }
+        }
     }
 
     private fun restoreAllLocked(context: Context): List<TweakResult> {
@@ -675,6 +729,29 @@ object Optimizer {
             }
         } else {
             skipped += SNAP_WM_SIZE
+        }
+
+        // Pembatasan per aplikasi (v1.0.0): data latar per aplikasi,
+        // WAKE_LOCK, Game Mode, izin privasi kembali ke keadaan asal
+        // tercatat. Aplikasi yang sudah tidak terpasang dilewati
+        // berstatus info; yang kini terlindungi dan arah pulihnya
+        // membatasi lagi dilewati berstatus gagal jujur.
+        val (restrictions, restrictionsCorrupt) =
+            id.optmobileku.data.RestrictionStore.loadAll(context)
+        if (restrictionsCorrupt) {
+            actions += RestoreAction("Pulihkan pembatasan per aplikasi", mutating = false) {
+                TweakResult(
+                    "Pulihkan pembatasan per aplikasi", false,
+                    "Data keadaan asal pembatasan per aplikasi rusak/terkarantina — " +
+                        "bagian ini tidak bisa dipulihkan otomatis",
+                )
+            }
+        }
+        for ((pkg, original) in restrictions.toSortedMap()) {
+            if (original.isEmpty) continue
+            actions += RestoreAction("Pulihkan pembatasan $pkg") {
+                AppManager.restoreRestrictions(context, pkg, original)
+            }
         }
 
         // Kunci tersembunyi / generik lain dari snapshot.
@@ -788,11 +865,13 @@ object Optimizer {
         TweakResult(
             "Cakupan Pulihkan Semua", true,
             "Yang dipulihkan: pengaturan terlacak (animasi, baterai, DNS Pribadi, pemindaian Wi-Fi, " +
-                "font, refresh, kunci tersembunyi), penghemat data (netpolicy), dan wm " +
+                "font, refresh, kenyamanan layar & notifikasi, kunci tersembunyi), penghemat data " +
+                "(netpolicy global + per aplikasi), WAKE_LOCK, Game Mode, izin privasi, dan wm " +
                 "kepadatan/ukuran layar — hanya yang nilai asalnya tercatat. Di luar cakupan tombol ini: " +
                 "profil per aplikasi (batasan latar/Doze/data latar — lepas lewat tab Aplikasi), " +
-                "pangkas cache dan optimasi ART/dexopt (tidak bisa dibatalkan), serta " +
-                "aplikasi yang dinonaktifkan/dicopot (pulihkan lewat tab Aplikasi).",
+                "pangkas/bersihkan cache dan optimasi ART/dexopt (tidak bisa dibatalkan), serta " +
+                "aplikasi yang dibekukan/dinonaktifkan/dicopot (pulihkan lewat tab Aplikasi " +
+                "atau Urungkan di tab Log).",
             info = true,
         ),
     )
@@ -1182,6 +1261,7 @@ object Optimizer {
 
     suspend fun setPrivateDnsHost(context: Context, host: String): List<TweakResult> =
         ShizukuCtl.serialized {
+            ChangeJournal.group(context, "DNS Pribadi hostname") {
             withContext(Dispatchers.IO) {
                 if (Build.VERSION.SDK_INT < MIN_API_PRIVATE_DNS) {
                     return@withContext listOf(
@@ -1241,6 +1321,7 @@ object Optimizer {
                 }
                 listOf(hostResult, modeResult, rollback)
             }
+            }
         }
 
     suspend fun setWifiScanAlways(context: Context, on: Boolean): TweakResult =
@@ -1276,6 +1357,7 @@ object Optimizer {
                         }
                     }
                 }
+                val beforeValue = readRestrictBackground()
                 val r = shellArgv("cmd", "netpolicy", "set", "restrict-background", on.toString())
                     ?: return@withContext TweakResult("Penghemat data", false, "Shizuku belum siap/terputus")
                 if (!r.ok) {
@@ -1286,6 +1368,12 @@ object Optimizer {
                 when (val back = readRestrictBackground()) {
                     on -> {
                         OptStore.addLog(context, "Penghemat data → ${if (on) "Aktif" else "Mati"} ✓ terverifikasi")
+                        ChangeJournal.record(
+                            context, FeatureLogic.JournalKind.NETPOLICY_GLOBAL,
+                            "Penghemat data ${if (on) "Aktif" else "Mati"}",
+                            SNAP_NETPOLICY,
+                            beforeValue?.toString(), beforeValue != null, on.toString(),
+                        )
                         TweakResult("Penghemat data", true, "Diterapkan ✓ (terbaca balik)")
                     }
                     null -> {
@@ -1327,6 +1415,7 @@ object Optimizer {
      */
     suspend fun setPeakRefreshRate(context: Context, hz: String): List<TweakResult> =
         ShizukuCtl.serialized {
+            ChangeJournal.group(context, "Refresh rate ${hz}Hz") {
             withContext(Dispatchers.IO) {
                 val parsed = hz.toIntOrNull()
                 if (parsed == null || parsed !in 30..240) {
@@ -1352,6 +1441,7 @@ object Optimizer {
                 }
                 results
             }
+            }
         }
 
     /**
@@ -1362,6 +1452,7 @@ object Optimizer {
      */
     suspend fun clearPeakRefreshRate(context: Context): List<TweakResult> =
         ShizukuCtl.serialized {
+            ChangeJournal.group(context, "Lepas kunci refresh rate") {
             withContext(Dispatchers.IO) {
                 val (tranAllowed, tranReason) = tranGate()
                 val results = mutableListOf<TweakResult>()
@@ -1374,6 +1465,7 @@ object Optimizer {
                     results += tranSkippedResult(tranReason)
                 }
                 results
+            }
             }
         }
 
@@ -1522,6 +1614,13 @@ object Optimizer {
             val back = readWmDensityState()
             val ok = r.ok && back.readable && back.override == dpi.toString()
             OptStore.addLog(context, "Kepadatan layar → $dpi ${if (ok) "✓" else "DITOLAK (override=${back.override})"}")
+            if (ok) {
+                ChangeJournal.record(
+                    context, FeatureLogic.JournalKind.WM_DENSITY,
+                    "Kepadatan layar $dpi dpi", SNAP_WM_DENSITY,
+                    before.override, before.readable, dpi.toString(),
+                )
+            }
             TweakResult(
                 "Kepadatan layar", ok,
                 if (ok) "Diterapkan ✓ (override $dpi dpi)"
@@ -1533,7 +1632,8 @@ object Optimizer {
 
     suspend fun resetWmDensity(context: Context): TweakResult = ShizukuCtl.serialized {
         withContext(Dispatchers.IO) {
-            if (!snapshotWm(context, SNAP_WM_DENSITY, readWmDensityState())) {
+            val beforeReset = readWmDensityState()
+            if (!snapshotWm(context, SNAP_WM_DENSITY, beforeReset)) {
                 return@withContext snapshotFailedResult("Kepadatan layar")
             }
             val r = shellArgv("wm", "density", "reset")
@@ -1541,6 +1641,13 @@ object Optimizer {
             val back = readWmDensityState()
             val ok = r.ok && back.readable && back.override == null
             OptStore.addLog(context, "Kepadatan layar direset ${if (ok) "✓" else "(override masih ${back.override})"}")
+            if (ok) {
+                ChangeJournal.record(
+                    context, FeatureLogic.JournalKind.WM_DENSITY,
+                    "Kepadatan layar direset", SNAP_WM_DENSITY,
+                    beforeReset.override, beforeReset.readable, null,
+                )
+            }
             TweakResult(
                 "Kepadatan layar", ok,
                 if (ok) "Kembali ke bawaan ✓"
@@ -1575,6 +1682,13 @@ object Optimizer {
             val back = readWmSizeState()
             val ok = r.ok && back.readable && back.override == target
             OptStore.addLog(context, "Ukuran layar → $target ($percent%) ${if (ok) "✓" else "DITOLAK (override=${back.override})"}")
+            if (ok) {
+                ChangeJournal.record(
+                    context, FeatureLogic.JournalKind.WM_SIZE,
+                    "Ukuran layar $target", SNAP_WM_SIZE,
+                    before.override, before.readable, target,
+                )
+            }
             TweakResult(
                 "Ukuran layar", ok,
                 if (ok) "Diterapkan ✓ ($target)"
@@ -1605,7 +1719,8 @@ object Optimizer {
 
     suspend fun resetWmSize(context: Context): TweakResult = ShizukuCtl.serialized {
         withContext(Dispatchers.IO) {
-            if (!snapshotWm(context, SNAP_WM_SIZE, readWmSizeState())) {
+            val beforeReset = readWmSizeState()
+            if (!snapshotWm(context, SNAP_WM_SIZE, beforeReset)) {
                 return@withContext snapshotFailedResult("Ukuran layar")
             }
             val r = shellArgv("wm", "size", "reset")
@@ -1613,6 +1728,13 @@ object Optimizer {
             val back = readWmSizeState()
             val ok = r.ok && back.readable && back.override == null
             OptStore.addLog(context, "Ukuran layar direset ${if (ok) "✓" else "(override masih ${back.override})"}")
+            if (ok) {
+                ChangeJournal.record(
+                    context, FeatureLogic.JournalKind.WM_SIZE,
+                    "Ukuran layar direset", SNAP_WM_SIZE,
+                    beforeReset.override, beforeReset.readable, null,
+                )
+            }
             TweakResult(
                 "Ukuran layar", ok,
                 if (ok) "Kembali ke bawaan ✓"
@@ -1621,4 +1743,143 @@ object Optimizer {
             )
         }
     }
+
+    // ---------- Paket kenyamanan layar & notifikasi (v1.0.0) ----------
+
+    data class ComfortState(
+        val screenOffTimeout: String?,
+        val stayOnWhilePlugged: Boolean?,
+        val headsUpEnabled: Boolean?,
+        val rotationEnabled: Boolean?,
+        val adaptiveBrightness: Boolean?,
+    )
+
+    suspend fun readComfortState(): ComfortState = withContext(Dispatchers.IO) {
+        fun boolOf(key: FeatureLogic.ComfortKey): Boolean? =
+            readSettingRaw(key.namespace, key.key)?.let { it != "0" }
+        ComfortState(
+            screenOffTimeout = readSettingRaw(
+                FeatureLogic.COMFORT_SCREEN_OFF.namespace,
+                FeatureLogic.COMFORT_SCREEN_OFF.key,
+            ),
+            stayOnWhilePlugged = boolOf(FeatureLogic.COMFORT_STAY_ON),
+            headsUpEnabled = boolOf(FeatureLogic.COMFORT_HEADS_UP),
+            rotationEnabled = boolOf(FeatureLogic.COMFORT_ROTATION),
+            adaptiveBrightness = boolOf(FeatureLogic.COMFORT_BRIGHTNESS_MODE),
+        )
+    }
+
+    /**
+     * Tulis satu kunci kenyamanan lewat jalur terlacak yang sama
+     * (snapshot + read-back + jurnal + Pulihkan Semua). Nilai di luar
+     * pagar rentang tab Rahasia ditolak sebelum perintah jalan.
+     */
+    suspend fun setComfortValue(
+        context: Context,
+        key: FeatureLogic.ComfortKey,
+        value: String,
+    ): TweakResult = ShizukuCtl.serialized {
+        withContext(Dispatchers.IO) {
+            if (key !in FeatureLogic.COMFORT_KEYS ||
+                !FeatureLogic.comfortValueAllowed(key, value)
+            ) {
+                return@withContext TweakResult(
+                    key.label, false,
+                    "Nilai '$value' di luar rentang aman kunci ini — ditolak, tidak ada yang diubah",
+                )
+            }
+            val tracked = TrackedKey(key.namespace, key.key)
+            val display = when (key) {
+                FeatureLogic.COMFORT_SCREEN_OFF ->
+                    "Batas waktu layar ${FeatureLogic.screenOffLabel(value)}"
+                FeatureLogic.COMFORT_STAY_ON ->
+                    "Tetap menyala saat dicas ${if (value == "0") "Mati" else "Aktif"}"
+                else -> "${key.label} ${if (value == "1") "Aktif" else "Mati"}"
+            }
+            writeSettingVerified(context, tracked, value, display)
+        }
+    }
+
+    // ---------- Urungkan (dipakai ChangeJournal) ----------
+
+    /** Tulis kembali satu kunci setting ke nilai sebelum aksi jurnal. */
+    fun undoSetting(
+        context: Context,
+        namespace: String,
+        key: String,
+        before: String?,
+        displayName: String,
+    ): TweakResult {
+        // Kunci DNS: urutan host sebelum mode dijaga pemanggil
+        // kelompok (anak diurungkan terbalik: mode dulu baru host —
+        // mode strict sesaat menunjuk host baru yang sah, aman).
+        if (namespace == "global" && key == "private_dns_mode" && before == "hostname") {
+            val host = readSettingRaw("global", "private_dns_specifier")
+            if (host == null || !isValidDnsHostname(host)) {
+                return TweakResult(
+                    displayName, false,
+                    "Mode Hostname tidak dikembalikan karena hostname saat ini " +
+                        "tidak ada/tidak sah — internet bisa tampak mati. " +
+                        "Atur hostname dulu di seksi Jaringan.",
+                )
+            }
+        }
+        return restoreSetting(context, namespace, key, before, displayName)
+    }
+
+    fun undoLowPower(context: Context, before: String?): TweakResult =
+        restoreLowPower(context, before)
+
+    fun undoNetpolicyGlobal(context: Context, before: String?): TweakResult =
+        restoreNetpolicy(context, before)
+
+    fun undoWmDensity(context: Context, before: String?): TweakResult =
+        restoreWmDensity(context, before)
+
+    fun undoWmSize(context: Context, before: String?): TweakResult =
+        restoreWmSize(context, before)
+
+    // ---------- Terapkan ulang sesudah restart (v1.0.0) ----------
+
+    /**
+     * Terapkan ulang preset terakhir + semua profil tersimpan sesudah
+     * HP restart dan Shizuku hidup lagi. Hanya atas ketukan user
+     * (tidak pernah diam-diam), snapshot asal tidak ditimpa
+     * (snapshot-once), hasil per butir. Pengaturan sistem sebenarnya
+     * tersimpan melewati restart; ini memastikan keadaan sesuai
+     * catatan terakhir aplikasi, bukan mengklaim semuanya hilang.
+     */
+    suspend fun reapplyAfterBoot(context: Context): List<TweakResult> =
+        ShizukuCtl.serialized {
+            val results = mutableListOf<TweakResult>()
+            val presetKey = OptStore.getLastPresetKey(context)
+            val preset = Preset.entries.firstOrNull { it.name == presetKey }
+            if (preset != null) {
+                results += applyPreset(context, preset)
+            } else {
+                results += TweakResult(
+                    "Preset terakhir", true,
+                    "Belum ada preset tercatat untuk diterapkan ulang",
+                    info = true,
+                )
+            }
+            val profiles = OptStore.getAllAppProfiles(context)
+            if (profiles.isNotEmpty()) {
+                results += AppManager.applyAllProfiles(context)
+            } else {
+                results += TweakResult(
+                    "Profil aplikasi", true,
+                    "Belum ada profil aplikasi tersimpan",
+                    info = true,
+                )
+            }
+            OptStore.setBootPending(context, false)
+            OptStore.addLog(
+                context,
+                "Terapkan ulang sesudah restart: " +
+                    "${results.count { it.success && !it.info }}/" +
+                    "${results.count { !it.info }} butir berhasil",
+            )
+            results
+        }
 }

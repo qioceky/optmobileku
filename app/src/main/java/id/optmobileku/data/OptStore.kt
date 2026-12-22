@@ -630,14 +630,14 @@ object OptStore {
     private const val PROFILES_FILE = "app_profiles.json"
     private const val PROFILE_SNAP_FILE = "app_profile_snapshots.json"
 
-    private sealed class JsonLoad {
+    internal sealed class JsonLoad {
         object Missing : JsonLoad()
         data class Ok(val json: JSONObject) : JsonLoad()
         object Corrupt : JsonLoad()
     }
 
     @Synchronized
-    private fun loadJsonFile(context: Context, name: String): JsonLoad {
+    internal fun loadJsonFile(context: Context, name: String): JsonLoad {
         val main = File(context.filesDir, name)
         val bak = File(context.filesDir, "$name.bak")
         if (!main.exists()) {
@@ -675,7 +675,7 @@ object OptStore {
     }
 
     @Synchronized
-    private fun writeJsonAtomic(
+    internal fun writeJsonAtomic(
         context: Context,
         name: String,
         json: JSONObject,
@@ -848,6 +848,10 @@ object OptStore {
         val snapshot: JSONObject,
         val profiles: JSONObject,
         val profileSnapshots: JSONObject,
+        /** Jurnal perubahan (format cadangan v2). */
+        val journal: JSONObject,
+        /** Keadaan asal pembatasan per aplikasi (format cadangan v2). */
+        val appRestrictions: JSONObject,
     )
 
     /**
@@ -876,11 +880,21 @@ object OptStore {
             JsonLoad.Corrupt -> return null to
                 "Data keadaan asal profil profil rusak/terkarantina — ekspor dibatalkan."
         }
+        val journal = JournalStore.rawForExport(context)
+            ?: return null to
+                "Jurnal perubahan rusak/terkarantina — ekspor dibatalkan agar " +
+                "cadangan tidak kehilangan riwayat urungkan diam-diam."
+        val restrictions = RestrictionStore.rawForExport(context)
+            ?: return null to
+                "Data keadaan asal pembatasan per aplikasi rusak/terkarantina — " +
+                "ekspor dibatalkan."
         // Salinan dalam: pemanggil boleh menyaring tanpa mengubah cache load.
         return LocalBackupData(
             JSONObject(snapshot.toString()),
             JSONObject(profiles.toString()),
             JSONObject(trio.toString()),
+            journal,
+            restrictions,
         ) to null
     }
 
@@ -929,6 +943,8 @@ object OptStore {
         snapshot: JSONObject,
         profiles: JSONObject,
         profileSnapshots: JSONObject,
+        journal: JSONObject? = null,
+        appRestrictions: JSONObject? = null,
     ): String? {
         // Pagar terakhir di lapisan penyimpanan, walau envelope sudah
         // memvalidasi: bentuk snapshot harus string/null per entri.
@@ -947,6 +963,13 @@ object OptStore {
             snapshotBakFile(context),
             File(context.filesDir, "$PROFILES_FILE.bak"),
             File(context.filesDir, "$PROFILE_SNAP_FILE.bak"),
+            // Jurnal + pembatasan ikut transaksi yang sama. Impor
+            // format lama (v1) tidak memuat keduanya: berkas lokal
+            // dipertahankan, bukan dikosongkan diam-diam.
+            File(context.filesDir, "journal.json"),
+            File(context.filesDir, "journal.json.bak"),
+            File(context.filesDir, "app_restrictions.json"),
+            File(context.filesDir, "app_restrictions.json.bak"),
         )
         val before = files.map { readRawOrNull(it) }
         fun rollback(): Boolean =
@@ -963,7 +986,10 @@ object OptStore {
 
         val ok = writeJsonAtomic(context, PROFILES_FILE, profiles) &&
             writeJsonAtomic(context, PROFILE_SNAP_FILE, profileSnapshots) &&
-            writeSnapshotAtomic(context, snapshot)
+            writeSnapshotAtomic(context, snapshot) &&
+            (journal == null || writeJsonAtomic(context, "journal.json", journal)) &&
+            (appRestrictions == null ||
+                writeJsonAtomic(context, "app_restrictions.json", appRestrictions))
         if (!ok) return failImport()
         // Snapshot hasil impor sah: blokir korup lama tidak berlaku
         // lagi. Penghapusan blokir/pemberitahuan DIVERIFIKASI sebagai
@@ -981,13 +1007,22 @@ object OptStore {
         ) && writeRawAtomic(
             context, File(context.filesDir, "$PROFILE_SNAP_FILE.bak"),
             profileSnapshots.toString(),
-        )
+        ) && (journal == null || writeRawAtomic(
+            context, File(context.filesDir, "journal.json.bak"), journal.toString(),
+        )) && (appRestrictions == null || writeRawAtomic(
+            context, File(context.filesDir, "app_restrictions.json.bak"),
+            appRestrictions.toString(),
+        ))
         if (!bakOk) return failImport()
         addLog(
             context,
             "Impor cadangan berkas: ${snapshot.length()} entri snapshot, " +
-                "${profiles.length()} profil, ${profileSnapshots.length()} keadaan asal profil " +
-                "(data saja, pengaturan tidak langsung diterapkan)",
+                "${profiles.length()} profil, ${profileSnapshots.length()} keadaan asal profil" +
+                (journal?.let {
+                    ", ${it.optJSONArray("entries")?.length() ?: 0} entri jurnal"
+                } ?: " (jurnal lokal dipertahankan, berkas format lama)") +
+                (appRestrictions?.let { ", ${it.length()} pembatasan per aplikasi" } ?: "") +
+                " (data saja, pengaturan tidak langsung diterapkan)",
         )
         return null
     }
@@ -1022,6 +1057,77 @@ object OptStore {
     fun getPreset(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_PRESET, "Belum ada") ?: "Belum ada"
+
+    // ---------- Preset terakhir + pengingat restart (v1.0.0) ----------
+
+    private const val KEY_PRESET_KEY = "preset_terakhir_key"
+    private const val KEY_BOOT_REMINDER = "pengingat_restart"
+    private const val KEY_BOOT_PENDING = "restart_menunggu"
+    private const val KEY_LAST_BOOT_COUNT = "boot_count_terakhir"
+
+    /** Kunci preset terakhir yang diterapkan (HEMAT/SEIMBANG/PERFORMA). */
+    fun getLastPresetKey(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_PRESET_KEY, null)
+
+    fun setLastPresetKey(context: Context, key: String?) {
+        runCatching {
+            val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            if (key == null) edit.remove(KEY_PRESET_KEY) else edit.putString(KEY_PRESET_KEY, key)
+            edit.commit()
+        }
+    }
+
+    /**
+     * Saklar pengingat sesudah restart (Info). Bawaan menyala untuk
+     * kartu tawaran di dalam aplikasi; notifikasi hanya muncul bila
+     * izin notifikasi diberikan dan ada preset/profil untuk
+     * diterapkan ulang — satu notifikasi kepentingan rendah per
+     * restart, tidak agresif. Mematikan saklar mematikan keduanya.
+     */
+    fun isBootReminderEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_BOOT_REMINDER, true)
+
+    fun setBootReminderEnabled(context: Context, enabled: Boolean) {
+        runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_BOOT_REMINDER, enabled).commit()
+        }
+        if (!enabled) setBootPending(context, false)
+    }
+
+    /** True bila HP baru restart dan tawaran terapkan ulang belum ditutup. */
+    fun isBootPending(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_BOOT_PENDING, false)
+
+    fun setBootPending(context: Context, pending: Boolean) {
+        runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_BOOT_PENDING, pending).commit()
+        }
+    }
+
+    /**
+     * Deteksi restart dari BOOT_COUNT sistem (tanpa izin): bila
+     * hitungan boot naik sejak aplikasi terakhir dibuka, HP baru
+     * restart — walau penerima BOOT_COMPLETED diblokir autostart
+     * OEM. Mengembalikan true tepat pada pembukaan pertama sesudah
+     * restart. BOOT_COUNT tidak terbaca = false (tidak menebak).
+     */
+    fun detectBootSinceLastOpen(context: Context): Boolean {
+        val bootCount = runCatching {
+            android.provider.Settings.Global.getInt(
+                context.contentResolver,
+                android.provider.Settings.Global.BOOT_COUNT,
+            )
+        }.getOrNull() ?: return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val last = prefs.getInt(KEY_LAST_BOOT_COUNT, -1)
+        runCatching { prefs.edit().putInt(KEY_LAST_BOOT_COUNT, bootCount).commit() }
+        return last >= 0 && bootCount > last
+    }
 
     fun setPreset(context: Context, name: String) {
         // commit(): label preset adalah keadaan yang dibaca tile; jangan

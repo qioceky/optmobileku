@@ -76,12 +76,29 @@ object AppManager {
         val usageAccessGranted: Boolean,
     )
 
+    /** Satu izin privasi aplikasi: keadaan terberi saat ini. */
+    data class PrivacyState(
+        val permission: String,
+        val label: String,
+        val granted: Boolean,
+        /** True bila izin ini dicabut lewat Opt Mobileku (bisa diberikan lagi dari sini). */
+        val revokedByUs: Boolean,
+    )
+
     data class AppDetailState(
         val bucketLabel: String?,
         val dozeWhitelisted: Boolean?,
         val backgroundIgnored: Boolean?,
         val installedForUser0: Boolean?,
         val suspended: Boolean?,
+        /** Mode AppOps WAKE_LOCK terbaca (allow/ignore/default/...), null = tidak diketahui. */
+        val wakeLockMode: String? = null,
+        /** Masuk daftar hitam data latar netpolicy; null = probe tidak menjawab. */
+        val netpolicyRestricted: Boolean? = null,
+        /** Game Mode resmi terbaca; null = tidak diketahui/tidak didukung. */
+        val gameMode: String? = null,
+        /** Izin privasi terberi + yang dicabut dari sini. */
+        val privacyPermissions: List<PrivacyState> = emptyList(),
     )
 
     // Package inti yang hardcoded dilindungi (di luar peran dinamis).
@@ -767,66 +784,190 @@ object AppManager {
         else -> "Kode $code"
     }
 
-    suspend fun loadDetail(pkg: String): AppDetailState = withContext(Dispatchers.IO) {
-        if (!isValidPackage(pkg)) {
-            return@withContext AppDetailState(null, null, null, null, null)
-        }
-        val bucket = shellArgv("am", "get-standby-bucket", "--user", "0", pkg)?.takeIf { it.ok }
+    // ---------- Pembaca status ringan (detail, jurnal, probe) ----------
+
+    private fun readBucketCode(pkg: String): Int? =
+        shellArgv("am", "get-standby-bucket", "--user", "0", pkg)?.takeIf { it.ok }
             ?.output?.trim()?.lines()?.firstOrNull()?.trim()?.toIntOrNull()
-        val dozeResult = shellArgv("dumpsys", "deviceidle", "whitelist")?.takeIf { it.ok }
-        val dozeFound = dozeResult?.output
-            ?.lines()?.map { it.trim().removePrefix("system-excidle,").removePrefix("user,") }
-            ?.any { it == pkg || it.endsWith(",$pkg") || it == "user,$pkg" }
+
+    private fun readDozeWhitelisted(pkg: String): Boolean? {
+        val result = shellArgv("dumpsys", "deviceidle", "whitelist")?.takeIf { it.ok }
+            ?: return null
+        val found = result.output
+            .lines().map { it.trim().removePrefix("system-excidle,").removePrefix("user,") }
+            .any { it == pkg || it.endsWith(",$pkg") || it == "user,$pkg" }
         // Output terpotong + tidak ketemu = tidak diketahui, bukan "tidak".
-        val doze = if (dozeFound == false && dozeResult?.truncated == true) null else dozeFound
-        fun appopIgnored(op: String): Boolean? {
-            val out = shellArgv("cmd", "appops", "get", "--user", "0", pkg, op)?.takeIf { it.ok }?.output
-                ?: return null
-            if (out.contains("No operations", ignoreCase = true)) return false
-            return out.contains("ignore", ignoreCase = true)
-        }
+        return if (!found && result.truncated) null else found
+    }
+
+    private fun readAppOpMode(pkg: String, op: String): String? {
+        val out = shellArgv("cmd", "appops", "get", "--user", "0", pkg, op)
+            ?.takeIf { it.ok }?.output ?: return null
+        return FeatureLogic.parseAppOpMode(out, op)
+    }
+
+    private fun readBackgroundIgnored(pkg: String): Boolean? {
         // Dua op yang ditulis aksi Batasi Background harus dua-duanya
         // terbaca; satu saja gagal baca = status tidak diketahui.
-        val bgAny = appopIgnored("RUN_ANY_IN_BACKGROUND")
-        val bgRun = appopIgnored("RUN_IN_BACKGROUND")
-        val bgIgnored = if (bgAny == null || bgRun == null) null else (bgAny || bgRun)
-        val installed0 = shellArgv("cmd", "package", "list", "packages", "--user", "0", pkg)?.takeIf { it.ok }?.output
+        val any = readAppOpMode(pkg, "RUN_ANY_IN_BACKGROUND") ?: return null
+        val run = readAppOpMode(pkg, "RUN_IN_BACKGROUND") ?: return null
+        return any == "ignore" || run == "ignore"
+    }
+
+    private fun readInstalledForUser0(pkg: String): Boolean? =
+        shellArgv("cmd", "package", "list", "packages", "--user", "0", pkg)
+            ?.takeIf { it.ok }?.output
             ?.lines()?.any { it.trim() == "package:$pkg" }
+
+    private fun readSuspended(pkg: String): Boolean? {
         // Status suspend tidak punya query list yang stabil antar OEM;
         // cek lewat dumpsys package, HANYA di blok "User 0:" — blok user
         // lain (profil kerja/kloning) tidak boleh menentukan status ini.
         // Blok tidak ditemukan / output terpotong = tidak diketahui.
-        val dumpResult = shellArgv("dumpsys", "package", pkg)?.takeIf { it.ok }
-        val suspended = dumpResult?.output?.let { out ->
-            val startIdx = out.indexOf("User 0:")
-            if (startIdx < 0) {
-                null
+        val dump = shellArgv("dumpsys", "package", pkg)?.takeIf { it.ok } ?: return null
+        val out = dump.output
+        val startIdx = out.indexOf("User 0:")
+        if (startIdx < 0) return null
+        val rest = out.substring(startIdx)
+        val nextUser = Regex("\n\\s*User \\d+:").find(rest, 1)?.range?.first
+        val block = if (nextUser != null) rest.substring(0, nextUser) else rest
+        return when {
+            block.contains("suspended=true") -> true
+            block.contains("suspended=false") -> false
+            else -> null
+        }
+    }
+
+    private fun uidOf(context: Context, pkg: String): Int? =
+        appInfoOrNull(context, pkg)?.uid?.takeIf { it >= 10_000 }
+
+    /**
+     * Probe daftar hitam data latar netpolicy. Null = perintah tidak
+     * dikenal/format tidak terbaca di HP ini (fitur digerbang mati,
+     * bukan tampil tapi bohong). Jalur utama subperintah list;
+     * cadangan baris blacklist dumpsys netpolicy.
+     */
+    fun readNetpolicyBlacklist(): Set<Int>? {
+        val listed = shellArgv("cmd", "netpolicy", "list", "restrict-background-blacklist")
+        if (listed != null && listed.ok && !listed.truncated) {
+            FeatureLogic.parseNetpolicyBlacklist(listed.output)?.let { return it }
+        }
+        val dump = shellArgv("dumpsys", "netpolicy")?.takeIf { it.ok && !it.truncated }
+            ?: return null
+        return FeatureLogic.parseNetpolicyBlacklist(dump.output)
+    }
+
+    private fun readNetpolicyRestricted(context: Context, pkg: String): Boolean? {
+        val uid = uidOf(context, pkg) ?: return null
+        val blacklist = readNetpolicyBlacklist() ?: return null
+        return uid in blacklist
+    }
+
+    /** Probe Game Mode resmi; null = tidak menjawab/tidak dikenal. */
+    private fun readGameMode(pkg: String): String? {
+        if (Build.VERSION.SDK_INT < 31) return null
+        val r = shellArgv("cmd", "game", "list-modes", "--user", "0", pkg)
+            ?.takeIf { it.ok } ?: return null
+        return FeatureLogic.parseGameMode(r.output, pkg)
+    }
+
+    /** Izin privasi terberi + yang dicabut dari sini, dari PackageManager. */
+    private fun readPrivacyPermissions(
+        context: Context,
+        pkg: String,
+    ): List<PrivacyState> {
+        val info = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    pkg,
+                    PackageManager.PackageInfoFlags.of(
+                        PackageManager.GET_PERMISSIONS.toLong() or
+                            PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong(),
+                    ),
+                )
             } else {
-                val rest = out.substring(startIdx)
-                val nextUser = Regex("\\n\\s*User \\d+:").find(rest, 1)?.range?.first
-                val block = if (nextUser != null) rest.substring(0, nextUser) else rest
-                when {
-                    block.contains("suspended=true") -> true
-                    block.contains("suspended=false") -> false
-                    dumpResult.truncated -> null
-                    else -> null
-                }
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(
+                    pkg,
+                    PackageManager.GET_PERMISSIONS or
+                        PackageManager.MATCH_UNINSTALLED_PACKAGES,
+                )
+            }
+        }.getOrNull() ?: return emptyList()
+        val requested = info.requestedPermissions ?: return emptyList()
+        val flags = info.requestedPermissionsFlags
+        val original = id.optmobileku.data.RestrictionStore.get(context, pkg)
+        val out = mutableListOf<PrivacyState>()
+        requested.forEachIndexed { i, perm ->
+            val label = FeatureLogic.privacyPermissionLabel(perm) ?: return@forEachIndexed
+            val granted = flags != null && i < flags.size &&
+                (flags[i] and PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
+            val revokedByUs = !granted && original?.permissions?.get(perm) == true
+            if (granted || revokedByUs) {
+                out += PrivacyState(perm, label, granted, revokedByUs)
             }
         }
-        AppDetailState(
-            bucketLabel = bucket?.let { bucketLabelFromCode(it) },
-            dozeWhitelisted = doze,
-            backgroundIgnored = bgIgnored,
-            installedForUser0 = installed0,
-            suspended = suspended,
-        )
+        return out
     }
+
+    private fun isPermissionGranted(context: Context, pkg: String, perm: String): Boolean? {
+        val states = readPrivacyPermissions(context, pkg)
+        return states.firstOrNull { it.permission == perm }?.granted
+            ?: run {
+                // Tidak tampil = tidak terberi (atau tidak diminta aplikasi).
+                val requested = runCatching {
+                    context.packageManager.getPackageInfo(
+                        pkg, PackageManager.GET_PERMISSIONS,
+                    ).requestedPermissions?.contains(perm)
+                }.getOrNull() ?: return null
+                if (requested) false else null
+            }
+    }
+
+    suspend fun loadDetail(context: Context, pkg: String): AppDetailState =
+        withContext(Dispatchers.IO) {
+            if (!isValidPackage(pkg)) {
+                return@withContext AppDetailState(null, null, null, null, null)
+            }
+            AppDetailState(
+                bucketLabel = readBucketCode(pkg)?.let { bucketLabelFromCode(it) },
+                dozeWhitelisted = readDozeWhitelisted(pkg),
+                backgroundIgnored = readBackgroundIgnored(pkg),
+                installedForUser0 = readInstalledForUser0(pkg),
+                suspended = readSuspended(pkg),
+                wakeLockMode = readAppOpMode(pkg, "WAKE_LOCK"),
+                netpolicyRestricted = readNetpolicyRestricted(context, pkg),
+                gameMode = readGameMode(pkg),
+                privacyPermissions = readPrivacyPermissions(context, pkg),
+            )
+        }
 
     // ---------- Aksi per aplikasi ----------
 
     private fun result(context: Context, name: String, ok: Boolean, detail: String): TweakResult {
         OptStore.addLog(context, "$name ${if (ok) "✓" else "GAGAL"} — $detail")
         return TweakResult(name, ok, detail)
+    }
+
+    /** Tier risiko untuk entri jurnal (konfirmasi ketik saat urungkan). */
+    private fun journalTier(context: Context, pkg: String): String =
+        riskTierOf(context, pkg).first.name
+
+    /** Catat jurnal aksi aplikasi yang berhasil terverifikasi. */
+    private fun journalApp(
+        context: Context,
+        kind: String,
+        label: String,
+        pkg: String,
+        before: String?,
+        beforeKnown: Boolean,
+        after: String?,
+        extra: String? = null,
+    ) {
+        ChangeJournal.record(
+            context, kind, label, pkg, before, beforeKnown, after,
+            tier = journalTier(context, pkg), extra = extra,
+        )
     }
 
     suspend fun setStandbyBucket(
@@ -856,12 +997,19 @@ object AppManager {
                 recoveryDirection = bucket in setOf("active", "working_set", "frequent"),
                 confirmedHighRisk = confirmedHighRisk,
             )?.let { return@withContext it }
+            val beforeBucket = readBucketCode(pkg)
             val r = shellArgv("am", "set-standby-bucket", "--user", "0", pkg, bucket)
                 ?: return@withContext result(context, name, false, "Shizuku belum siap")
             val back = shellArgv("am", "get-standby-bucket", "--user", "0", pkg)?.output?.trim()?.lines()?.firstOrNull()?.trim()
             val backCode = back?.toIntOrNull()
             val ok = r.ok && backCode != null &&
                 bucketLabelFromCode(backCode).startsWith(bucketLabel.substringBefore(" ("))
+            if (ok) {
+                journalApp(
+                    context, FeatureLogic.JournalKind.APP_BUCKET, name, pkg,
+                    beforeBucket?.toString(), beforeBucket != null, backCode.toString(),
+                )
+            }
             result(
                 context, name, ok,
                 if (ok) "Terverifikasi: ${bucketLabelFromCode(backCode!!)} (sistem bisa menggeser batasan latar lagi menurut statistik pemakaian)"
@@ -882,10 +1030,17 @@ object AppManager {
                 context, pkg, name, recoveryDirection = add,
                 confirmedHighRisk = confirmedHighRisk,
             )?.let { return@withContext it }
+            val beforeDoze = readDozeWhitelisted(pkg)
             val r = shellArgv("dumpsys", "deviceidle", "whitelist", (if (add) "+" else "-") + pkg)
                 ?: return@withContext result(context, name, false, "Shizuku belum siap")
-            val detail = loadDetail(pkg)
+            val detail = loadDetail(context, pkg)
             val ok = r.ok && detail.dozeWhitelisted == add
+            if (ok) {
+                journalApp(
+                    context, FeatureLogic.JournalKind.APP_DOZE, name, pkg,
+                    beforeDoze?.toString(), beforeDoze != null, add.toString(),
+                )
+            }
             result(
                 context, name, ok,
                 if (ok) "Terverifikasi ✓" else "Terverifikasi: pengecualianDoze=${detail.dozeWhitelisted} — sebagian entri sistem memang tidak bisa dicabut",
@@ -905,12 +1060,19 @@ object AppManager {
                 context, pkg, name, recoveryDirection = !ignore,
                 confirmedHighRisk = confirmedHighRisk,
             )?.let { return@withContext it }
+            val beforeBg = readBackgroundIgnored(pkg)
             val mode = if (ignore) "ignore" else "allow"
             val r1 = shellArgv("cmd", "appops", "set", "--user", "0", pkg, "RUN_ANY_IN_BACKGROUND", mode)
                 ?: return@withContext result(context, name, false, "Shizuku belum siap")
             val r2 = shellArgv("cmd", "appops", "set", "--user", "0", pkg, "RUN_IN_BACKGROUND", mode)
-            val detail = loadDetail(pkg)
+            val detail = loadDetail(context, pkg)
             val ok = r1.ok && r2?.ok == true && detail.backgroundIgnored == ignore
+            if (ok) {
+                journalApp(
+                    context, FeatureLogic.JournalKind.APP_BACKGROUND, name, pkg,
+                    beforeBg?.toString(), beforeBg != null, ignore.toString(),
+                )
+            }
             result(context, name, ok, if (ok) "Terverifikasi ✓" else "Hasil verifikasi tidak cocok (appops=${detail.backgroundIgnored})")
         } }
 
@@ -949,10 +1111,17 @@ object AppManager {
                 context, pkg, name, recoveryDirection = !suspend,
                 confirmedHighRisk = confirmedHighRisk,
             )?.let { return@withContext it }
+            val beforeSuspended = readSuspended(pkg)
             val r = shellArgv("pm", if (suspend) "suspend" else "unsuspend", "--user", "0", pkg)
                 ?: return@withContext result(context, name, false, "Shizuku belum siap")
-            val detail = loadDetail(pkg)
+            val detail = loadDetail(context, pkg)
             val ok = r.ok && detail.suspended == suspend
+            if (ok) {
+                journalApp(
+                    context, FeatureLogic.JournalKind.APP_SUSPEND, name, pkg,
+                    beforeSuspended?.toString(), beforeSuspended != null, suspend.toString(),
+                )
+            }
             result(context, name, ok, if (ok) "Terverifikasi ✓" else "Perintah jalan (exit ${r.exitCode}), verifikasi beku=${detail.suspended}")
         } }
 
@@ -969,10 +1138,17 @@ object AppManager {
                 context, pkg, name, recoveryDirection = enable,
                 confirmedHighRisk = confirmedHighRisk,
             )?.let { return@withContext it }
+            val beforeEnabled = isEnabledNow(context, pkg, appInfoOrNull(context, pkg))
             val r = (if (enable) shellArgv("pm", "enable", "--user", "0", pkg) else shellArgv("pm", "disable-user", "--user", "0", pkg))
                 ?: return@withContext result(context, name, false, "Shizuku belum siap")
             val nowEnabled = isEnabledNow(context, pkg, appInfoOrNull(context, pkg))
             val ok = r.ok && nowEnabled == enable
+            if (ok) {
+                journalApp(
+                    context, FeatureLogic.JournalKind.APP_ENABLED, name, pkg,
+                    beforeEnabled.toString(), true, enable.toString(),
+                )
+            }
             result(context, name, ok, if (ok) "Terverifikasi ✓" else "Terverifikasi: enabled=$nowEnabled (exit ${r.exitCode})")
         } }
 
@@ -1001,10 +1177,17 @@ object AppManager {
                     "dipulihkan dari APK sistem yang masih ada. Copot lewat Pengaturan Android bila memang mau.",
             )
         }
+        val beforeInstalled = readInstalledForUser0(pkg)
         val r = shellArgv("pm", "uninstall", "-k", "--user", "0", pkg)
             ?: return@withContext result(context, name, false, "Shizuku belum siap")
-        val detail = loadDetail(pkg)
+        val detail = loadDetail(context, pkg)
         val ok = r.ok && detail.installedForUser0 == false
+        if (ok) {
+            journalApp(
+                context, FeatureLogic.JournalKind.APP_INSTALLED, name, pkg,
+                beforeInstalled?.toString(), beforeInstalled != null, "false",
+            )
+        }
         result(
             context, name, ok,
             if (ok) "Terverifikasi: tercopot dari profil utama ✓ — APK sistem tetap ada, data dipertahankan (-k), bisa dipulihkan dari daftar Tercopot"
@@ -1036,12 +1219,19 @@ object AppManager {
                     "yang tercopot (APK-nya tidak ada di sistem) — pasang ulang dari sumber aslinya.",
             )
         }
+        val beforeInstalled = readInstalledForUser0(pkg)
         val r = shellArgv("cmd", "package", "install-existing", "--user", "0", pkg)
             ?: return result(context, name, false, "Shizuku belum siap")
         val installed = shellArgv("cmd", "package", "list", "packages", "--user", "0", pkg)
             ?.takeIf { it.ok }?.output
             ?.lines()?.any { it.trim() == "package:$pkg" }
         val ok = installed == true
+        if (ok) {
+            journalApp(
+                context, FeatureLogic.JournalKind.APP_INSTALLED, name, pkg,
+                beforeInstalled?.toString(), beforeInstalled != null, "true",
+            )
+        }
         return result(
             context, name, ok,
             if (ok) "Terverifikasi: terpasang lagi di profil utama ✓"
@@ -1071,6 +1261,7 @@ object AppManager {
                 )
             }
             val out = mutableListOf<TweakResult>()
+            ChangeJournal.group(context, "Pulihkan massal tercopot (${targets.size} aplikasi)") {
             for (pkg in targets) {
                 if (!ShizukuCtl.isReady()) {
                     out += TweakResult(
@@ -1085,6 +1276,7 @@ object AppManager {
                         "Gagal tak terduga — tidak terverifikasi; rincian teknis ada di Log",
                     )
                 }
+            }
             }
             OptStore.addLog(
                 context,
@@ -1189,7 +1381,7 @@ object AppManager {
         if (OptStore.profileSnapshotCorrupt(context)) return false
         val bucketCode = shellArgv("am", "get-standby-bucket", "--user", "0", pkg)?.takeIf { it.ok }
             ?.output?.trim()?.lines()?.firstOrNull()?.trim()?.toIntOrNull()
-        val detail = loadDetail(pkg)
+        val detail = loadDetail(context, pkg)
         if (bucketCode == null || detail.dozeWhitelisted == null ||
             detail.backgroundIgnored == null
         ) {
@@ -1239,9 +1431,12 @@ object AppManager {
                     ),
                 )
             }
-            val results = applyProfileBundle(
-                context, pkg, profile, confirmedHighRisk,
-            ).toMutableList()
+            val results = ChangeJournal.group(
+                context,
+                "Profil ${if (profile == PROFILE_GAME) "Game" else "Tidur"} $pkg",
+            ) {
+                applyProfileBundle(context, pkg, profile, confirmedHighRisk)
+            }.toMutableList()
             // Butir info (dilewati karena versi Android) = profil tidak
             // utuh; penanda tidak disimpan seolah penuh.
             if (results.all { it.success && !it.info }) {
@@ -1291,6 +1486,7 @@ object AppManager {
                 return@withContext results
             }
             val (bucketCode, doze, bg) = snap
+            ChangeJournal.group(context, "Lepas profil $pkg") {
             if (bucketCode != null) {
                 val nl = bucketNameLabel(bucketCode)
                 if (nl != null) results += setStandbyBucket(context, pkg, nl.first, nl.second, confirmedHighRisk = true)
@@ -1316,6 +1512,7 @@ object AppManager {
                     context, "Pulihkan data latar $pkg", false,
                     "Keadaan asal tidak tercatat di snapshot lama — tidak bisa dipulihkan otomatis",
                 )
+            }
             }
             if (results.all { it.success }) {
                 if (OptStore.setAppProfile(context, pkg, null)) {
@@ -1360,7 +1557,10 @@ object AppManager {
                 )
                 continue
             }
-            val rs = applyProfileBundle(context, pkg, profile)
+            val rs = ChangeJournal.group(
+                context,
+                "Profil ${if (profile == PROFILE_GAME) "Game" else "Tidur"} $pkg",
+            ) { applyProfileBundle(context, pkg, profile) }
             val okCount = rs.count { it.success && !it.info }
             out += TweakResult(
                 "Profil $profile $pkg", okCount == rs.size,
@@ -1370,4 +1570,736 @@ object AppManager {
         OptStore.addLog(context, "Terapkan ulang semua profil: ${out.count { it.success }}/${out.size} aplikasi penuh")
         out
     } }
+
+    // ================= v1.0.0 — Pembatasan per aplikasi =================
+    // Data latar per aplikasi (netpolicy), AppOps WAKE_LOCK, Game
+    // Mode resmi, izin privasi, cache per aplikasi, batch multi-pilih.
+    // Semua pengubah mencatat keadaan asal sekali (RestrictionStore)
+    // sebelum disentuh, terverifikasi baca-balik, masuk jurnal
+    // urungkan, dan ikut Pulihkan Semua. Probe dulu: perintah yang
+    // tidak dikenal HP ini = fitur dinyatakan tidak tersedia, bukan
+    // tampil tapi bohong. Daftar lindung + tier + cakupan profil
+    // utama sama persis dengan aksi lama (guardProtected).
+
+    // ---------- Inti tanpa pagar (pemanggil memegang pagar) ----------
+
+    private fun setNetpolicyCore(
+        context: Context,
+        pkg: String,
+        restricted: Boolean,
+        name: String,
+    ): TweakResult {
+        val uid = uidOf(context, pkg)
+            ?: return result(context, name, false, "UID aplikasi tidak terbaca — tidak ada yang diubah")
+        val before = readNetpolicyBlacklist()
+            ?: return result(
+                context, name, false,
+                "Daftar hitam data latar tidak terbaca di HP ini (probe netpolicy " +
+                    "tidak menjawab) — fitur tidak tersedia di HP ini, tidak ada yang diubah",
+            )
+        if ((uid in before) == restricted) {
+            return result(
+                context, name, true,
+                if (restricted) "Sudah dibatasi sebelumnya ✓ (terbaca di daftar hitam)"
+                else "Sudah tidak dibatasi ✓ (tidak ada di daftar hitam)",
+            )
+        }
+        val r = shellArgv(
+            "cmd", "netpolicy",
+            if (restricted) "add" else "remove",
+            "restrict-background-blacklist", uid.toString(),
+        ) ?: return result(context, name, false, "Shizuku belum siap")
+        val after = readNetpolicyBlacklist()
+        val ok = r.ok && after != null && (uid in after) == restricted
+        val sharedNote = runCatching {
+            context.packageManager.getPackageInfo(pkg, 0).sharedUserId
+        }.getOrNull()?.let {
+            " Catatan: aplikasi berbagi UID ($it), batasan ini mengenai semua aplikasi se-UID."
+        } ?: ""
+        return result(
+            context, name, ok,
+            if (ok) {
+                (if (restricted) {
+                    "Terverifikasi: masuk daftar hitam data latar ✓ — batasan berlaku " +
+                        "saat Penghemat Data global aktif (Optimasi > Jaringan); " +
+                        "notifikasi aplikasi ini bisa tertunda saat itu"
+                } else {
+                    "Terverifikasi: keluar dari daftar hitam data latar ✓"
+                }) + sharedNote
+            } else {
+                "Terverifikasi: daftar hitam ${after?.let { if (uid in it) "memuat" else "tidak memuat" } ?: "tidak terbaca"} " +
+                    "UID ini (exit ${r.exitCode}) — belum terverifikasi"
+            },
+        )
+    }
+
+    private fun setWakeLockCore(
+        context: Context,
+        pkg: String,
+        mode: String,
+        name: String,
+    ): TweakResult {
+        val r = shellArgv("cmd", "appops", "set", "--user", "0", pkg, "WAKE_LOCK", mode)
+            ?: return result(context, name, false, "Shizuku belum siap")
+        val back = readAppOpMode(pkg, "WAKE_LOCK")
+        val ok = r.ok && back == mode
+        return result(
+            context, name, ok,
+            if (ok) {
+                "Terverifikasi: WAKE_LOCK ${FeatureLogic.appOpModeLabel(back)} ✓" +
+                    if (mode == "ignore") {
+                        " — aplikasi tidak bisa menahan HP tetap bangun; " +
+                            "notifikasi/pesan bisa tertunda sampai HP bangun sendiri"
+                    } else {
+                        ""
+                    }
+            } else {
+                "Terverifikasi: WAKE_LOCK=${FeatureLogic.appOpModeLabel(back)} " +
+                    "(exit ${r.exitCode}) — sebagian aplikasi mengatur ulang AppOps saat diperbarui"
+            },
+        )
+    }
+
+    private fun setGameModeCore(
+        context: Context,
+        pkg: String,
+        mode: String,
+        name: String,
+    ): TweakResult {
+        val r = shellArgv("cmd", "game", "mode", "--user", "0", mode, pkg)
+            ?: return result(context, name, false, "Shizuku belum siap")
+        val back = readGameMode(pkg)
+        val ok = r.ok && back == mode
+        return result(
+            context, name, ok,
+            if (ok) {
+                "Terverifikasi: Game Mode ${FeatureLogic.gameModeLabel(back)} ✓ — " +
+                    "hanya game yang dikenali sistem dan menghormati Game Mode " +
+                    "yang terpengaruh; tidak ada klaim kenaikan performa"
+            } else {
+                "Terverifikasi: Game Mode=${FeatureLogic.gameModeLabel(back)} " +
+                    "(exit ${r.exitCode}) — sistem/OEM mungkin mengabaikan mode ini " +
+                    "untuk aplikasi ini"
+            },
+        )
+    }
+
+    private fun setPermissionCore(
+        context: Context,
+        pkg: String,
+        permission: String,
+        granted: Boolean,
+        name: String,
+    ): TweakResult {
+        val r = shellArgv(
+            "pm", if (granted) "grant" else "revoke",
+            "--user", "0", pkg, permission,
+        ) ?: return result(context, name, false, "Shizuku belum siap")
+        val back = isPermissionGranted(context, pkg, permission)
+        val ok = back == granted
+        return result(
+            context, name, ok,
+            if (ok) {
+                if (granted) {
+                    "Terverifikasi: izin diberikan lagi ✓"
+                } else {
+                    "Terverifikasi: izin dicabut ✓ — aplikasi bisa mogok atau " +
+                        "meminta izin ini lagi saat dibuka, itu normal"
+                }
+            } else {
+                "Terverifikasi: izin ${if (back == true) "masih terberi" else "tidak terberi"} " +
+                    "(exit ${r.exitCode}) — sebagian izin aplikasi sistem memang " +
+                    "tidak bisa dicabut dari shell"
+            },
+        )
+    }
+
+    // ---------- Data latar per aplikasi (netpolicy) ----------
+
+    suspend fun setNetpolicyRestricted(
+        context: Context,
+        pkg: String,
+        restricted: Boolean,
+        confirmedHighRisk: Boolean = false,
+    ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
+        val name = "Data latar per aplikasi $pkg → ${if (restricted) "dibatasi" else "diizinkan"}"
+        if (!isValidPackage(pkg)) {
+            return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+        }
+        guardProtected(
+            context, pkg, name, recoveryDirection = !restricted,
+            confirmedHighRisk = confirmedHighRisk,
+        )?.let { return@withContext it }
+        val before = readNetpolicyRestricted(context, pkg)
+            ?: return@withContext result(
+                context, name, false,
+                "Dibatalkan: daftar hitam data latar tidak terbaca di HP ini " +
+                    "(probe netpolicy tidak menjawab), jadi keadaan asal tidak " +
+                    "bisa dicatat — fitur tidak tersedia di HP ini",
+            )
+        if (!id.optmobileku.data.RestrictionStore.recordNetpolicyOnce(context, pkg, before)) {
+            return@withContext result(
+                context, name, false,
+                "Dibatalkan: keadaan asal gagal dicatat terverifikasi — tidak ada yang diubah",
+            )
+        }
+        val outcome = setNetpolicyCore(context, pkg, restricted, name)
+        if (outcome.success) {
+            journalApp(
+                context, FeatureLogic.JournalKind.APP_NETPOLICY, name, pkg,
+                before.toString(), true, restricted.toString(),
+            )
+        }
+        outcome
+    } }
+
+    // ---------- AppOps WAKE_LOCK ----------
+
+    /**
+     * Atur WAKE_LOCK satu aplikasi (berdiri sendiri, TIDAK dibundel
+     * diam-diam ke Mode Tidur). Mode "ignore" = aplikasi tidak bisa
+     * menahan HP bangun. Konfirmasi dua langkah ada di UI.
+     */
+    suspend fun setWakeLockMode(
+        context: Context,
+        pkg: String,
+        mode: String,
+        confirmedHighRisk: Boolean = false,
+    ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
+        val name = "WAKE_LOCK $pkg → ${FeatureLogic.appOpModeLabel(mode)}"
+        if (!isValidPackage(pkg) || mode !in setOf("allow", "ignore", "default")) {
+            return@withContext result(context, name, false, "Nama paket/mode tidak sah, aksi ditolak.")
+        }
+        guardProtected(
+            context, pkg, name, recoveryDirection = mode != "ignore",
+            confirmedHighRisk = confirmedHighRisk,
+        )?.let { return@withContext it }
+        val before = readAppOpMode(pkg, "WAKE_LOCK")
+            ?: return@withContext result(
+                context, name, false,
+                "Dibatalkan: mode WAKE_LOCK saat ini tidak terbaca, jadi keadaan " +
+                    "asal tidak bisa dicatat — tidak ada yang diubah",
+            )
+        if (!id.optmobileku.data.RestrictionStore.recordWakeLockOnce(context, pkg, before)) {
+            return@withContext result(
+                context, name, false,
+                "Dibatalkan: keadaan asal gagal dicatat terverifikasi — tidak ada yang diubah",
+            )
+        }
+        val outcome = setWakeLockCore(context, pkg, mode, name)
+        if (outcome.success) {
+            journalApp(
+                context, FeatureLogic.JournalKind.APP_WAKELOCK, name, pkg,
+                before, true, mode,
+            )
+        }
+        outcome
+    } }
+
+    // ---------- Game Mode resmi (Android 12+, eksperimental) ----------
+
+    suspend fun setGameMode(
+        context: Context,
+        pkg: String,
+        mode: String,
+        confirmedHighRisk: Boolean = false,
+    ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
+        val name = "Game Mode $pkg → ${FeatureLogic.gameModeLabel(mode)}"
+        if (!isValidPackage(pkg) || mode !in FeatureLogic.GAME_MODES) {
+            return@withContext result(context, name, false, "Nama paket/mode tidak sah, aksi ditolak.")
+        }
+        if (Build.VERSION.SDK_INT < 31) {
+            return@withContext Optimizer.unsupportedResult(
+                name, "Game Mode resmi", 31,
+            ).also { OptStore.addLog(context, "$name DILEWATI: ${it.detail}") }
+        }
+        guardProtected(
+            context, pkg, name, recoveryDirection = mode != "battery",
+            confirmedHighRisk = confirmedHighRisk,
+        )?.let { return@withContext it }
+        val before = readGameMode(pkg)
+            ?: return@withContext result(
+                context, name, false,
+                "Dibatalkan: perintah Game Mode (cmd game) tidak menjawab untuk " +
+                    "aplikasi ini di HP ini — fitur eksperimental ini tidak " +
+                    "tersedia di sini, tidak ada yang diubah",
+            )
+        if (!id.optmobileku.data.RestrictionStore.recordGameModeOnce(context, pkg, before)) {
+            return@withContext result(
+                context, name, false,
+                "Dibatalkan: keadaan asal gagal dicatat terverifikasi — tidak ada yang diubah",
+            )
+        }
+        val outcome = setGameModeCore(context, pkg, mode, name)
+        if (outcome.success) {
+            journalApp(
+                context, FeatureLogic.JournalKind.APP_GAME_MODE, name, pkg,
+                before, true, mode,
+            )
+        }
+        outcome
+    } }
+
+    // ---------- Izin privasi ----------
+
+    /** True bila izin ini runtime (dangerous), bukan signature/sistem. */
+    private fun isRuntimePermission(context: Context, permission: String): Boolean =
+        runCatching {
+            val info = context.packageManager.getPermissionInfo(permission, 0)
+            @Suppress("DEPRECATION")
+            (info.protectionLevel and
+                android.content.pm.PermissionInfo.PROTECTION_MASK_BASE) ==
+                android.content.pm.PermissionInfo.PROTECTION_DANGEROUS
+        }.getOrDefault(false)
+
+    suspend fun revokePrivacyPermission(
+        context: Context,
+        pkg: String,
+        permission: String,
+        confirmedHighRisk: Boolean = false,
+    ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
+        val label = FeatureLogic.privacyPermissionLabel(permission)
+        val name = "Cabut izin ${label ?: permission} $pkg"
+        if (!isValidPackage(pkg) || label == null) {
+            return@withContext result(
+                context, name, false,
+                "Izin ini di luar cakupan privasi yang ditawarkan — ditolak.",
+            )
+        }
+        if (!isRuntimePermission(context, permission)) {
+            return@withContext result(
+                context, name, false,
+                "Izin ini bukan izin runtime di HP ini (signature/sistem) — tidak disentuh.",
+            )
+        }
+        guardProtected(
+            context, pkg, name, recoveryDirection = false,
+            confirmedHighRisk = confirmedHighRisk,
+        )?.let { return@withContext it }
+        val before = isPermissionGranted(context, pkg, permission)
+            ?: return@withContext result(
+                context, name, false,
+                "Dibatalkan: keadaan izin saat ini tidak terbaca — tidak ada yang diubah",
+            )
+        if (!before) {
+            return@withContext result(
+                context, name, false,
+                "Izin ini sedang tidak terberi ke aplikasi — tidak ada yang dicabut.",
+            )
+        }
+        if (!id.optmobileku.data.RestrictionStore.recordPermissionOnce(
+                context, pkg, permission, granted = true,
+            )
+        ) {
+            return@withContext result(
+                context, name, false,
+                "Dibatalkan: keadaan asal gagal dicatat terverifikasi — tidak ada yang diubah",
+            )
+        }
+        val outcome = setPermissionCore(context, pkg, permission, false, name)
+        if (outcome.success) {
+            journalApp(
+                context, FeatureLogic.JournalKind.APP_PERMISSION, name, pkg,
+                "true", true, "false", extra = permission,
+            )
+        }
+        outcome
+    } }
+
+    /**
+     * Berikan lagi izin yang dulu dicabut lewat sini. Izin yang tidak
+     * pernah dicabut dari aplikasi ini tidak diberikan dari sini —
+     * itu keputusan user di Pengaturan Android.
+     */
+    suspend fun grantPrivacyPermission(
+        context: Context,
+        pkg: String,
+        permission: String,
+    ): TweakResult = ShizukuCtl.serialized { withContext(Dispatchers.IO) {
+        val label = FeatureLogic.privacyPermissionLabel(permission)
+        val name = "Berikan lagi izin ${label ?: permission} $pkg"
+        if (!isValidPackage(pkg) || label == null) {
+            return@withContext result(context, name, false, "Nama paket/izin tidak sah, aksi ditolak.")
+        }
+        val original = id.optmobileku.data.RestrictionStore.get(context, pkg)
+        if (original?.permissions?.get(permission) != true) {
+            return@withContext result(
+                context, name, false,
+                "Izin ini tidak tercatat pernah dicabut lewat Opt Mobileku — " +
+                    "berikan lewat Pengaturan Android bila memang mau.",
+            )
+        }
+        val outcome = setPermissionCore(context, pkg, permission, true, name)
+        if (outcome.success) {
+            journalApp(
+                context, FeatureLogic.JournalKind.APP_PERMISSION, name, pkg,
+                "false", true, "true", extra = permission,
+            )
+        }
+        outcome
+    } }
+
+    // ---------- Cache per aplikasi ----------
+
+    @Volatile
+    private var cacheOnlyProbe: Boolean? = null
+
+    /**
+     * Probe dukungan `pm clear --cache-only` dari teks bantuan pm.
+     * Android lama hanya punya clear data penuh yang destruktif dan
+     * TIDAK PERNAH dipakai sebagai pengganti diam-diam.
+     */
+    fun supportsCacheOnly(): Boolean {
+        cacheOnlyProbe?.let { return it }
+        val help = shellArgv("pm", "help")?.takeIf { it.ok }?.output.orEmpty()
+        val supported = FeatureLogic.pmSupportsCacheOnly(help)
+        cacheOnlyProbe = supported
+        return supported
+    }
+
+    suspend fun clearAppCache(context: Context, pkg: String): TweakResult =
+        ShizukuCtl.serialized { withContext(Dispatchers.IO) {
+            val name = "Bersihkan cache $pkg"
+            if (!isValidPackage(pkg)) {
+                return@withContext result(context, name, false, "Nama paket tidak sah, aksi ditolak.")
+            }
+            if (!supportsCacheOnly()) {
+                return@withContext TweakResult(
+                    name, true,
+                    "Dilewati: HP ini (Android ${Build.VERSION.RELEASE}) tidak " +
+                        "mendukung pm clear --cache-only, jadi cache per aplikasi " +
+                        "tidak bisa dibersihkan tanpa menghapus data — dan data " +
+                        "tidak akan dihapus diam-diam. Pakai Pangkas Cache semua " +
+                        "aplikasi di tab Optimasi, atau Pengaturan > Aplikasi.",
+                    info = true,
+                ).also { OptStore.addLog(context, "$name DILEWATI: --cache-only tidak didukung") }
+            }
+            val sizeBefore = loadAppSize(context, pkg)
+            val r = shellArgv("pm", "clear", "--cache-only", "--user", "0", pkg)
+                ?: return@withContext result(context, name, false, "Shizuku belum siap")
+            val ok = r.ok && r.output.contains("Success", ignoreCase = true)
+            if (!ok) {
+                return@withContext result(
+                    context, name, false,
+                    "Gagal (exit ${r.exitCode}): ${r.output.trim().take(120)} — " +
+                        "data aplikasi tidak disentuh",
+                )
+            }
+            val sizeAfter = loadAppSize(context, pkg)
+            val sizeNote = when {
+                sizeBefore.cacheBytes != null && sizeAfter.cacheBytes != null ->
+                    " Cache ${formatBytesId(sizeBefore.cacheBytes)} → " +
+                        "${formatBytesId(sizeAfter.cacheBytes)}."
+                else ->
+                    " Ukuran cache sebelum/sesudah tidak diketahui (butuh Akses penggunaan)."
+            }
+            ChangeJournal.record(
+                context, FeatureLogic.JournalKind.CACHE_CLEAR, name, pkg,
+                null, false, null, undoable = false,
+            )
+            result(
+                context, name, true,
+                "Cache dibersihkan ✓ — hanya cache, data/login tidak disentuh " +
+                    "dan cache yang hilang tidak bisa dipulihkan.$sizeNote",
+            )
+        } }
+
+    private fun formatBytesId(bytes: Long): String = when {
+        bytes >= 1_073_741_824L -> String.format(java.util.Locale.US, "%.1f GB", bytes / 1_073_741_824.0)
+        bytes >= 1_048_576L -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1_048_576.0)
+        bytes >= 1024L -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+        else -> "$bytes B"
+    }
+
+    // ---------- Batch multi-pilih ----------
+
+    /** Kandidat batch segar dari keadaan perangkat sekarang. */
+    private fun batchCandidate(context: Context, pkg: String): FeatureLogic.BatchCandidate? {
+        val info = appInfoOrNull(context, pkg) ?: return null
+        val (tier, _) = riskTierOf(context, pkg)
+        return FeatureLogic.BatchCandidate(
+            pkg = pkg,
+            label = runCatching {
+                info.loadLabel(context.packageManager)?.toString()
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: pkg,
+            tier = tier.name,
+            isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+            installedForUser0 = (info.flags and ApplicationInfo.FLAG_INSTALLED) != 0,
+            protectedReason = protectedReason(context, pkg),
+        )
+    }
+
+    /**
+     * Eksekusi batch dari pratinjau yang sudah dikonfirmasi user.
+     * Rencana dihitung ULANG di inti dari keadaan segar (label UI
+     * tidak dipercaya): Terkunci/terlindungi ditolak per aplikasi,
+     * tier Tinggi tanpa konfirmasi ketik ditolak, hasil per aplikasi
+     * apa adanya, satu entri jurnal berkelompok untuk seluruh batch.
+     */
+    suspend fun executeBatch(
+        context: Context,
+        action: FeatureLogic.BatchAction,
+        pkgs: List<String>,
+        confirmedHighRisk: Boolean = false,
+    ): List<TweakResult> = ShizukuCtl.serialized {
+        withContext(Dispatchers.IO) {
+            val candidates = pkgs.distinct().mapNotNull { batchCandidate(context, it) }
+            val missing = pkgs.distinct().filter { pkg -> candidates.none { it.pkg == pkg } }
+            val plan = FeatureLogic.planBatch(candidates, action)
+            val results = mutableListOf<TweakResult>()
+            missing.forEach { pkg ->
+                results += TweakResult(
+                    "${action.label} $pkg", false,
+                    "Aplikasi tidak ditemukan lagi — dilewati",
+                )
+            }
+            plan.rejected.forEach { rejection ->
+                results += TweakResult(
+                    "${action.label} ${rejection.candidate.label}", false,
+                    "Ditolak: ${rejection.reason}",
+                )
+            }
+            if (plan.needsTypedConfirm && !confirmedHighRisk) {
+                plan.executable.forEach { c ->
+                    results += TweakResult(
+                        "${action.label} ${c.label}", false,
+                        "Batch memuat aplikasi risiko tinggi dan konfirmasi ketik " +
+                            "RISIKO belum diberikan — tidak ada yang dijalankan",
+                    )
+                }
+                return@withContext results
+            }
+            ChangeJournal.group(
+                context,
+                "Batch ${action.label} (${plan.executable.size} aplikasi)",
+            ) {
+                for (candidate in plan.executable) {
+                    if (!ShizukuCtl.isReady()) {
+                        results += TweakResult(
+                            "${action.label} ${candidate.label}", false,
+                            "Tidak dijalankan — Shizuku belum siap/terputus di tengah batch",
+                        )
+                        continue
+                    }
+                    val outcome = runCatching {
+                        when (action) {
+                            FeatureLogic.BatchAction.BEKUKAN ->
+                                setSuspended(context, candidate.pkg, true, confirmedHighRisk)
+                            FeatureLogic.BatchAction.BATASI_DATA_LATAR ->
+                                setBackgroundIgnored(context, candidate.pkg, true, confirmedHighRisk)
+                            FeatureLogic.BatchAction.COPOT ->
+                                uninstallUser0(context, candidate.pkg, confirmedHighRisk)
+                        }
+                    }.getOrElse {
+                        TweakResult(
+                            "${action.label} ${candidate.label}", false,
+                            "Gagal tak terduga — tidak terverifikasi; rincian ada di Log",
+                        )
+                    }
+                    results += outcome
+                }
+            }
+            OptStore.addLog(
+                context,
+                "Batch ${action.label}: ${results.count { it.success }}/${results.size} berhasil " +
+                    "(${plan.rejected.size} ditolak pagar tier/lindung)",
+            )
+            results
+        }
+    }
+
+    // ---------- Pulihkan pembatasan (Pulihkan Semua) ----------
+
+    /**
+     * Kembalikan pembatasan satu aplikasi ke keadaan asal tercatat.
+     * Dipakai Pulihkan Semua; jurnal ditekan pemanggil. Aplikasi yang
+     * sudah tidak terpasang dilewati info; yang kini terlindungi dan
+     * arah pulihnya membatasi lagi dilewati gagal jujur per knob.
+     */
+    fun restoreRestrictions(
+        context: Context,
+        pkg: String,
+        original: id.optmobileku.data.RestrictionStore.Original,
+    ): TweakResult {
+        val name = "Pulihkan pembatasan $pkg"
+        if (!isValidPackage(pkg)) {
+            return TweakResult(name, false, "Nama paket tidak sah — dilewati")
+        }
+        if (appInfoOrNull(context, pkg) == null) {
+            return TweakResult(
+                name, true,
+                "Dilewati: aplikasi sudah tidak ada di HP ini",
+                info = true,
+            )
+        }
+        val protectedNow = protectedReason(context, pkg)
+        val parts = mutableListOf<TweakResult>()
+        fun guardRestricting(restricting: Boolean, knob: String): Boolean {
+            if (restricting && protectedNow != null) {
+                parts += TweakResult(
+                    "$knob $pkg", false,
+                    "Dilewati: aplikasi kini dilindungi ($protectedNow) dan " +
+                        "memulihkan keadaan asal berarti membatasinya lagi",
+                )
+                return false
+            }
+            return true
+        }
+        original.netpolicyRestricted?.let { target ->
+            if (guardRestricting(target, "Data latar per aplikasi")) {
+                parts += setNetpolicyCore(
+                    context, pkg, target, "Pulihkan data latar per aplikasi $pkg",
+                )
+            }
+        }
+        original.wakeLockMode?.let { target ->
+            if (guardRestricting(target == "ignore", "WAKE_LOCK")) {
+                parts += setWakeLockCore(
+                    context, pkg, target, "Pulihkan WAKE_LOCK $pkg",
+                )
+            }
+        }
+        original.gameMode?.let { target ->
+            if (target == "unsupported" || target == "custom") {
+                parts += TweakResult(
+                    "Pulihkan Game Mode $pkg", true,
+                    "Dilewati: mode asal ${FeatureLogic.gameModeLabel(target)} " +
+                        "tidak bisa diatur kembali lewat cmd game",
+                    info = true,
+                )
+            } else if (Build.VERSION.SDK_INT < 31) {
+                parts += Optimizer.unsupportedResult(
+                    "Pulihkan Game Mode $pkg", "Game Mode resmi", 31,
+                )
+            } else if (guardRestricting(target == "battery", "Game Mode")) {
+                parts += setGameModeCore(
+                    context, pkg, target, "Pulihkan Game Mode $pkg",
+                )
+            }
+        }
+        for ((permission, granted) in original.permissions) {
+            val label = FeatureLogic.privacyPermissionLabel(permission) ?: permission
+            if (guardRestricting(!granted, "Izin $label")) {
+                parts += setPermissionCore(
+                    context, pkg, permission, granted,
+                    "Pulihkan izin $label $pkg",
+                )
+            }
+        }
+        if (parts.isEmpty()) {
+            return TweakResult(name, true, "Tidak ada pembatasan tercatat", info = true)
+        }
+        val failed = parts.filter { !it.success && !it.info }
+        return TweakResult(
+            name,
+            failed.isEmpty(),
+            parts.joinToString("\n") { "• ${it.name}: ${it.detail}" },
+            info = parts.all { it.info },
+        )
+    }
+
+    // ---------- Urungkan daun jurnal aplikasi ----------
+
+    /** (terbaca, nilai sekarang) untuk pemeriksaan konflik jurnal. */
+    fun readJournalValue(
+        context: Context,
+        leaf: FeatureLogic.JournalEntry,
+    ): Pair<Boolean, String?> {
+        val pkg = leaf.target
+        if (!isValidPackage(pkg)) return false to null
+        return when (leaf.kind) {
+            FeatureLogic.JournalKind.APP_SUSPEND ->
+                readSuspended(pkg)?.let { true to it.toString() } ?: (false to null)
+            FeatureLogic.JournalKind.APP_ENABLED ->
+                true to isEnabledNow(context, pkg, appInfoOrNull(context, pkg)).toString()
+            FeatureLogic.JournalKind.APP_INSTALLED ->
+                readInstalledForUser0(pkg)?.let { true to it.toString() } ?: (false to null)
+            FeatureLogic.JournalKind.APP_BACKGROUND ->
+                readBackgroundIgnored(pkg)?.let { true to it.toString() } ?: (false to null)
+            FeatureLogic.JournalKind.APP_BUCKET ->
+                readBucketCode(pkg)?.let { true to it.toString() } ?: (false to null)
+            FeatureLogic.JournalKind.APP_DOZE ->
+                readDozeWhitelisted(pkg)?.let { true to it.toString() } ?: (false to null)
+            FeatureLogic.JournalKind.APP_WAKELOCK ->
+                readAppOpMode(pkg, "WAKE_LOCK")?.let { true to it } ?: (false to null)
+            FeatureLogic.JournalKind.APP_NETPOLICY ->
+                readNetpolicyRestricted(context, pkg)?.let { true to it.toString() }
+                    ?: (false to null)
+            FeatureLogic.JournalKind.APP_GAME_MODE ->
+                readGameMode(pkg)?.let { true to it } ?: (false to null)
+            FeatureLogic.JournalKind.APP_PERMISSION -> {
+                val perm = leaf.extra ?: return false to null
+                isPermissionGranted(context, pkg, perm)?.let { true to it.toString() }
+                    ?: (false to null)
+            }
+            else -> false to null
+        }
+    }
+
+    /** Jalankan urungkan satu daun jurnal aplikasi ke nilai before. */
+    suspend fun executeUndoLeaf(
+        context: Context,
+        leaf: FeatureLogic.JournalEntry,
+        confirmedHighRisk: Boolean,
+    ): TweakResult {
+        val pkg = leaf.target
+        val before = leaf.before
+        return when (leaf.kind) {
+            FeatureLogic.JournalKind.APP_SUSPEND ->
+                setSuspended(context, pkg, before == "true", confirmedHighRisk)
+            FeatureLogic.JournalKind.APP_ENABLED ->
+                setEnabled(context, pkg, before == "true", confirmedHighRisk)
+            FeatureLogic.JournalKind.APP_INSTALLED ->
+                if (before == "true") installExisting(context, pkg)
+                else uninstallUser0(context, pkg, confirmedHighRisk)
+            FeatureLogic.JournalKind.APP_BACKGROUND ->
+                setBackgroundIgnored(context, pkg, before == "true", confirmedHighRisk)
+            FeatureLogic.JournalKind.APP_BUCKET -> {
+                val code = before?.toIntOrNull()
+                val nl = code?.let { bucketNameLabel(it) }
+                if (nl == null) {
+                    TweakResult(
+                        "Urungkan ${leaf.label}", false,
+                        "Kode batasan latar asal ($before) tidak dikenal",
+                    )
+                } else {
+                    setStandbyBucket(context, pkg, nl.first, nl.second, confirmedHighRisk)
+                }
+            }
+            FeatureLogic.JournalKind.APP_DOZE ->
+                setDozeWhitelist(context, pkg, before == "true", confirmedHighRisk)
+            FeatureLogic.JournalKind.APP_WAKELOCK ->
+                if (before == null) {
+                    TweakResult("Urungkan ${leaf.label}", false, "Mode asal tidak tercatat")
+                } else {
+                    setWakeLockMode(context, pkg, before, confirmedHighRisk)
+                }
+            FeatureLogic.JournalKind.APP_NETPOLICY ->
+                setNetpolicyRestricted(context, pkg, before == "true", confirmedHighRisk)
+            FeatureLogic.JournalKind.APP_GAME_MODE ->
+                if (before == null || before !in FeatureLogic.GAME_MODES) {
+                    TweakResult(
+                        "Urungkan ${leaf.label}", false,
+                        "Mode asal ${FeatureLogic.gameModeLabel(before)} tidak bisa " +
+                            "diatur kembali lewat cmd game",
+                    )
+                } else {
+                    setGameMode(context, pkg, before, confirmedHighRisk)
+                }
+            FeatureLogic.JournalKind.APP_PERMISSION -> {
+                val perm = leaf.extra
+                if (perm == null) {
+                    TweakResult("Urungkan ${leaf.label}", false, "Nama izin tidak tercatat")
+                } else if (before == "true") {
+                    grantPrivacyPermission(context, pkg, perm)
+                } else {
+                    revokePrivacyPermission(context, pkg, perm, confirmedHighRisk)
+                }
+            }
+            else -> TweakResult(
+                "Urungkan ${leaf.label}", false,
+                "Jenis jurnal tidak dikenal: ${leaf.kind}",
+            )
+        }
+    }
 }
