@@ -751,7 +751,11 @@ fun AppsTab(
                         }
                     }
                 }
-                BoxWithConstraints(Modifier.fillMaxSize()) {
+                // weight(1f), bukan fillMaxSize: di Column bersaudara
+                // fillMaxSize mengambil tinggi penuh kolom sehingga
+                // viewport daftar melewati bawah layar dan item
+                // terakhir tidak terjangkau.
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     if (maxWidth >= 600.dp) {
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minSize = 320.dp),
@@ -980,7 +984,7 @@ fun AppsTab(
         }
         Spacer(Modifier.height(OptSpace.md))
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {

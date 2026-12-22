@@ -1095,9 +1095,13 @@ fun NeoDialog(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .focusRequester(dismissFocus),
+                            contentAlignment = Alignment.Center,
                         ) { dismissButton() }
                     }
-                    Box(Modifier.weight(1f).fillMaxHeight()) { confirmButton() }
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
+                    ) { confirmButton() }
                 }
             }
         }
@@ -1132,10 +1136,12 @@ fun NeoDialogButton(
         else -> p.ink
     }
     val interactionSource = remember { MutableInteractionSource() }
+    // Tanpa fillMaxHeight: di susunan bertumpuk (layar sempit/font
+    // besar) fillMaxHeight mengambil tinggi maks dialog dan tombol
+    // mengembang raksasa; tinggi cukup heightIn(min = 52dp).
     Box(
         modifier
             .fillMaxWidth()
-            .fillMaxHeight()
             .heightIn(min = 52.dp)
             .pressScale(interactionSource)
             .optFocusRing(interactionSource)
@@ -1248,7 +1254,10 @@ fun NeoChipScrollRow(
     content: @Composable () -> Unit,
 ) {
     val scrollState = rememberScrollState()
-    Box(modifier.fillMaxWidth()) {
+    // height(IntrinsicSize.Min) membatasi gradasi fillMaxHeight di
+    // bawah setinggi baris chip; tanpa itu gradasi mengambil tinggi
+    // maks induk dan baris mengembang setinggi area konten.
+    Box(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         Row(
             Modifier
                 .fillMaxWidth()

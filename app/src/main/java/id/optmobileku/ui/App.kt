@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -1147,10 +1148,14 @@ private fun PremiumNavBar(
                     .clearAndSetSemantics { }
             )
         }
+        // Tinggi TETAP, bukan heightIn(min): Row fillMaxSize di dalam
+        // kontainer wrap mengambil maxHeight penuh dari Column induk
+        // dan bar mengembang setinggi layar (bug lapangan v1.1.0).
+        val barHeight = if (fontScale >= 1.3f) 84.dp else 68.dp
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (fontScale >= 1.3f) 84.dp else 68.dp)
+                .height(barHeight)
                 .then(
                     if (p.hardShadow) {
                         Modifier
@@ -1193,7 +1198,8 @@ private fun PremiumNavBar(
             )
             Row(
                 Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .fillMaxHeight()
                     .padding(6.dp),
             ) {
                 primary.forEach { (tujuan, icon, activeIcon) ->
@@ -1251,7 +1257,7 @@ private fun NavCell(
     val fg = if (selected) p.navPillInk else p.navInactive
     Box(
         modifier
-            .fillMaxSize()
+            .fillMaxHeight()
             .clip(RoundedCornerShape(OptRadius.control))
             .semantics(mergeDescendants = true) {
                 this.contentDescription = contentDescription
