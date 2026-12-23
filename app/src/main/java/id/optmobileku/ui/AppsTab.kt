@@ -120,7 +120,7 @@ fun AppsTab(
 
     var apps by AppsSession.apps
     var query by AppsSession.query
-    var filter by AppsSession.filter // 0 semua, 1 pengguna, 2 sistem, 3 nonaktif, 4 tercopot, 5 umum dicopot
+    var filter by AppsSession.filter // 0 semua, 1 pengguna, 2 sistem, 3 nonaktif, 4 tercopot, 5 umum dicopot, 6 jarang dipakai
     var selected by AppsSession.selected
     // Package terpilih juga saveable: proses mati -> detail dibuka lagi.
     var selectedPkg by rememberSaveable { mutableStateOf<String?>(null) }
@@ -436,6 +436,17 @@ fun AppsTab(
                 ).forEachIndexed { i, label ->
                     NeoChip(label = label, selected = filter == i) { filter = i }
                 }
+                // Rekomendasi jarang dipakai: daftar tersendiri dari
+                // standby bucket, bukan filter daftar utama. Mode
+                // pilih banyak dimatikan agar tidak tercampur.
+                NeoChip(label = L10n.s(R.string.f2_chip), selected = filter == 6) {
+                    filter = 6
+                    batchMode = false
+                    batchSelected = emptySet()
+                }
+                // Sortir + pilih banyak hanya untuk daftar utama;
+                // urutan rekomendasi tetap (bucket, lalu ukuran).
+                if (filter != 6) {
                 NeoChip(label = L10n.s(R.string.apps_urut_nama_cb354b), selected = sortMode == 0) { sortMode = 0 }
                 NeoChip(label = L10n.s(R.string.apps_urut_ukuran_apk_cf8cfc), selected = sortMode == 1) { sortMode = 1 }
                 NeoChip(
@@ -445,8 +456,9 @@ fun AppsTab(
                     batchMode = !batchMode
                     if (!batchMode) batchSelected = emptySet()
                 }
+                }
             }
-            if (batchMode && !compactChrome) {
+            if (batchMode && filter != 6 && !compactChrome) {
                 Spacer(Modifier.height(OptSpace.sm))
                 NeoBanner(
                     L10n.s(R.string.apps_mode_pilih_banyak_ketuk_e9f8e1),
@@ -482,6 +494,24 @@ fun AppsTab(
                     )
                     Spacer(Modifier.height(OptSpace.md))
                 }
+            } else if (filter == 6) {
+                // Rekomendasi jarang dipakai menempati ruang daftar
+                // yang sama (weight), bukan kartu tambahan di atas
+                // daftar: chrome tidak menelan daftar.
+                RarelyUsedSection(
+                    apps = all,
+                    profiles = profiles,
+                    failedRoles = failedRoles,
+                    ready = ready,
+                    externalBusy = busy != null,
+                    query = query,
+                    onOpenApp = { select(it) },
+                    onAfterAction = {
+                        loadApps(forceRefresh = true)
+                        onAfterAction()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
             } else {
                 // Filter+sortir hanya dihitung ulang bila masukan berubah,
                 // bukan tiap recomposition (busy/results ikut berubah).

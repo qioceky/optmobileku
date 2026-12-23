@@ -786,6 +786,14 @@ object AppManager {
         shellArgv("am", "get-standby-bucket", "--user", "0", pkg)?.takeIf { it.ok }
             ?.output?.trim()?.lines()?.firstOrNull()?.trim()?.toIntOrNull()
 
+    /**
+     * Kode standby bucket satu aplikasi lewat pembaca yang sama
+     * dengan detail aplikasi; null = tidak terbaca (tidak diketahui,
+     * bukan jarang dipakai). Dipakai rekomendasi jarang dipakai.
+     */
+    fun readStandbyBucketCode(pkg: String): Int? =
+        if (isValidPackage(pkg)) readBucketCode(pkg) else null
+
     private fun readDozeWhitelisted(pkg: String): Boolean? {
         val result = shellArgv("dumpsys", "deviceidle", "whitelist")?.takeIf { it.ok }
             ?: return null
