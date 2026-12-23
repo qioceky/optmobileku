@@ -9,7 +9,7 @@ import org.json.JSONObject
 /**
  * Keadaan ASAL pembatasan per aplikasi (v1.0.0):
  * `app_restrictions.json` = {pkg: {netpolicy, wakelock, gameMode,
- * permissions:{izin: bool}}}.
+ * permissions:{izin: bool}, specialOps:{op: mode asal}}}.
  *
  * Setiap knob dicatat SEKALI sebelum pertama diubah dari aplikasi
  * ini (snapshot-once, sama seperti trio profil): inilah bahan
@@ -30,10 +30,16 @@ object RestrictionStore {
         val gameMode: String? = null,
         /** Izin -> terberi sebelum dicabut dari sini. */
         val permissions: Map<String, Boolean> = emptyMap(),
+        /**
+         * Izin khusus (AppOps) -> mode ASAL sebelum pertama diubah
+         * dari sini. "default" dibedakan dari "allow" eksplisit:
+         * Pulihkan Semua mengembalikan persis mode ini.
+         */
+        val specialOps: Map<String, String> = emptyMap(),
     ) {
         val isEmpty: Boolean
             get() = netpolicyRestricted == null && wakeLockMode == null &&
-                gameMode == null && permissions.isEmpty()
+                gameMode == null && permissions.isEmpty() && specialOps.isEmpty()
     }
 
     @Synchronized
@@ -62,6 +68,15 @@ object RestrictionStore {
                     (p.opt(perm) as? Boolean)?.let { perms[perm] = it }
                 }
             }
+            val specialOps = mutableMapOf<String, String>()
+            e.optJSONObject("specialOps")?.let { ops ->
+                for (op in ops.keys()) {
+                    val mode = ops.opt(op) as? String
+                    if (op in SPECIAL_OPS && mode in APPOP_MODES) {
+                        specialOps[op] = mode!!
+                    }
+                }
+            }
             out[pkg] = Original(
                 netpolicyRestricted = e.opt("netpolicy") as? Boolean,
                 wakeLockMode = (e.opt("wakelock") as? String)
@@ -69,6 +84,7 @@ object RestrictionStore {
                 gameMode = (e.opt("gameMode") as? String)
                     ?.takeIf { it in GAME_MODES },
                 permissions = perms,
+                specialOps = specialOps,
             )
         }
         return out
@@ -86,6 +102,11 @@ object RestrictionStore {
                 val p = JSONObject()
                 o.permissions.forEach { (perm, granted) -> p.put(perm, granted) }
                 e.put("permissions", p)
+            }
+            if (o.specialOps.isNotEmpty()) {
+                val ops = JSONObject()
+                o.specialOps.forEach { (op, mode) -> ops.put(op, mode) }
+                e.put("specialOps", ops)
             }
             root.put(pkg, e)
         }
@@ -147,6 +168,20 @@ object RestrictionStore {
         alreadyRecorded = { permission in it.permissions },
     )
 
+    fun recordSpecialOpOnce(
+        context: Context,
+        pkg: String,
+        op: String,
+        mode: String,
+    ): Boolean {
+        if (op !in SPECIAL_OPS || mode !in APPOP_MODES) return false
+        return recordOnce(
+            context, pkg,
+            update = { it.copy(specialOps = it.specialOps + (op to mode)) },
+            alreadyRecorded = { op in it.specialOps },
+        )
+    }
+
     /** JSON mentah untuk ekspor cadangan; null bila korup. */
     @Synchronized
     fun rawForExport(context: Context): JSONObject? =
@@ -157,6 +192,16 @@ object RestrictionStore {
         }
 
     private val WAKELOCK_MODES = setOf("allow", "ignore", "deny", "default", "foreground")
+    val APPOP_MODES = WAKELOCK_MODES
+
+    /** Izin khusus yang diaudit (v1.4.0); satu-satunya allowlist op. */
+    val SPECIAL_OPS = setOf(
+        "SYSTEM_ALERT_WINDOW",
+        "SCHEDULE_EXACT_ALARM",
+        "REQUEST_INSTALL_PACKAGES",
+        "USE_FULL_SCREEN_INTENT",
+        "READ_CLIPBOARD",
+    )
     private val GAME_MODES = setOf("standard", "performance", "battery", "custom", "unsupported")
 
     /**
@@ -188,7 +233,12 @@ object RestrictionStore {
                 continue
             }
             val unknown = e.keys().asSequence()
-                .filter { it !in setOf("netpolicy", "wakelock", "gameMode", "permissions") }
+                .filter {
+                    it !in setOf(
+                        "netpolicy", "wakelock", "gameMode", "permissions",
+                        "specialOps",
+                    )
+                }
                 .toList()
             if (unknown.isNotEmpty()) {
                 rejected += L10n.s(R.string.restrict_pembatasan_field_tak_dikenal_68e255, pkg, unknown.joinToString(", "))
@@ -223,11 +273,37 @@ object RestrictionStore {
                 }
             }
             if (permBad) continue
+            val specialOps = mutableMapOf<String, String>()
+            var specialBad = false
+            val specialRaw = e.opt("specialOps")
+            if (specialRaw != null && specialRaw !is JSONObject) {
+                rejected += L10n.s(
+                    R.string.restrict_pembatasan_field_tak_dikenal_68e255,
+                    pkg, "specialOps",
+                )
+                continue
+            }
+            (specialRaw as? JSONObject)?.let { ops ->
+                for (op in ops.keys()) {
+                    val mode = ops.opt(op)
+                    if (op !in SPECIAL_OPS || mode !is String || mode !in APPOP_MODES) {
+                        rejected += L10n.s(
+                            R.string.restrict_pembatasan_field_tak_dikenal_68e255,
+                            pkg, "specialOps/$op",
+                        )
+                        specialBad = true
+                    } else {
+                        specialOps[op] = mode
+                    }
+                }
+            }
+            if (specialBad) continue
             cleaned[pkg] = Original(
                 netpolicyRestricted = netpolicy as? Boolean,
                 wakeLockMode = wakelock as? String,
                 gameMode = gameMode as? String,
                 permissions = perms,
+                specialOps = specialOps,
             )
         }
         return toJson(cleaned) to rejected

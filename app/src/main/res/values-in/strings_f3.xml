@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="f3_title">Audit izin khusus</string>
+    <string name="f3_desc">Siapa memegang overlay, alarm persis, pasang aplikasi, layar-penuh, dan clipboard. Pencabutan menyimpan mode asal dulu.</string>
+    <string name="f3_loading">Meng-audit izin khusus…</string>
+    <string name="f3_load">Audit sekarang</string>
+    <string name="f3_reload">Audit ulang</string>
+    <string name="f3_not_ready">Shizuku belum siap, jadi mode tidak bisa dibaca. Tidak diketahui bukan berarti aman.</string>
+    <string name="f3_op_overlay">Tampil di atas aplikasi lain</string>
+    <string name="f3_op_overlay_desc">Jendela melayang di atas aplikasi lain.</string>
+    <string name="f3_op_overlay_warn">Bubble chat, alat melayang, dan overlay pengelola kata sandi bisa hilang.</string>
+    <string name="f3_op_alarm">Alarm persis</string>
+    <string name="f3_op_alarm_desc">Alarm dan pengingat pada waktu persis.</string>
+    <string name="f3_op_alarm_warn">Alarm dan pengingat kalender dari aplikasi ini bisa telat.</string>
+    <string name="f3_op_install">Pasang aplikasi lain</string>
+    <string name="f3_op_install_desc">Memasang berkas APK dari aplikasi ini.</string>
+    <string name="f3_op_install_warn">Aplikasi ini tidak bisa lagi memasang atau memperbarui aplikasi langsung.</string>
+    <string name="f3_op_fullscreen">Notifikasi layar-penuh</string>
+    <string name="f3_op_fullscreen_desc">Peringatan layar-penuh, misalnya panggilan masuk.</string>
+    <string name="f3_op_fullscreen_warn">Panggilan dan peringatan penting dari aplikasi ini bisa tidak lagi mengambil alih layar.</string>
+    <string name="f3_op_clipboard">Baca clipboard</string>
+    <string name="f3_op_clipboard_desc">Membaca teks tersalin di latar belakang.</string>
+    <string name="f3_op_clipboard_warn">Pembantu tempel dan pengelola clipboard dari aplikasi ini bisa berhenti bekerja.</string>
+    <string name="f3_status_holds">Diizinkan</string>
+    <string name="f3_status_default">Bawaan sistem</string>
+    <string name="f3_status_revoked">Dicabut</string>
+    <string name="f3_status_unknown">Tidak diketahui</string>
+    <string name="f3_candidates_count">%1$d aplikasi mendeklarasikan izin ini</string>
+    <string name="f3_unknown_count">%1$d tidak diketahui</string>
+    <string name="f3_no_candidates">Tidak ada aplikasi mendeklarasikan izin ini. Itu bukan bukti tidak ada yang memegangnya.</string>
+    <string name="f3_op_unknown">HP ini tidak melaporkan izin ini, jadi keadaannya tidak diketahui — bukan aman.</string>
+    <string name="f3_clipboard_note">Hanya aplikasi yang mendeklarasikan akses clipboard, atau tercatat di sini, yang tampil. Yang lain tidak terbukti aman.</string>
+    <string name="f3_default_note">Bawaan sistem mengikuti pemberian sistem; bisa aktif, bisa tidak.</string>
+    <string name="f3_revoke">Cabut</string>
+    <string name="f3_allow_again">Izinkan lagi</string>
+    <string name="f3_protected">Dilindungi</string>
+    <string name="f3_critical_role">%1$s — pencabutan diblokir</string>
+    <string name="f3_recorded_original">Mode asal: %1$s</string>
+    <string name="f3_confirm_revoke_title">Cabut %1$s?</string>
+    <string name="f3_confirm_allow_title">Izinkan %1$s lagi?</string>
+    <string name="f3_confirm_body">%1$s
+%2$s
+
+%3$s</string>
+    <string name="f3_confirm_original">Mode asal disimpan dulu. Pulihkan Semua mengembalikannya persis, termasuk bawaan sistem.</string>
+    <string name="f3_typed_risk">Ketik RISIKO untuk konfirmasi</string>
+    <string name="f3_notif_title">Pendengar notifikasi</string>
+    <string name="f3_notif_desc">Aktif sekarang. Baca-saja di sini; ubah lewat Pengaturan sistem.</string>
+    <string name="f3_access_title">Layanan aksesibilitas</string>
+    <string name="f3_access_desc">Aktif sekarang. Baca-saja di sini; ubah lewat Pengaturan sistem.</string>
+    <string name="f3_none_active">Tidak ada yang aktif.</string>
+    <string name="f3_open_settings">Pengaturan sistem</string>
+    <string name="f3_settings_failed">Pengaturan sistem tidak bisa dibuka.</string>
+    <string name="f3_name_revoke">%1$s: cabut %2$s</string>
+    <string name="f3_name_allow">%1$s: izinkan %2$s</string>
+    <string name="f3_restore_name">Pulihkan %1$s untuk %2$s</string>
+    <string name="f3_err_invalid">Nama paket atau mode tidak sah. Tidak ada yang diubah.</string>
+    <string name="f3_err_unknown_op">Izin khusus tidak dikenal. Tidak ada yang diubah.</string>
+    <string name="f3_err_read_before">Dibatalkan: mode saat ini tidak terbaca, jadi tidak ada jalan pulang yang aman.</string>
+    <string name="f3_err_record">Dibatalkan: mode asal gagal disimpan.</string>
+    <string name="f3_err_critical">%1$s adalah peran bawaan kritis. Pencabutan ditolak.</string>
+    <string name="f3_err_shizuku">Shizuku belum siap.</string>
+    <string name="f3_verified">Terverifikasi: %1$s kini %2$s.</string>
+    <string name="f3_failed">Tidak terverifikasi: %1$s terbaca %2$s (exit %3$d).</string>
+    <string name="f3_already">%1$s sudah %2$s. Tidak ada yang diubah.</string>
+    <string name="f3_role_clock">Jam bawaan</string>
+    <string name="f3_role_calendar">Kalender bawaan</string>
+    <string name="f3_role_dialer">Telepon bawaan</string>
+    <string name="f3_role_launcher">Launcher bawaan</string>
+</resources>

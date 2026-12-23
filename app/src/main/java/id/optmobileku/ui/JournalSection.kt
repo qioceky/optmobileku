@@ -119,6 +119,7 @@ fun JournalSection(
             FeatureLogic.JournalKind.APP_SUSPEND,
             FeatureLogic.JournalKind.APP_ENABLED,
             FeatureLogic.JournalKind.APP_PERMISSION,
+            FeatureLogic.JournalKind.APP_SPECIAL_OP,
             FeatureLogic.JournalKind.SETTING,
         )
         return entry.kind in destructive || entry.children.any { it.kind in destructive }

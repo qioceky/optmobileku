@@ -197,7 +197,7 @@ object AppManager {
 
     // Semua perintah internal argv (tanpa shell): nama package adalah
     // satu argumen utuh, tidak pernah ditafsirkan shell.
-    private fun shellArgv(vararg argv: String): ShizukuCtl.ShellResult? =
+    internal fun shellArgv(vararg argv: String): ShizukuCtl.ShellResult? =
         ShizukuCtl.execArgvBlocking(argv.toList(), ShizukuCtl.TIMEOUT_LONG_MS)
 
     private val PACKAGE_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
@@ -403,7 +403,7 @@ object AppManager {
     }
 
     /** Tier risiko satu package dihitung ulang di core (bukan label UI). */
-    private fun riskTierOf(context: Context, pkg: String): Pair<RiskTier, String?> {
+    internal fun riskTierOf(context: Context, pkg: String): Pair<RiskTier, String?> {
         protectedReason(context, pkg)?.let { return RiskTier.TERKUNCI to it }
         val info = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -448,7 +448,7 @@ object AppManager {
      * pulang; arah membatasi/menghapus yang ditolak di sini, di lapisan
      * inti — bukan hanya disembunyikan UI.
      */
-    private fun guardProtected(
+    internal fun guardProtected(
         context: Context,
         pkg: String,
         name: String,
@@ -804,7 +804,7 @@ object AppManager {
         return if (!found && result.truncated) null else found
     }
 
-    private fun readAppOpMode(pkg: String, op: String): String? {
+    internal fun readAppOpMode(pkg: String, op: String): String? {
         val out = shellArgv("cmd", "appops", "get", "--user", "0", pkg, op)
             ?.takeIf { it.ok }?.output ?: return null
         return FeatureLogic.parseAppOpMode(out, op)
@@ -948,7 +948,7 @@ object AppManager {
 
     // ---------- Aksi per aplikasi ----------
 
-    private fun result(context: Context, name: String, ok: Boolean, detail: String): TweakResult {
+    internal fun result(context: Context, name: String, ok: Boolean, detail: String): TweakResult {
         OptStore.addLog(context, L10n.s(R.string.log_result_line, name, if (ok) "✓" else L10n.s(R.string.log_failed_word), detail))
         return TweakResult(name, ok, detail)
     }
@@ -958,7 +958,7 @@ object AppManager {
         riskTierOf(context, pkg).first.name
 
     /** Catat jurnal aksi aplikasi yang berhasil terverifikasi. */
-    private fun journalApp(
+    internal fun journalApp(
         context: Context,
         kind: String,
         label: String,
@@ -2139,6 +2139,21 @@ object AppManager {
                 )
             }
         }
+        for ((op, target) in original.specialOps) {
+            val label = SpecialAccess.labelOf(op)
+            val critical = SpecialAccess.criticalReason(context, pkg)
+            if ((target == "ignore" || target == "deny") && critical != null) {
+                parts += TweakResult(
+                    L10n.s(R.string.f3_restore_name, label, pkg), false,
+                    L10n.s(R.string.f3_err_critical, critical),
+                )
+            } else if (guardRestricting(target == "ignore" || target == "deny", label)) {
+                parts += SpecialAccess.setModeCore(
+                    context, pkg, op, target,
+                    L10n.s(R.string.f3_restore_name, label, pkg),
+                )
+            }
+        }
         for ((permission, granted) in original.permissions) {
             val label = FeatureLogic.privacyPermissionLabel(permission) ?: permission
             if (guardRestricting(!granted, L10n.s(R.string.appmgr_izin_47bd57, label))) {
@@ -2189,6 +2204,14 @@ object AppManager {
                     ?: (false to null)
             FeatureLogic.JournalKind.APP_GAME_MODE ->
                 readGameMode(pkg)?.let { true to it } ?: (false to null)
+            FeatureLogic.JournalKind.APP_SPECIAL_OP -> {
+                val op = leaf.extra ?: return false to null
+                if (op !in id.optmobileku.data.RestrictionStore.SPECIAL_OPS) {
+                    false to null
+                } else {
+                    readAppOpMode(pkg, op)?.let { true to it } ?: (false to null)
+                }
+            }
             FeatureLogic.JournalKind.APP_PERMISSION -> {
                 val perm = leaf.extra ?: return false to null
                 isPermissionGranted(context, pkg, perm)?.let { true to it.toString() }
@@ -2247,6 +2270,17 @@ object AppManager {
                 } else {
                     setGameMode(context, pkg, before, confirmedHighRisk)
                 }
+            FeatureLogic.JournalKind.APP_SPECIAL_OP -> {
+                val op = leaf.extra
+                if (op == null || before == null) {
+                    TweakResult(
+                        L10n.s(R.string.appmgr_urungkan_163d47, leaf.label), false,
+                        L10n.s(R.string.f3_err_unknown_op),
+                    )
+                } else {
+                    SpecialAccess.setMode(context, pkg, op, before, confirmedHighRisk)
+                }
+            }
             FeatureLogic.JournalKind.APP_PERMISSION -> {
                 val perm = leaf.extra
                 if (perm == null) {
