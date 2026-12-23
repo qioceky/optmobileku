@@ -150,6 +150,7 @@ object FeatureLogic {
         const val APP_NETPOLICY = "app_netpolicy"
         const val APP_GAME_MODE = "app_game_mode"
         const val APP_PERMISSION = "app_permission"
+        const val APP_SPECIAL_OP = "app_special_op"
         const val CACHE_CLEAR = "cache_clear"
         const val TRIM_CACHES = "trim_caches"
 
@@ -157,7 +158,7 @@ object FeatureLogic {
             GROUP, SETTING, LOW_POWER, NETPOLICY_GLOBAL, WM_DENSITY, WM_SIZE,
             APP_SUSPEND, APP_ENABLED, APP_INSTALLED, APP_BACKGROUND,
             APP_BUCKET, APP_DOZE, APP_WAKELOCK, APP_NETPOLICY,
-            APP_GAME_MODE, APP_PERMISSION, CACHE_CLEAR, TRIM_CACHES,
+            APP_GAME_MODE, APP_PERMISSION, APP_SPECIAL_OP, CACHE_CLEAR, TRIM_CACHES,
         )
     }
 

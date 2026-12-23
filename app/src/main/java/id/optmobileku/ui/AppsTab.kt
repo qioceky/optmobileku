@@ -397,6 +397,14 @@ fun AppsTab(
                 }
                 Spacer(Modifier.height(OptSpace.md))
             }
+            // Audit izin khusus lintas-aplikasi (v1.4.0): akordeon
+            // tertutup bawaan, isi bergulir terbatas di dalamnya.
+            SpecialAccessSection(
+                ready = ready,
+                busy = busy != null,
+                onAction = { name, block -> doAction(name, block) },
+            )
+            Spacer(Modifier.height(OptSpace.md))
             if (!compactChrome && (busy != null || results.isNotEmpty())) {
                 ResultsCard(busy = busy, results = results)
             }

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="f3_title">Special access audit</string>
+    <string name="f3_desc">Who holds overlay, exact alarm, install, full-screen and clipboard access. Revoking saves the original mode first.</string>
+    <string name="f3_loading">Auditing special access…</string>
+    <string name="f3_load">Audit now</string>
+    <string name="f3_reload">Re-audit</string>
+    <string name="f3_not_ready">Shizuku is not ready, so modes cannot be read. Unknown does not mean safe.</string>
+    <string name="f3_op_overlay">Display over other apps</string>
+    <string name="f3_op_overlay_desc">Floating windows on top of other apps.</string>
+    <string name="f3_op_overlay_warn">Chat bubbles, floating tools and password-manager overlays may disappear.</string>
+    <string name="f3_op_alarm">Exact alarms</string>
+    <string name="f3_op_alarm_desc">Alarms and reminders at an exact time.</string>
+    <string name="f3_op_alarm_warn">Alarms and calendar reminders from this app may arrive late.</string>
+    <string name="f3_op_install">Install other apps</string>
+    <string name="f3_op_install_desc">Installing APK files from this app.</string>
+    <string name="f3_op_install_warn">This app will no longer be able to install or update apps directly.</string>
+    <string name="f3_op_fullscreen">Full-screen notifications</string>
+    <string name="f3_op_fullscreen_desc">Full-screen alerts, such as incoming calls.</string>
+    <string name="f3_op_fullscreen_warn">Calls and urgent alerts from this app may no longer take over the screen.</string>
+    <string name="f3_op_clipboard">Read clipboard</string>
+    <string name="f3_op_clipboard_desc">Reading copied text in the background.</string>
+    <string name="f3_op_clipboard_warn">Paste helpers and clipboard managers from this app may stop working.</string>
+    <string name="f3_status_holds">Allowed</string>
+    <string name="f3_status_default">System default</string>
+    <string name="f3_status_revoked">Revoked</string>
+    <string name="f3_status_unknown">Unknown</string>
+    <string name="f3_candidates_count">%1$d apps declare this access</string>
+    <string name="f3_unknown_count">%1$d unknown</string>
+    <string name="f3_no_candidates">No app declares this access. That is not proof no app holds it.</string>
+    <string name="f3_op_unknown">This device does not report this access, so its state is unknown — not safe.</string>
+    <string name="f3_clipboard_note">Only apps declaring clipboard access, or recorded here, are listed. Others are not proven safe.</string>
+    <string name="f3_default_note">System default follows the system grant; it may or may not be active.</string>
+    <string name="f3_revoke">Revoke</string>
+    <string name="f3_allow_again">Allow again</string>
+    <string name="f3_protected">Protected</string>
+    <string name="f3_critical_role">%1$s — revoking is blocked</string>
+    <string name="f3_recorded_original">Original mode: %1$s</string>
+    <string name="f3_confirm_revoke_title">Revoke %1$s?</string>
+    <string name="f3_confirm_allow_title">Allow %1$s again?</string>
+    <string name="f3_confirm_body">%1$s
+%2$s
+
+%3$s</string>
+    <string name="f3_confirm_original">The original mode is saved first. Restore All brings it back exactly, including system default.</string>
+    <string name="f3_typed_risk">Type RISIKO to confirm</string>
+    <string name="f3_notif_title">Notification listeners</string>
+    <string name="f3_notif_desc">Active now. Read-only here; change it in system Settings.</string>
+    <string name="f3_access_title">Accessibility services</string>
+    <string name="f3_access_desc">Active now. Read-only here; change it in system Settings.</string>
+    <string name="f3_none_active">None active.</string>
+    <string name="f3_open_settings">System Settings</string>
+    <string name="f3_settings_failed">System Settings could not be opened.</string>
+    <string name="f3_name_revoke">%1$s: revoke %2$s</string>
+    <string name="f3_name_allow">%1$s: allow %2$s</string>
+    <string name="f3_restore_name">Restore %1$s for %2$s</string>
+    <string name="f3_err_invalid">Invalid package or mode. Nothing was changed.</string>
+    <string name="f3_err_unknown_op">Unknown special access. Nothing was changed.</string>
+    <string name="f3_err_read_before">Cancelled: the current mode could not be read, so there is no safe way back.</string>
+    <string name="f3_err_record">Cancelled: the original mode could not be saved.</string>
+    <string name="f3_err_critical">%1$s is a critical default role. Revoking is refused.</string>
+    <string name="f3_err_shizuku">Shizuku is not ready.</string>
+    <string name="f3_verified">Verified: %1$s is now %2$s.</string>
+    <string name="f3_failed">Not verified: %1$s reads %2$s (exit %3$d).</string>
+    <string name="f3_already">%1$s is already %2$s. Nothing was changed.</string>
+    <string name="f3_role_clock">Default clock</string>
+    <string name="f3_role_calendar">Default calendar</string>
+    <string name="f3_role_dialer">Default phone app</string>
+    <string name="f3_role_launcher">Default launcher</string>
+</resources>
