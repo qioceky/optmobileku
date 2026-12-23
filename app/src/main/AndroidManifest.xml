@@ -94,5 +94,14 @@
             </intent-filter>
         </receiver>
 
+        <!-- Penerima alarm sesi sementara (v1.4.0): eksplisit,
+             tidak exported; hanya PendingIntent alarm aplikasi
+             sendiri yang memicunya. Alarm inexact
+             setAndAllowWhileIdle, tanpa izin exact-alarm baru. -->
+        <receiver
+            android:name=".core.TempSessionReceiver"
+            android:exported="false"
+            android:enabled="true" />
+
     </application>
 </manifest>

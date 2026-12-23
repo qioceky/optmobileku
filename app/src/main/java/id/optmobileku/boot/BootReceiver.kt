@@ -16,6 +16,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import id.optmobileku.MainActivity
 import id.optmobileku.R
+import id.optmobileku.core.TempSession
 import id.optmobileku.data.OptStore
 import id.optmobileku.data.RestrictionStore
 
@@ -42,6 +43,10 @@ class BootReceiver : BroadcastReceiver() {
         // Notifikasi restart ikut bahasa pilihan user.
         L10n.init(context)
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        // Sesi sementara: alarm sistem hilang saat restart, jadi
+        // jadwalkan ulang / tandai menunggu dipulihkan. Ini jalan
+        // terlepas dari saklar pengingat restart di bawah.
+        runCatching { TempSession.onBoot(context) }
         if (!OptStore.isBootReminderEnabled(context)) return
         if (!hasSomethingToReapply(context)) return
         OptStore.setBootPending(context, true)

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sesi sementara (v1.4.0): preset berjangka dengan pulih otomatis. -->
+    <string name="f1_title">Sesi sementara</string>
+    <string name="f1_desc">Terapkan preset selama waktu tertentu. Nilai sebelumnya kembali otomatis saat waktu habis.</string>
+    <string name="f1_preset_label">Preset</string>
+    <string name="f1_duration_label">Durasi</string>
+    <string name="f1_minutes">%1$d mnt</string>
+    <string name="f1_start">Mulai sesi</string>
+    <string name="f1_start_note">Perubahan manual selama sesi ikut dipulihkan. Bila Shizuku mati saat batas waktu, pemulihan menunggu sampai Shizuku jalan lagi.</string>
+    <string name="f1_not_ready">Jalankan Shizuku dulu untuk memulai sesi.</string>
+    <string name="f1_notif_permission">Izinkan notifikasi sesi</string>
+    <string name="f1_active_title">Sesi %1$s berjalan</string>
+    <string name="f1_remaining">Berakhir dalam %1$s</string>
+    <string name="f1_ends_at">Berakhir pukul %1$s</string>
+    <string name="f1_end_now">Akhiri sekarang</string>
+    <string name="f1_end_needs_shizuku">Shizuku mati, jadi sesi belum bisa diakhiri sekarang. Sesi berakhir pukul %1$s lalu menunggu dipulihkan.</string>
+    <string name="f1_waiting_title">Menunggu dipulihkan</string>
+    <string name="f1_waiting_desc">Sesi %1$s sudah berakhir, tetapi nilai sebelumnya belum dipulihkan. Jalankan Shizuku dan pemulihan berjalan otomatis.</string>
+    <string name="f1_restore_now">Pulihkan sekarang</string>
+    <string name="f1_corrupt_title">Catatan sesi rusak</string>
+    <string name="f1_corrupt_desc">Nilai pra-sesi tersimpan tidak terbaca, jadi pemulihan otomatis tidak bisa dilakukan. Hapus catatan rusak untuk memulai sesi baru; gunakan Pulihkan Semua bila pengaturan masih terasa berubah.</string>
+    <string name="f1_corrupt_clear">Hapus catatan rusak</string>
+    <string name="f1_corrupt_cleared">Catatan sesi rusak dihapus.</string>
+    <string name="f1_journal_start">Sesi sementara %1$s (%2$d mnt)</string>
+    <string name="f1_started">Sesi dimulai. Nilai sebelumnya kembali pukul %1$s.</string>
+    <string name="f1_already_active">Sesi lain masih berjalan. Akhiri dulu sebelum memulai sesi baru.</string>
+    <string name="f1_duration_invalid">Pilih 30, 60, atau 120 menit.</string>
+    <string name="f1_preflight_failed">Sesi dibatalkan: nilai sebelumnya untuk %1$s tidak terbaca, jadi tidak ada yang diubah.</string>
+    <string name="f1_preflight_invalid">Sesi dibatalkan: nilai sebelumnya untuk %1$s (%2$s) di luar rentang pulih yang aman, jadi tidak ada yang diubah.</string>
+    <string name="f1_store_failed">Sesi dibatalkan: catatan sesi tidak bisa disimpan, jadi tidak ada yang diubah.</string>
+    <string name="f1_apply_failed">Preset tidak bisa diterapkan, jadi sesi dibatalkan dan nilai sebelumnya dikembalikan.</string>
+    <string name="f1_restored_detail">Nilai sebelumnya sudah kembali dan terverifikasi baca-balik.</string>
+    <string name="f1_restore_partial">Sebagian nilai belum bisa dipulihkan. Catatan sesi dipertahankan agar pemulihan bisa dicoba lagi.</string>
+    <string name="f1_restore_needs_shizuku">Shizuku belum siap, jadi nilai sebelumnya belum dipulihkan.</string>
+    <string name="f1_clear_failed">Nilai sudah dipulihkan, tetapi catatan sesi tidak bisa dihapus. Catatan akan diperiksa lagi.</string>
+    <string name="f1_no_session">Tidak ada sesi sementara yang berjalan.</string>
+    <string name="f1_channel_desc">Status sesi sementara yang berjalan dan pemulihan otomatisnya.</string>
+    <string name="f1_notif_active_text">%1$s sampai pukul %2$s. Nilai sebelumnya kembali otomatis.</string>
+    <string name="f1_notif_waiting_text">Sesi %1$s berakhir, tetapi nilai sebelumnya belum dipulihkan. Jalankan Shizuku untuk menyelesaikan pemulihan.</string>
+    <string name="f1_notif_restored_title">Sesi dipulihkan</string>
+    <string name="f1_notif_restored_text">Nilai sebelum sesi %1$s sudah kembali.</string>
+</resources>
