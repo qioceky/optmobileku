@@ -2836,6 +2836,12 @@ private fun InfoTab(
     Spacer(Modifier.height(OptSpace.md))
 
     // Sisanya terlipat: satu lipatan terbuka sekali waktu.
+    DeviceMatrixSection(
+        ready = ready,
+        expanded = openSection == "kemampuan",
+        onToggle = { toggle("kemampuan") },
+    )
+    Spacer(Modifier.height(OptSpace.md))
     NeoAccordion(title = L10n.s(R.string.app_catatan_per_merek_9a42d2), icon = OptIcons.Info, expanded = openSection == "merek", onToggle = { toggle("merek") }) {
         NeoCard {
             val brands = listOf(
