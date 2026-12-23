@@ -34,10 +34,10 @@ ada jalan pulang.
 
 | | |
 |---|---|
-| **Preset sekali ketuk** — Hemat, Seimbang, Performa, dengan pratinjau perubahan dan tile Quick Settings | **Aplikasi & bloatware** — batch multi-pilih, bekukan, batasi data latar, copot aplikasi sistem (bisa dipulihkan), label risiko |
-| **Optimasi manual** — animasi, baterai & Doze, DNS Pribadi, refresh rate, Game Mode, kenyamanan layar, pangkas cache | **Izin privasi & kesehatan** — audit izin per aplikasi dan laporan kesehatan, ikut snapshot |
+| **Preset & sesi sementara** — Hemat, Seimbang, Performa sekali ketuk, atau sesi 30/60/120 menit yang pulih otomatis | **Aplikasi & bloatware** — batch, bekukan, batasi data latar, copot aplikasi sistem (bisa dipulihkan), rekomendasi jarang dipakai |
+| **Optimasi manual** — animasi, baterai & Doze, DNS Pribadi, refresh rate, Game Mode, kenyamanan layar, pangkas cache terpilih terukur | **Izin & kesehatan** — audit izin privasi dan izin khusus (overlay, alarm persis, pasang aplikasi), laporan kesehatan |
 | **Kunci tersembunyi** — pindai kunci pengaturan dan menu rahasia perangkat | **Terminal shell** — perintah Shizuku dengan konfirmasi destruktif dan log teredaksi |
-| **Cadangan berkas** — ekspor/impor snapshot + profil, berchecksum, pratinjau sebelum impor | **Pemeriksa APK** — verifikasi package, tanda tangan, dan versi sebelum memasang unduhan |
+| **Cadangan berkas** — ekspor/impor snapshot + profil, berchecksum, pratinjau sebelum impor | **Kemampuan HP ini** — matriks kompatibilitas perangkat + ekspor laporan teredaksi, dan pemeriksa APK unduhan |
 
 Antarmuka Bahasa Indonesia/English, mengikuti bahasa sistem atau
 pilihanmu di Lainnya > Bahasa.

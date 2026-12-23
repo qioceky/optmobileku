@@ -34,10 +34,10 @@ records its original value first, so there is always a way back.
 
 | | |
 |---|---|
-| **One-tap presets** — Saver, Balanced, Performance, with a change preview and a Quick Settings tile | **Apps & bloatware** — batch multi-select, freeze, restrict background data, uninstall system apps (restorable), risk labels |
-| **Manual tuning** — animations, battery & Doze, Private DNS, refresh rate, Game Mode, display comfort, cache trim | **Privacy & health** — per-app permission audit and a health report, covered by snapshots |
+| **Presets & temporary sessions** — Saver, Balanced, Performance in one tap, or a 30/60/120-minute session that restores itself | **Apps & bloatware** — batch actions, freeze, restrict background data, uninstall system apps (restorable), rarely-used recommendations |
+| **Manual tuning** — animations, battery & Doze, Private DNS, refresh rate, Game Mode, display comfort, measured selected cache trim | **Permissions & health** — privacy and special-access audit (overlay, exact alarms, installs), health report |
 | **Hidden keys** — scan hidden settings keys and device secret menus | **Shell terminal** — Shizuku commands with destructive confirmation and a redacted log |
-| **File backup** — export/import snapshots + profiles, checksummed, preview before importing | **APK verifier** — check package, signature, and version before installing a download |
+| **File backup** — export/import snapshots + profiles, checksummed, preview before importing | **This phone's capabilities** — device compatibility matrix with redacted report export, plus a downloaded-APK verifier |
 
 Interface in English or Bahasa Indonesia, following the system
 language or your pick in More > Language.
