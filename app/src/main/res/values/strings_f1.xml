@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Temporary session (v1.4.0): timed preset with automatic restore. -->
+    <string name="f1_title">Temporary session</string>
+    <string name="f1_desc">Apply a preset for a set time. Previous values return automatically when time runs out.</string>
+    <string name="f1_preset_label">Preset</string>
+    <string name="f1_duration_label">Duration</string>
+    <string name="f1_minutes">%1$d min</string>
+    <string name="f1_start">Start session</string>
+    <string name="f1_start_note">Manual changes during the session are restored too. If Shizuku is off at the deadline, restore waits until it is back.</string>
+    <string name="f1_not_ready">Start Shizuku first to begin a session.</string>
+    <string name="f1_notif_permission">Allow session notifications</string>
+    <string name="f1_active_title">%1$s session running</string>
+    <string name="f1_remaining">Ends in %1$s</string>
+    <string name="f1_ends_at">Ends at %1$s</string>
+    <string name="f1_end_now">End now</string>
+    <string name="f1_end_needs_shizuku">Shizuku is off, so ending now is not possible yet. The session ends at %1$s and then waits to restore.</string>
+    <string name="f1_waiting_title">Waiting to restore</string>
+    <string name="f1_waiting_desc">The %1$s session has ended, but previous values are not restored yet. Start Shizuku and restore runs automatically.</string>
+    <string name="f1_restore_now">Restore now</string>
+    <string name="f1_corrupt_title">Session record is damaged</string>
+    <string name="f1_corrupt_desc">The saved pre-session values cannot be read, so automatic restore is not possible. Delete the damaged record to start a new session; use Restore all if settings still look changed.</string>
+    <string name="f1_corrupt_clear">Delete damaged record</string>
+    <string name="f1_corrupt_cleared">Damaged session record deleted.</string>
+    <string name="f1_journal_start">Temporary session %1$s (%2$d min)</string>
+    <string name="f1_started">Session started. Previous values return at %1$s.</string>
+    <string name="f1_already_active">A session is already running. End it before starting another.</string>
+    <string name="f1_duration_invalid">Choose 30, 60, or 120 minutes.</string>
+    <string name="f1_preflight_failed">Session cancelled: the previous value of %1$s could not be read, so nothing was changed.</string>
+    <string name="f1_preflight_invalid">Session cancelled: the previous value of %1$s (%2$s) is outside the safe restore range, so nothing was changed.</string>
+    <string name="f1_store_failed">Session cancelled: the session record could not be saved, so nothing was changed.</string>
+    <string name="f1_apply_failed">The preset could not be applied, so the session was cancelled and previous values were put back.</string>
+    <string name="f1_restored_detail">Previous values are back and verified by read-back.</string>
+    <string name="f1_restore_partial">Some values could not be restored yet. The session record is kept so restore can be retried.</string>
+    <string name="f1_restore_needs_shizuku">Shizuku is not ready, so previous values are not restored yet.</string>
+    <string name="f1_clear_failed">Values are restored, but the session record could not be deleted. It will be checked again.</string>
+    <string name="f1_no_session">No temporary session is running.</string>
+    <string name="f1_channel_desc">Status of a running temporary session and its automatic restore.</string>
+    <string name="f1_notif_active_text">%1$s until %2$s. Previous values return automatically.</string>
+    <string name="f1_notif_waiting_text">The %1$s session ended, but previous values are not restored yet. Start Shizuku to finish restoring.</string>
+    <string name="f1_notif_restored_title">Session restored</string>
+    <string name="f1_notif_restored_text">Previous values from before the %1$s session are back.</string>
+</resources>

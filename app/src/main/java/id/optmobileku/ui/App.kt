@@ -119,6 +119,7 @@ import id.optmobileku.core.BatteryDiag
 import id.optmobileku.core.HealthReport
 import id.optmobileku.core.HiddenScanner
 import id.optmobileku.core.Optimizer
+import id.optmobileku.core.TempSession
 import id.optmobileku.data.BackupEnvelope
 import id.optmobileku.data.CrashLogger
 import id.optmobileku.data.OptStore
@@ -332,6 +333,10 @@ fun OptMobilekuApp() {
                     ) {
                         OptStore.setBootPending(context, true)
                     }
+                    // Sesi sementara: pulihkan yang kedaluwarsa bila
+                    // Shizuku siap, tandai menunggu bila belum, dan
+                    // pasang ulang alarm sesi yang masih berjalan.
+                    TempSession.checkOnAppOpen(context)
                 }
                 reloadLocal()
             }
@@ -617,6 +622,7 @@ fun OptMobilekuApp() {
                                 }
                             },
                             onGoApps = { cameFromMore = false; tab = Tab.Aplikasi },
+                            onSessionAction = { name, block -> doAction(name, block) },
                         )
                         Tab.Optimasi -> OptimasiTab(
                             scrollState = optimasiScroll,
@@ -1355,6 +1361,8 @@ private fun BerandaTab(
     onReapplyBoot: () -> Unit = {},
     onDismissBoot: () -> Unit = {},
     onGoApps: () -> Unit = {},
+    onSessionAction: (String, suspend () -> List<Optimizer.TweakResult>) -> Unit =
+        { _, _ -> },
     bindError: String? = null,
     bindStage: String = "-",
 ) {
@@ -1748,6 +1756,16 @@ private fun BerandaTab(
             modifier = Modifier.padding(top = 8.dp)
         )
     }
+    Spacer(Modifier.height(OptSpace.xl))
+
+    // Sesi sementara auto-pulih: preset berjangka dengan hitung
+    // mundur; keadaan dibaca dari catatan persisten TempSession.
+    TempSessionSection(
+        context = context,
+        ready = ready,
+        busy = busy,
+        onAction = onSessionAction,
+    )
     Spacer(Modifier.height(OptSpace.xl))
 
     // Jalan pulang terjangkau: tepat sesudah preset, sebelum rincian hasil.
