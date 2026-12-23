@@ -5,75 +5,75 @@
   <img src="docs/assets/banner-light.png" alt="Opt Mobileku — a lighter phone, without root" width="860">
 </picture>
 
-[![Latest release](https://img.shields.io/github/v/release/qioceky/optmobileku?color=FFD02E&labelColor=161616&label=release)](https://github.com/qioceky/optmobileku/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/qioceky/optmobileku/total?color=FFD02E&labelColor=161616&label=downloads)](https://github.com/qioceky/optmobileku/releases)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-161616?labelColor=161616)](#getting-started)
-[![License MIT](https://img.shields.io/badge/license-MIT-161616?labelColor=161616)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/qioceky/optmobileku?style=flat-square&color=FFD02E&labelColor=191713&label=release)](https://github.com/qioceky/optmobileku/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/qioceky/optmobileku/total?style=flat-square&color=FFD02E&labelColor=191713&label=downloads)](https://github.com/qioceky/optmobileku/releases)
+[![MIT license](https://img.shields.io/badge/license-MIT-191713?style=flat-square&labelColor=191713)](LICENSE)
 
-### [⬇ Download the latest APK](https://github.com/qioceky/optmobileku/releases/latest)
+### [Download the latest APK](https://github.com/qioceky/optmobileku/releases/latest)
 
-[Features](#features) · [Getting started](#getting-started) · [Guide](docs/panduan.md) · [FAQ](docs/faq.md) · [Bahasa Indonesia](README.md)
+[Features](#features) · [Why it is safe](#why-it-is-safe) · [Getting started](#getting-started) · [Guide](docs/panduan.md) · [FAQ](docs/faq.md) · [Bahasa Indonesia](README.md)
 
 </div>
 
-Opt Mobileku tunes performance presets, bloatware, Doze, and animation
-scales through [Shizuku](https://shizuku.rikka.app/), things that usually
-need root, here with no root and no ads. Every change records its
-original value first, so **Restore All** returns the recorded settings
-to their original values; app profiles, trimmed caches, and uninstalled
-apps are restored through their own paths. The app has no internet
-permission at all, and its interface follows the system language, with
-an in-app picker for Bahasa Indonesia or English (More > Language).
+**Android optimization and debloating through
+[Shizuku](https://shizuku.rikka.app/), without root.** Performance
+presets, bloatware, Doze, and animations from one app. Every change
+records its original value first, so there is always a way back.
+
+| No root | No ads | No internet permission | Restorable |
+|---|---|---|---|
+| Just Shizuku, no bootloader unlock | No account, no trackers | The app cannot go online at all | Snapshots + Restore All |
 
 <div align="center">
-<img src="docs/assets/pratinjau-kuning-mockup.png" alt="Refined yellow theme preview (mockup)" width="320">
+<img src="docs/assets/pratinjau-aplikasi-mockup.png" alt="Home, Apps, and Terminal preview (mockup)" width="860">
 <br>
-<sub>Refined yellow theme preview (mockup), not an app screenshot.</sub>
+<sub>Mockup of the current interface, not an app screenshot.</sub>
 </div>
 
 ## Features
 
-- **One-tap presets** Saver, Balanced, and Performance with a change preview, plus a Quick Settings tile.
-- **Snapshots + Restore All** that is honest about its scope, plus an undo journal for the last action.
-- **Apps & bloatware**: batch multi-select, freeze, restrict background data, disable, uninstall system apps from the main profile (restorable); per-app risk labels and bulk restore.
-- **Manual tuning**: animations, battery and Doze, Private DNS, refresh rate, Game Mode, display comfort, speed-profile compile, cache trim.
-- **Privacy permissions & a health report** per app, fenced and covered by snapshots.
-- **Hidden tab**: scan hidden settings keys and menus, covered by snapshots.
-- **Shizuku shell terminal** with destructive-command confirmation and a redacted, exportable execution log. If the user service fails to start, the app falls back to a direct-process mode proven on a real device.
-- **File backup**: export/import snapshots plus profiles, checksummed, with a preview before importing.
-- **Manual update announcements** from the Info tab and a downloaded-APK verifier (package, signature, version) before installing.
-- Single refined-yellow theme with a floating pill navbar. No ads, no account, no internet permission.
+| | |
+|---|---|
+| **One-tap presets** — Saver, Balanced, Performance, with a change preview and a Quick Settings tile | **Apps & bloatware** — batch multi-select, freeze, restrict background data, uninstall system apps (restorable), risk labels |
+| **Manual tuning** — animations, battery & Doze, Private DNS, refresh rate, Game Mode, display comfort, cache trim | **Privacy & health** — per-app permission audit and a health report, covered by snapshots |
+| **Hidden keys** — scan hidden settings keys and device secret menus | **Shell terminal** — Shizuku commands with destructive confirmation and a redacted log |
+| **File backup** — export/import snapshots + profiles, checksummed, preview before importing | **APK verifier** — check package, signature, and version before installing a download |
+
+Interface in English or Bahasa Indonesia, following the system
+language or your pick in More > Language.
+
+## Why it is safe
+
+- **Original values are recorded first.** Failing to read one cancels
+  the change, and every write is read back so failures are never
+  claimed as success.
+- **Restore All is honest about scope.** Recorded settings return to
+  their original values; app profiles, trimmed caches, and uninstalled
+  apps come back through their own paths. An undo journal covers the rest.
+- **Core apps are protected.** Active critical roles cannot be removed,
+  and every action targets the main profile only.
+
+Details in the [guide](docs/panduan.md#pengaman-snapshot--pulihkan-semua)
+and honest limits in the [FAQ](docs/faq.md) (both Indonesian).
 
 ## Getting started
 
-1. Download the APK from the [latest release](https://github.com/qioceky/optmobileku/releases/latest) and install it (Android 8.0 or newer).
-2. Install the official Shizuku app and start it via wireless debugging (Android 11+) or ADB from a PC.
+Requirements: Android 8.0 or newer and the official Shizuku app.
+Wireless debugging needs Android 11+; below that, start Shizuku via ADB.
+
+1. Download the APK from the [latest release](https://github.com/qioceky/optmobileku/releases/latest) and install it.
+2. Install [Shizuku](https://shizuku.rikka.app/) and start it via wireless debugging or ADB.
 3. Open Opt Mobileku and approve the Shizuku permission request.
 4. Try one preset, then Restore All, before changing anything else.
 
-After a reboot, Shizuku without root stops and must be started again;
-the app will remind you and offer to reapply your settings. Per-brand
-activation guides live in the app's Info tab and in
-[docs/panduan.md](docs/panduan.md) (Indonesian).
-
-## Safety
-
-Original values are recorded before a setting changes; failing to read
-one cancels the change, and every write is read back so failures are
-never claimed as success. Core apps and critical roles are protected,
-and every action targets the main profile (user 0) only. Details in the
-[guide](docs/panduan.md#pengaman-snapshot--pulihkan-semua), honest limits
-in the [FAQ](docs/faq.md) (both Indonesian).
+After a reboot, Shizuku without root stops and must be started again.
+The app will remind you and offer to reapply your settings. Per-brand
+guides live in the app's Info tab and [docs/panduan.md](docs/panduan.md).
 
 ## Documentation
 
-- [Guide](docs/panduan.md): requirements, install, safety, permissions, build.
-- [FAQ](docs/faq.md): safety, Shizuku, and what it cannot do.
-- [RANCANGAN.md](RANCANGAN.md): design notes and decisions.
-- [Bahasa Indonesia](README.md)
-
-Status: v1.3.3 fixes a Terminal crash when jumping to the latest output,
-with a CI check guarding against the same animation-scope mistake.
+[Guide](docs/panduan.md) · [FAQ](docs/faq.md) ·
+[Design notes](RANCANGAN.md) · [Bahasa Indonesia](README.md)
 
 ## License
 
