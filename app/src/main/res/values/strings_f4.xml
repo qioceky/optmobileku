@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="f4_title">Trim selected cache</string>
+    <string name="f4_desc">Largest caches first. Only checked apps are trimmed.</string>
+    <string name="f4_loading">Measuring cache sizes…</string>
+    <string name="f4_no_access_title">Usage access needed</string>
+    <string name="f4_no_access_desc">Cache sizes stay hidden until you allow usage access for Opt Mobileku. Nothing is guessed.</string>
+    <string name="f4_open_access">Open usage access</string>
+    <string name="f4_reload">Reload</string>
+    <string name="f4_load_failed">Cache sizes could not be read. Try reloading.</string>
+    <string name="f4_empty_title">No cache to trim</string>
+    <string name="f4_empty_desc">No app reported cache above zero.</string>
+    <string name="f4_total_cache">Total cache: %1$s</string>
+    <string name="f4_more_not_shown">+%1$d more apps not shown</string>
+    <string name="f4_select_all">Select all shown</string>
+    <string name="f4_clear_selection">Clear selection</string>
+    <string name="f4_select_all_note">Select all skips protected and recently used apps. Check them manually if you really want them.</string>
+    <string name="f4_selected_total">%1$d selected • %2$s</string>
+    <string name="f4_limit_note">Max %1$d apps per trim.</string>
+    <string name="f4_badge_protected">Protected</string>
+    <string name="f4_badge_active">Recently used</string>
+    <string name="f4_row_cd">%1$s, cache %2$s</string>
+    <string name="f4_trim_button">Trim cache (%1$d)</string>
+    <string name="f4_need_shizuku">Enable Shizuku to trim.</string>
+    <string name="f4_confirm_title">Trim cache of %1$d apps?</string>
+    <string name="f4_confirm_body">Preview total: %1$s. Cache cannot be restored; apps may load slower or download data again. App data and logins stay. Actual space back is measured after trimming.</string>
+    <string name="f4_confirm_marked">Includes protected or recently used apps.</string>
+    <string name="f4_confirm_yes">Yes, trim</string>
+    <string name="f4_cancel">Cancel</string>
+    <string name="f4_result_freed">Measured space back: %1$s</string>
+    <string name="f4_result_none_measured">Space back could not be measured.</string>
+    <string name="f4_result_summary">%1$d trimmed, %2$d failed</string>
+    <string name="f4_outcome_size_unknown">size unknown</string>
+    <string name="f4_unsupported">This phone does not support cache-only clearing; nothing was trimmed.</string>
+    <string name="f4_not_ready">Shizuku is not ready; nothing was trimmed.</string>
+    <string name="f4_journal_group">Trim cache of %1$d apps</string>
+    <string name="f4_log_summary">Trim selected cache: %1$d ok, %2$d failed, measured back %3$s</string>
+    <string name="f4_unexpected">Unexpected failure; this app was not trimmed.</string>
+</resources>
