@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="f4_title">Pangkas cache terpilih</string>
+    <string name="f4_desc">Cache terbesar di atas. Hanya yang dicentang yang dipangkas.</string>
+    <string name="f4_loading">Mengukur ukuran cache…</string>
+    <string name="f4_no_access_title">Perlu akses penggunaan</string>
+    <string name="f4_no_access_desc">Ukuran cache tersembunyi sampai akses penggunaan untuk Opt Mobileku diizinkan. Tidak ada tebakan.</string>
+    <string name="f4_open_access">Buka akses penggunaan</string>
+    <string name="f4_reload">Muat ulang</string>
+    <string name="f4_load_failed">Ukuran cache gagal dibaca. Coba muat ulang.</string>
+    <string name="f4_empty_title">Tidak ada cache untuk dipangkas</string>
+    <string name="f4_empty_desc">Tidak ada aplikasi dengan cache di atas nol.</string>
+    <string name="f4_total_cache">Total cache: %1$s</string>
+    <string name="f4_more_not_shown">+%1$d aplikasi lain tidak ditampilkan</string>
+    <string name="f4_select_all">Pilih semua tampil</string>
+    <string name="f4_clear_selection">Batalkan pilihan</string>
+    <string name="f4_select_all_note">Pilih semua melewati aplikasi terlindungi dan yang baru dipakai. Centang manual bila memang perlu.</string>
+    <string name="f4_selected_total">%1$d terpilih • %2$s</string>
+    <string name="f4_limit_note">Maks %1$d aplikasi sekali pangkas.</string>
+    <string name="f4_badge_protected">Terlindungi</string>
+    <string name="f4_badge_active">Baru dipakai</string>
+    <string name="f4_row_cd">%1$s, cache %2$s</string>
+    <string name="f4_trim_button">Pangkas cache (%1$d)</string>
+    <string name="f4_need_shizuku">Aktifkan Shizuku untuk memangkas.</string>
+    <string name="f4_confirm_title">Pangkas cache %1$d aplikasi?</string>
+    <string name="f4_confirm_body">Total pratinjau: %1$s. Cache tidak bisa dipulihkan; aplikasi bisa lebih lambat atau mengunduh ulang. Data dan login tetap. Ruang kembali sebenarnya diukur sesudah pangkas.</string>
+    <string name="f4_confirm_marked">Termasuk aplikasi terlindungi atau baru dipakai.</string>
+    <string name="f4_confirm_yes">Ya, pangkas</string>
+    <string name="f4_cancel">Batal</string>
+    <string name="f4_result_freed">Ruang kembali terukur: %1$s</string>
+    <string name="f4_result_none_measured">Ruang kembali tidak bisa diukur.</string>
+    <string name="f4_result_summary">%1$d terpangkas, %2$d gagal</string>
+    <string name="f4_outcome_size_unknown">ukuran tidak diketahui</string>
+    <string name="f4_unsupported">HP ini tidak mendukung pangkas cache saja; tidak ada yang dipangkas.</string>
+    <string name="f4_not_ready">Shizuku belum siap; tidak ada yang dipangkas.</string>
+    <string name="f4_journal_group">Pangkas cache %1$d aplikasi</string>
+    <string name="f4_log_summary">Pangkas cache terpilih: %1$d berhasil, %2$d gagal, kembali terukur %3$s</string>
+    <string name="f4_unexpected">Gagal tak terduga; aplikasi ini tidak dipangkas.</string>
+</resources>

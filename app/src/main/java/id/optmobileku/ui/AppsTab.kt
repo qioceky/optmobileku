@@ -446,6 +446,17 @@ fun AppsTab(
                     if (!batchMode) batchSelected = emptySet()
                 }
             }
+            // Pangkas cache terpilih (v1.4.0): akordeon di atas daftar;
+            // disembunyikan saat chrome dilipat (keyboard/landscape)
+            // seperti kartu batch, agar daftar tidak menyusut habis.
+            if (!searchFocused && !compactChrome) {
+                Spacer(Modifier.height(OptSpace.md))
+                CacheTrimSection(
+                    ready = ready,
+                    busy = busy != null,
+                    runAction = { name, block -> doActionList(name, block) },
+                )
+            }
             if (batchMode && !compactChrome) {
                 Spacer(Modifier.height(OptSpace.sm))
                 NeoBanner(
